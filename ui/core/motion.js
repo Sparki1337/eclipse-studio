@@ -7,7 +7,7 @@
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
   const LIST_SELECTORS = [
-    "#files-grid", "#files-featured-grid", "#dlc-game-list", "#dlc-list", "#dlc-catalog",
+    "#files-grid", "#files-featured-grid", "#dlc-game-list", "#dlc-list", "#dlc-catalog", "#opti-game-list",
     "#save-list", "#hv-game-list", "#ac-list", "#lua-search-results",
     "#lua-detail-in", "#lua-detail-missing", ".vbs-components-list", "#files-pages",
     "#home-recent-games", "#home-recent-backups", "#home-pending-jobs", "#home-attention",
@@ -298,7 +298,7 @@
     document.querySelectorAll("details").forEach(setupDetailsAccordion);
     visibilityObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class", "hidden"], attributeOldValue: true });
     LIST_SELECTORS.forEach(selector => document.querySelectorAll(selector).forEach(watchList));
-    document.querySelectorAll(".save-stat strong,#files-total,#ac-detected-count,#ac-status,#hv-selected-state,#hv-eclipse-status,#eos-status").forEach(watchValue);
+    document.querySelectorAll(".save-stat strong,#files-total,#ac-detected-count,#ac-status,#hv-selected-state,#hv-eclipse-status,#eos-status,#lua-library-found").forEach(watchValue);
     root.classList.add("motion-ready");
     currentView = document.querySelector(".view.active");
     animateView(currentView);

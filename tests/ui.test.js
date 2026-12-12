@@ -110,10 +110,10 @@ async function run() {
     assert(missing.length === 0, "Не зарегистрированы: " + missing.join(", "));
   });
 
-  await test("Запуск без ошибок JS, версия 10.4.0", async () => {
+  await test("Запуск без ошибок JS, версия 10.5.0", async () => {
     const { page, context, errors } = await open();
     const version = await page.textContent(".titlebar-version");
-    assert(version.trim() === "10.4.0", "версия " + version);
+    assert(version.trim() === "10.5.0", "версия " + version);
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });
@@ -154,7 +154,7 @@ async function run() {
     assert((await calls(page, "update_launch_ready")).length === 0, "старый экземпляр подтвердил чужой запуск");
   });
   await test("Админ-запуск: переданный и проверяемый после обновления процессы не перезапускаются", async () => {
-    for (const extra of [{ elevatedHandoff: true }, { launchOutcome: { success: true, message: "Обновление подтверждено", version: "10.4.0" } }]) {
+    for (const extra of [{ elevatedHandoff: true }, { launchOutcome: { success: true, message: "Обновление подтверждено", version: "10.5.0" } }]) {
       const { page, context } = await open({ mock: { admin: false, ...extra } });
       assert(await page.evaluate(() => window.__startupAdminAttempts || 0) === 0, "создан повторный процесс при передаче/проверке обновления");
       assert((await calls(page, "update_launch_ready")).length === 1, "не выполнен обычный handshake обновления");
@@ -950,7 +950,7 @@ async function run() {
 
   await test("Окно 960×640 (минимальный размер): без ошибок во всех разделах", async () => {
     const { page, context, errors } = await open({ viewport: { width: 960, height: 640 }, storage: { "cgs-compact": "1", "cgs-font-scale": "120" } });
-    for (const view of ["home", "fix", "saves", "dlc", "lua", "hypervisor", "files", "utilities", "settings"]) {
+    for (const view of ["home", "fix", "saves", "dlc", "lua", "hypervisor", "files", "utilities", "optiscaler", "settings"]) {
       await page.click(`.nav-item[data-view="${view}"]`); await page.waitForTimeout(80);
       const wide = await page.evaluate(() => document.querySelector(".main-area").scrollWidth - document.querySelector(".main-area").clientWidth);
       assert(wide <= 1, `${view}: горизонтальная прокрутка ${wide}px`);
@@ -1418,7 +1418,7 @@ async function run() {
     });
     assert(!layout.hero, "приветствие не скрылось");
     assert(layout.first === "attention", "порядок блоков не сохранился: " + layout.first);
-    assert(!layout.dlc && layout.cards === 6, "карточка DLC не скрылась");
+    assert(!layout.dlc && layout.cards === 7, "карточка DLC не скрылась");
     assert(await rows() === 6, "настройка «Строк в списке» не применилась");
     await page.click('.home-grid .module-card[data-open-view="files"]');
     assert(await active() === "files", "карточка после пересборки главной не открывает раздел");
@@ -1439,7 +1439,7 @@ async function run() {
     await page.click('.nav-item[data-view="settings"]');
     await page.click("#home-blocks-show-all");
     await page.click('.nav-item[data-view="home"]');
-    assert(await page.locator("#view-home .home-hero").count() === 1 && await page.locator("#view-home .module-card").count() === 7, "«Показать все блоки» не вернул блоки");
+    assert(await page.locator("#view-home .home-hero").count() === 1 && await page.locator("#view-home .module-card").count() === 8, "«Показать все блоки» не вернул блоки");
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });
@@ -2476,7 +2476,7 @@ async function run() {
     assert(errors.length === 0, errors.join("\n"));
   });
 
-  await test("Патч appcache: после обновления до 10.4.0 активный патч отключается автоматически, но его можно включить", async () => {
+  await test("Патч appcache: после обновления активный патч отключается автоматически, но его можно включить", async () => {
     const { page, errors } = await open({
       view: "lua",
       mock: { steamPatch: { state: "patched" } },
@@ -2484,7 +2484,7 @@ async function run() {
     await page.waitForFunction(() => document.querySelector("#sp-badge")?.textContent === "Патч выключен");
     assert((await calls(page, "steam_patch_restore")).length === 1, "активный патч не отключился автоматически после обновления");
     assert(!(await page.isChecked("#sp-enabled")), "переключатель остался включённым");
-    assert((await page.textContent("#sp-status")).includes("10.4.0"), "нет сообщения об отключении после обновления");
+    assert((await page.textContent("#sp-status")).includes("Патч отключён после обновления"), "нет сообщения об отключении после обновления");
     // Пользователь может включить патч снова вручную, и при перезапуске он больше не сбрасывается
     await page.click("#sp-enabled");
     await page.waitForFunction(() => document.querySelector("#sp-badge")?.textContent === "Патч активен");
@@ -2496,7 +2496,7 @@ async function run() {
     assert(errors.length === 0, errors.join("\n"));
   });
 
-  await test("Патч appcache: частичный патч также отключается при обновлении до 10.4.0", async () => {
+  await test("Патч appcache: частичный патч также отключается при обновлении", async () => {
     const { page, errors } = await open({
       view: "lua",
       mock: { steamPatch: { state: "partial" } },
@@ -2546,7 +2546,7 @@ async function run() {
   });
 
   const UPDATE_RELEASE = {
-    available: true, currentVersion: "10.4.0", latestVersion: "9.1.0", title: "Eclipse Studio 9.1.0",
+    available: true, currentVersion: "10.5.0", latestVersion: "9.1.0", title: "Eclipse Studio 9.1.0",
     notes: "## Что нового\n- Локальное облако\n- Обновление с перезапуском",
     releaseUrl: "https://github.com/Sparki1337/eclipse-studio/releases/tag/v9.1.0",
     installerUrl: null, portableUrl: "https://github.com/Sparki1337/eclipse-studio/releases/download/v9.1.0/EclipseStudio.exe",
@@ -2657,9 +2657,9 @@ async function run() {
     const { page, errors } = await open({
       view: "settings",
       storage: { "cgs-update-snooze-launches": "5", "cgs-language": "en" },
-      mock: updateMock({ sessionId: "launch-2", launchOutcome: { success: true, message: "Eclipse Studio обновлён до версии 10.4.0.", version: "10.4.0" } }),
+      mock: updateMock({ sessionId: "launch-2", launchOutcome: { success: true, message: "Eclipse Studio обновлён до версии 10.5.0.", version: "10.5.0" } }),
     });
-    await page.waitForFunction(() => document.querySelector("#toast-stack").textContent.includes("Eclipse Studio has been updated to version 10.4.0."));
+    await page.waitForFunction(() => document.querySelector("#toast-stack").textContent.includes("Eclipse Studio has been updated to version 10.5.0."));
     // Успешная установка сбрасывает откладывание, поэтому новое окно показывается сразу
     await dialogOpen(page);
     assert(await page.evaluate(() => cgsStorage.getItem("cgs-update-snooze-launches")) === null, "откладывание не сброшено после успешной установки");
@@ -2744,6 +2744,162 @@ async function run() {
     await page.waitForSelector("#modal-backdrop:not(.hidden)");
     await page.click("#modal-confirm");
     await page.waitForFunction(() => window.__mockCalls.some((call) => call.command === "luatools_remove" && call.args.appid === "570"));
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  // Поиск в библиотеке загрузчика: локальный фильтр по названию и AppID
+  await test("Поиск по добавленным играм: фильтрует по названию и AppID", async () => {
+    const { page, context, errors } = await open({ view: "lua", mock: { responses: {
+      luatools_status: {
+        steamPath: "C:\\Steam",
+        externalCount: 0,
+        games: [
+          { appid: "1245620", enabled: true, status: "ready", external: false },
+          { appid: "570", enabled: true, status: "ready", external: false },
+          { appid: "1091500", enabled: true, status: "ready", external: false },
+        ],
+      },
+      luatools_names: { "1245620": "ELDEN RING", "570": "Dota 2", "1091500": "Cyberpunk 2077" },
+      luatools_headers: {},
+    }}});
+    const cards = () => page.evaluate(() => [...document.querySelectorAll("#lua-games .lua-game")].map((card) => card.dataset.appid));
+    // Ждём и количество карточек, и нужный AppID: иначе совпадёт прошлый фильтр
+    const waitForCards = (ids) => page.waitForFunction((expected) => {
+      const list = [...document.querySelectorAll("#lua-games .lua-game")].map((card) => card.dataset.appid);
+      return list.length === expected.length && expected.every((id) => list.includes(id));
+    }, ids);
+    await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 3);
+    // Названия приходят отдельно от статуса: без них поиск по имени не сработает
+    await page.waitForFunction(() => document.querySelector('#lua-games .lua-game[data-appid="570"] .lua-game-name strong')?.textContent === "Dota 2");
+    // Поиск по названию без учёта регистра
+    await page.fill("#lua-library-search", "dota");
+    await waitForCards(["570"]);
+    assert((await cards())[0] === "570", "поиск по названию вернул не ту игру");
+    assert((await page.textContent("#lua-library-found")).trim() === "1 / 3", "счётчик найденного неверен");
+    assert(await page.isVisible("#lua-library-search-clear"), "кнопка очистки не показана");
+    // Поиск по части AppID
+    await page.fill("#lua-library-search", "1091");
+    await waitForCards(["1091500"]);
+    assert((await cards())[0] === "1091500", "поиск по AppID вернул не ту игру");
+    // Ничего не найдено: список скрыт, показан отдельный блок, а не «пустая библиотека»
+    await page.fill("#lua-library-search", "zzz");
+    await page.waitForSelector("#lua-filter-empty:not(.hidden)");
+    assert(await page.isHidden("#lua-games"), "список не скрыт при пустом результате");
+    assert(await page.isHidden("#lua-empty"), "показано «пока ничего не добавлено» вместо пустого поиска");
+    // Сброс возвращает все игры и очищает поле
+    await page.click("#lua-filter-reset");
+    await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 3);
+    assert(await page.inputValue("#lua-library-search") === "", "поле поиска не очищено");
+    assert(await page.isHidden("#lua-filter-empty"), "блок пустого поиска остался видимым");
+    assert(await page.isHidden("#lua-library-found"), "счётчик остался после сброса");
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  // Перестройка списка при поиске: карточки переезжают, а не прыгают
+  await test("Поиск по добавленным играм: карточки плавно переезжают", async () => {
+    const { page, context, errors } = await open({ view: "lua", mock: { responses: {
+      luatools_status: {
+        steamPath: "C:\\Steam",
+        externalCount: 0,
+        games: [
+          { appid: "1245620", enabled: true, status: "ready", external: false },
+          { appid: "570", enabled: true, status: "ready", external: false },
+          { appid: "1091500", enabled: true, status: "ready", external: false },
+          { appid: "1086940", enabled: true, status: "ready", external: false },
+          { appid: "292030", enabled: true, status: "ready", external: false },
+        ],
+      },
+      luatools_names: { "1245620": "ELDEN RING", "570": "Dota 2", "1091500": "Cyberpunk 2077", "1086940": "Baldur's Gate 3", "292030": "The Witcher 3: Wild Hunt" },
+      luatools_headers: {},
+    }}});
+    await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 5);
+    // Считаем вызовы animate именно для карточек: так проверка не зависит от таймингов
+    await page.evaluate(() => {
+      window.__luaCardFlips = 0;
+      const original = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        if (this.closest?.("#lua-games")) window.__luaCardFlips += 1;
+        return original.apply(this, args);
+      };
+    });
+    assert(await page.evaluate(() => !document.documentElement.classList.contains("no-motion")), "анимации выключены по умолчанию");
+    // Baldur's Gate 3 и The Witcher 3 остаются и переезжают на новые места
+    await page.fill("#lua-library-search", "3");
+    await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 2);
+    assert(await page.evaluate(() => window.__luaCardFlips > 0), "карточки переставились без анимации");
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  // Reduced motion: список обновляется мгновенно, без анимаций
+  await test("Поиск по добавленным играм: reduced motion отключает анимации", async () => {
+    const { page, context, errors } = await open({ view: "lua", reducedMotion: "reduce", mock: { responses: {
+      luatools_status: {
+        steamPath: "C:\\Steam",
+        externalCount: 0,
+        games: [
+          { appid: "1245620", enabled: true, status: "ready", external: false },
+          { appid: "570", enabled: true, status: "ready", external: false },
+          { appid: "1086940", enabled: true, status: "ready", external: false },
+        ],
+      },
+      luatools_names: { "1245620": "ELDEN RING", "570": "Dota 2", "1086940": "Baldur's Gate 3" },
+      luatools_headers: {},
+    }}});
+    await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 3);
+    await page.evaluate(() => {
+      window.__luaCardFlips = 0;
+      const original = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        if (this.closest?.("#lua-games")) window.__luaCardFlips += 1;
+        return original.apply(this, args);
+      };
+    });
+    assert(await page.evaluate(() => document.documentElement.classList.contains("no-motion")), "режим без анимаций не включился");
+    await page.fill("#lua-library-search", "3");
+    await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 1);
+    assert(await page.evaluate(() => window.__luaCardFlips === 0), "анимации сработали при reduced motion");
+    assert(await page.evaluate(() => !document.querySelector("#lua-games .lua-game.motion-rise")), "класс появления остался при reduced motion");
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  // Кнопка перезапуска Steam должна быть того же размера, что «Применить в Steam»
+  await test("Перезапустить Steam: размер и объём как у «Применить в Steam»", async () => {
+    const { page, context, errors } = await open({ view: "lua", mock: { responses: {
+      luatools_status: { steamPath: "C:\\Steam", externalCount: 0, games: [] },
+      luatools_names: {},
+      luatools_headers: {},
+    }}});
+    await page.waitForSelector("#lua-restart-button");
+    const data = await page.evaluate(() => {
+      const button = document.querySelector("#lua-restart-button");
+      const apply = document.querySelector("#view-lua .manifest-loader-apply-btn");
+      const rect = button.getBoundingClientRect();
+      const applyRect = apply.getBoundingClientRect();
+      const style = getComputedStyle(button);
+      const label = button.querySelector("span");
+      return {
+        height: Math.round(rect.height),
+        applyHeight: Math.round(applyRect.height),
+        width: Math.round(rect.width),
+        radius: style.borderRadius,
+        gradient: style.backgroundImage !== "none",
+        shadow: style.boxShadow !== "none",
+        labelFits: label.scrollWidth <= label.clientWidth + 1,
+        text: label.textContent.trim(),
+      };
+    });
+    assert(data.text === "Перезапустить Steam", "подпись кнопки потерялась");
+    assert(data.height === data.applyHeight, `высота ${data.height} не совпадает с ${data.applyHeight}`);
+    assert(data.height >= 44, "кнопка слишком низкая: " + data.height);
+    assert(data.width >= 190, "кнопка слишком узкая: " + data.width);
+    assert(data.radius === "11px", "неверный радиус: " + data.radius);
+    assert(data.gradient, "нет объёмной заливки");
+    assert(data.shadow, "нет тени");
+    assert(data.labelFits, "подпись обрезается");
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });
@@ -2933,6 +3089,73 @@ async function run() {
     await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 1);
     await page.waitForFunction((expected) => document.querySelector("#lua-games .lua-game-cover img")?.getAttribute("src") === expected, header);
     await page.waitForFunction(() => document.querySelector("#lua-games .lua-game-cover")?.classList.contains("loaded"));
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("OptiScaler: библиотека, выбор игры, установка, настройка и удаление", async () => {
+    const { page, context, errors } = await open({ view: "optiscaler" });
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game").length === 1);
+    assert((await page.textContent("#opti-library-count")).trim() === "1", "не найден счётчик игр OptiScaler");
+
+    // Проверка панели кэша и его очистки
+    await page.waitForFunction(() => (document.querySelector("#opti-cache-meta")?.textContent || "").includes("3 "));
+    await page.click("#opti-cache-clear");
+    await page.waitForFunction(() => (document.querySelector("#opti-cache-meta")?.textContent || "").includes("0 "));
+
+    await page.click("#opti-game-list .dlc-library-game");
+    await page.waitForFunction(() => !document.querySelector("#opti-workspace")?.classList.contains("hidden"));
+    assert((await page.textContent("#opti-game-title")).trim() === "Alan Wake 2", "не открылась карточка игры");
+    assert((await page.textContent("#opti-state-chip")).trim() === "НЕ УСТАНОВЛЕН", "неверный исходный статус");
+
+    // Нормализация клавиши меню (строчный 0x2d из ini должен отображаться как Insert)
+    const shortcutLabel = await page.evaluate(() => {
+      const sel = document.querySelector("#opti-shortcut");
+      const trigger = sel?.parentElement?.querySelector(".custom-select-trigger");
+      return { value: sel?.value || "", label: (trigger?.textContent || "").trim() };
+    });
+    assert(shortcutLabel.value === "0x2D" && shortcutLabel.label.includes("Insert"), `клавиша меню не распознана: ${JSON.stringify(shortcutLabel)}`);
+
+    // Выбор локального архива через нативный диалог
+    await page.click("#opti-pick-local");
+    await page.waitForFunction(() => !document.querySelector("#opti-local-chip")?.classList.contains("hidden"));
+    assert((await page.textContent("#opti-local-chip span")).trim() === "OptiScaler_0.7.7.7z", "локальный архив не отобразился");
+    await page.click("#opti-clear-local");
+    await page.waitForFunction(() => document.querySelector("#opti-local-chip")?.classList.contains("hidden"));
+
+    // Переключение proxy DLL на winmm.dll и установка
+    await page.click('.opti-proxy-pill:has-text("winmm.dll")');
+    await page.click("#opti-install-btn");
+    await page.waitForFunction(() => {
+      const text = document.querySelector("#opti-state-chip")?.textContent || "";
+      return !text.startsWith("НЕ ") && text.includes("УСТАНОВЛЕН");
+    });
+    assert((await page.textContent("#opti-state-chip")).includes("winmm.dll"), "установленный proxy не показан");
+
+    // Проверка одинаковой высоты кнопок "Обновить / переустановить" и "Удалить и восстановить"
+    const dockHeights = await page.evaluate(() => {
+      const installRect = document.querySelector("#opti-install-btn")?.getBoundingClientRect();
+      const uninstallRect = document.querySelector("#opti-uninstall-btn")?.getBoundingClientRect();
+      return { installH: installRect?.height || 0, uninstallH: uninstallRect?.height || 0 };
+    });
+    assert(dockHeights.installH > 0 && Math.abs(dockHeights.installH - dockHeights.uninstallH) <= 1, `разные высоты кнопок: ${JSON.stringify(dockHeights)}`);
+
+    // Быстрый профиль "С FG" (Nightly + MFG Unlocker + dlssg-to-xefg) и переключатель LogToFile
+    await page.click("#opti-preset-with-fg");
+    await page.waitForFunction(() => !document.querySelector("#opti-fg-remove-btn")?.classList.contains("hidden"));
+    assert((await page.$eval("#opti-fg-input", (el) => el.value)) === "nvngxfg", "быстрый профиль не обновил FG Input");
+    assert((await page.$eval("#opti-fg-nvgx", (el) => el.value)) === "MFGUnlocker", "быстрый профиль не обновил FG Nvgx");
+
+    await page.click("label.opti-switch-row:has(#opti-log-to-file)");
+    assert(await page.$eval("#opti-log-to-file", (el) => el.checked), "переключатель LogToFile не включился");
+
+    // Удаление модулей FG
+    await page.click("#opti-fg-remove-btn");
+    await page.waitForFunction(() => document.querySelector("#opti-fg-remove-btn")?.classList.contains("hidden"));
+
+    // Удаление и восстановление OptiScaler
+    await page.click("#opti-uninstall-btn");
+    await page.waitForFunction(() => (document.querySelector("#opti-state-chip")?.textContent || "").trim() === "НЕ УСТАНОВЛЕН");
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });

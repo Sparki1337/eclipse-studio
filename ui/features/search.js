@@ -85,6 +85,7 @@
     ["стим", "steam"],
     ["онлайн", "online fix", "onlinefix", "мультиплеер", "кооп"],
     ["облак", "cloud"],
+    ["optiscaler", "dlss", "fsr", "xess", "апскейл", "upscal", "генерация кадров", "frame gen", "mfg"],
   ];
   const EN_LAYOUT = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
   const RU_LAYOUT = "йцукенгшщзхъфывапролджэячсмитьбюё";

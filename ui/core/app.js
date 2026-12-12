@@ -20,7 +20,7 @@
   window.addEventListener("cgs:busy-changed", ({ detail }) => reportOperation(detail?.id, detail?.busy, "button"));
 
   const state = {
-    version: "10.4.0",
+    version: "10.5.0",
     gameDir: "",
     appid: null,
     gameName: "",
@@ -130,6 +130,7 @@
     hypervisor: ["", "Гипервизор"],
     files: ["", "Кряки"],
     utilities: ["", "Утилиты"],
+    optiscaler: ["", "OptiScaler"],
     saves: ["", "Менеджер сохранений"],
     settings: ["", "Настройки"],
   };
@@ -285,6 +286,8 @@
   const { updateSaveSelection, renderSaveLocations, scanSaveLocations, createSaveArchive, restoreSaveArchive } = window.cgsSaves.create({ state, $, $$, call, setBusy, log, toast, errorText, consumeResult, showModal, formatBytes });
 
   let luaSearchTimer = null;
+  // Отложенный ввод в поиске по добавленным играм
+  let luaLibraryTimer = null;
   const secretSaveTimers = {};
   let hubcapKeyTimer = null;
 
@@ -300,6 +303,7 @@
     applyManifestService, updateHubcapKeyStatus, hasRyuuKey, applyRyuuKeySource,
     updateRyuuKeyStatus, renderHubcapUsage, refreshHubcapUsage,
     luaOpenDetail, luaBrowseFiles, luaRestartSteam, luaToggle, luaRemove,
+    luaLibrarySearch, luaLibraryReset,
     downloadMillenniumInstaller, offerMillenniumInstall, migrateCrocluaToEclipseManifest,
     installMillenniumPlugin, removeMillenniumPlugin, luaInstall, luaSearch,
     applyLoaderSource, applyLoaderToSteam, checkLoaderDllUpdates, testLoaderUpdate,
@@ -608,7 +612,7 @@
     // Версия без суффикса Portable x64 — других сборок нет
     const appVerEl = $("#about-app-version");
     if (appVerEl) {
-      const currentVer = state.version || $("#update-current-version")?.textContent?.trim() || $(".titlebar-version")?.textContent?.trim() || "10.4.0";
+      const currentVer = state.version || $("#update-current-version")?.textContent?.trim() || $(".titlebar-version")?.textContent?.trim() || "10.5.0";
       state.version = currentVer;
       appVerEl.textContent = currentVer;
     }
@@ -620,7 +624,7 @@
         try {
           const hvStatus = await call("eclipse_hv_status");
           if (hvStatus && hvStatus.installed) {
-            const rawVer = hvStatus.version || "10.4.0";
+            const rawVer = hvStatus.version || "10.5.0";
             hvVerEl.textContent = rawVer.replace(/^v/i, "");
           } else {
             hvVerEl.textContent = "Не установлен";
@@ -785,6 +789,29 @@
       });
     }
     $("#lua-refresh-button").addEventListener("click", luaRefresh);
+    // Поиск по уже добавленным играм: фильтрует карточки по названию или AppID
+    const luaLibraryInput = $("#lua-library-search");
+    if (luaLibraryInput) {
+      luaLibraryInput.addEventListener("input", (event) => {
+        clearTimeout(luaLibraryTimer);
+        const value = event.currentTarget.value;
+        luaLibraryTimer = setTimeout(() => luaLibrarySearch(value), 120);
+      });
+      // Esc очищает запрос и не закрывает при этом модальные окна
+      luaLibraryInput.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !event.currentTarget.value) return;
+        event.stopPropagation();
+        luaLibraryReset();
+      });
+      $("#lua-library-search-clear")?.addEventListener("click", () => {
+        luaLibraryReset();
+        luaLibraryInput.focus();
+      });
+      $("#lua-filter-reset")?.addEventListener("click", () => {
+        luaLibraryReset();
+        luaLibraryInput.focus();
+      });
+    }
     $("#lua-restart-button").addEventListener("click", luaRestartSteam);
     $("#millennium-site-button").addEventListener("click", downloadMillenniumInstaller);
     $("#millennium-migrate-button")?.addEventListener("click", migrateCrocluaToEclipseManifest);
@@ -1053,6 +1080,8 @@
           luaInstall(paths);
         } else if ($("#view-dlc").classList.contains("active")) {
           scanDlcDirectory(path);
+        } else if ($("#view-optiscaler")?.classList.contains("active")) {
+          window.dispatchEvent(new CustomEvent("cgs:optiscaler-drop", { detail: { paths } }));
         } else {
           switchView("fix");
           scanDirectory(path);
@@ -1104,7 +1133,7 @@
     updateRyuuKeyStatus();
     renderLoaderInfo();
     updateAboutInfo();
-    log("Eclipse Studio 10.4.0 инициализирован", "system");
+    log("Eclipse Studio 10.5.0 инициализирован", "system");
     log(invoke ? "Все компоненты готовы к работе" : "Запустите установленное приложение", invoke ? "success" : "error");
 
     // Страховочный показ окна, если заставка отключена

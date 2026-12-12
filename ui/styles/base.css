@@ -943,6 +943,48 @@ html.no-motion .app-update-progress-bar.indeterminate .app-update-progress-fill 
 .saves-hero h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.035em; }
 .saves-hero p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
 .saves-hero .install-button { flex: none; position: relative; z-index: 2; }
+/* Кнопка перезапуска Steam: размер как у «Применить в Steam» (44 px),
+   но с объёмной заливкой акцентом, бликом и живой иконкой.
+   data-scale-skip фиксирует размер: scale.js не пересчитывает правило */
+#view-lua #lua-restart-button[data-scale-skip] {
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 18px !important;
+  gap: 9px !important;
+  border: 1px solid rgba(255, 255, 255, .3) !important;
+  border-radius: 11px !important;
+  background-color: var(--accent) !important;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 58%),
+    linear-gradient(135deg, rgba(255, 255, 255, .1), rgba(0, 0, 0, .1)) !important;
+  color: var(--accent-contrast, #07110e) !important;
+  box-shadow:
+    0 12px 26px rgba(var(--accent-rgb), .28),
+    0 2px 6px rgba(0, 0, 0, .22),
+    inset 0 1px rgba(255, 255, 255, .55),
+    inset 0 -1px rgba(0, 0, 0, .1) !important;
+  transition: transform .18s var(--ease-out, ease), box-shadow .22s ease, filter .2s ease !important;
+}
+#view-lua #lua-restart-button:hover:not(:disabled) {
+  transform: translateY(-2px) !important;
+  filter: brightness(1.04) !important;
+  box-shadow:
+    0 16px 34px rgba(var(--accent-rgb), .34),
+    0 3px 8px rgba(0, 0, 0, .24),
+    inset 0 1px rgba(255, 255, 255, .6) !important;
+}
+#view-lua #lua-restart-button:active:not(:disabled) { transform: translateY(0) scale(.985) !important; }
+/* Иконка обновления поворачивается при наведении; фильтр даёт лёгкий объём */
+#view-lua #lua-restart-button svg {
+  width: 16px !important;
+  height: 16px !important;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .22));
+  transition: transform .5s var(--ease-spring, ease);
+}
+#view-lua #lua-restart-button:hover:not(:disabled) svg { transform: rotate(180deg); }
+#view-lua #lua-restart-button:disabled { opacity: .5 !important; }
+/* Настройка «свечение выкл.» оставляет только мягкую тень */
+:root[data-glow="off"] #view-lua #lua-restart-button { box-shadow: 0 2px 6px rgba(0, 0, 0, .22) !important; }
 .save-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .save-stat { min-height: 118px; padding: 22px 24px; display: flex; flex-direction: column; justify-content: center; }
 .save-stat small { color: #697482; font-size: 9px; font-weight: 750; letter-spacing: .13em; }
@@ -1294,6 +1336,20 @@ html[data-theme="light"] .archive-format select {
 .lua-autoupdate small { color: #8993a1; font-size: 9.5px; white-space: nowrap; }
 /* ── Галочка сторонних добавлений в библиотеке загрузчика */
 .lua-library-tools { align-items: center; }
+/* ── Поиск по добавленным в загрузчик играм: размеры наследует от остальных поисков */
+#view-lua .lua-library-tools .files-search.lua-library-search { flex: none; }
+#view-lua .lua-library-search .lua-library-search-clear { flex: none; width: 20px; height: 22px; min-height: 0 !important; margin: 0 2px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 6px; color: #77828f; background: transparent; cursor: pointer; transition: .15s ease; }
+#view-lua .lua-library-search .lua-library-search-clear:hover { color: var(--accent); background: rgba(var(--accent-rgb), .1); }
+.lua-library-search .lua-library-search-clear svg { width: 10px; height: 10px; margin: 0; }
+.lua-library-found { flex: none; font-size: 9px; font-weight: 650; padding: 4px 7px; border-radius: 7px; white-space: nowrap; color: var(--accent); background: rgba(var(--accent-rgb), .08); border: 1px solid rgba(var(--accent-rgb), .13); }
+/* Блок несовпадения фильтра: кнопка очистки отделена от подсказки */
+.lua-filter-empty .ghost-button { margin-top: 16px; }
+/* Узкое окно: инструменты библиотеки уходят на вторую строку, поле делит её с ними */
+@media (max-width: 1150px) {
+  #view-lua .save-browser-header { flex-wrap: wrap; }
+  .lua-library-tools { width: 100%; justify-content: flex-end; }
+  #view-lua .lua-library-tools .files-search.lua-library-search { flex: 1 1 240px; width: auto; min-width: 200px; }
+}
 .lua-external-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
 .lua-external-toggle small { color: #8993a1; font-size: 9.5px; white-space: nowrap; }
 .lua-external-toggle .switch { margin-left: 0; }

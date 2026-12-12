@@ -325,14 +325,9 @@ def update_website(old_ver: str, new_ver: str) -> bool:
                 rf'\g<1>{new_ver}',
                 content,
             )
-            # Бейджи версий в шапке, герое и карточке
+            # Бейджи версий в шапке, герое и карточке: любой набор классов у data-version
             content = re.sub(
-                r'(<span class="brand-ver" data-version>v)[^<]+(</span>)',
-                rf'\g<1>{new_ver}\g<2>',
-                content,
-            )
-            content = re.sub(
-                r'(<span class="mono" data-version>v)[^<]+(</span>)',
+                r'(<span class="[^"]*" data-version>v)[^<]+(</span>)',
                 rf'\g<1>{new_ver}\g<2>',
                 content,
             )

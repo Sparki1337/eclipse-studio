@@ -50,6 +50,14 @@
     millennium_remove_legacy_croclua: ["Удаление CrocLua", "lua"],
     local_cloud_set: ["Настройка локального облака", "lua", "Настройка локального облака"],
     local_cloud_update_component: ["Обновление DLL локального облака", "lua", "Обновление DLL локального облака"],
+    optiscaler_install: ["Установка OptiScaler", "optiscaler"],
+    optiscaler_save_config: ["Сохранение настроек OptiScaler.ini", "optiscaler"],
+    optiscaler_uninstall: ["Удаление OptiScaler", "optiscaler"],
+    optiscaler_install_mfg_unlocker: ["Установка плагина MFG Unlocker", "optiscaler"],
+    optiscaler_uninstall_mfg_unlocker: ["Удаление плагина MFG Unlocker", "optiscaler"],
+    optiscaler_install_xefg: ["Установка DLL dlssg-to-xefg", "optiscaler"],
+    optiscaler_uninstall_fg_modules: ["Удаление модулей FG", "optiscaler"],
+    optiscaler_clear_cache: ["Очистка кэша OptiScaler", "optiscaler"],
     install_update: ["Обновление программы", "settings"],
   };
   // Раздел по подписи нативного задания — для кнопки «Открыть» на главной

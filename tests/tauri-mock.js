@@ -99,7 +99,7 @@
     files_pause_download: () => {window.__pendingDownload?.reject("Загрузка приостановлена; проверенные сегменты сохранены для докачки");return true;},
     files_cancel_download: () => {window.__pendingDownload?.reject("Загрузка отменена");return true;},
     files_reveal: () => null,
-    check_for_update: () => ({ available: false, current_version: "10.4.0", latest_version: "10.4.0", currentVersion: "10.4.0", latestVersion: "10.4.0" }),
+    check_for_update: () => ({ available: false, current_version: "10.5.0", latest_version: "10.5.0", currentVersion: "10.5.0", latestVersion: "10.5.0" }),
     platform_info: () => ({ os: "windows", windows: true, windowsOnlyModules: [], sessionId: config.sessionId || "test-session" }),
     update_launch_ready: () => config.launchOutcome ?? null,
     // Установка обновления: с installPending остаётся ожидающей, ход задаётся через __mockEmit
@@ -218,6 +218,207 @@
     }),
     luatools_update_loader: () => ({ success: true, message: "Библиотеки OpenSteamTool успешно обновлены" }),
     game_artwork_store_url: () => null,
+    optiscaler_releases: (args = {}) => ({
+      channel: args.channel === "nightly" ? "nightly" : "stable",
+      releases: [
+        {
+          tag: args.channel === "nightly" ? "v0.7.9-test" : "v0.7.7",
+          name: args.channel === "nightly" ? "OptiScaler v0.7.9 Nightly" : "OptiScaler v0.7.7",
+          channel: args.channel === "nightly" ? "nightly" : "stable",
+          publishedAt: "2026-11-01T12:00:00Z",
+          prerelease: args.channel === "nightly",
+          assetName: "OptiScaler_0.7.7.7z",
+          downloadUrl: "https://github.com/optiscaler/OptiScaler/releases/download/v0.7.7/OptiScaler_0.7.7.7z",
+          size: 8400000,
+          cached: false,
+        },
+      ],
+      source: "github",
+      stale: false,
+      error: null,
+    }),
+    optiscaler_mfg_releases: () => ({
+      channel: "mfg",
+      releases: [
+        {
+          tag: "v1.2.0",
+          name: "MFG Unlocker v1.2.0",
+          channel: "mfg",
+          publishedAt: "2026-11-05T10:00:00Z",
+          prerelease: false,
+          assetName: "MFGUnlocker_v1.2.0.zip",
+          downloadUrl: "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.2.0/MFGUnlocker_v1.2.0.zip",
+          size: 256000,
+          cached: false,
+        },
+      ],
+      source: "github",
+      stale: false,
+      error: null,
+    }),
+    optiscaler_xefg_releases: () => ({
+      channel: "xefg",
+      releases: [
+        {
+          tag: "build-17",
+          name: "dlssg-to-xefg build-17",
+          channel: "xefg",
+          publishedAt: "2026-12-11T10:00:00Z",
+          prerelease: false,
+          assetName: "dlssg-to-xefg-17.zip",
+          downloadUrl: "https://github.com/FakeMichau/dlssg-to-xefg/releases/download/build-17/dlssg-to-xefg-17.zip",
+          size: 3788050,
+          cached: false,
+        },
+      ],
+      source: "github",
+      stale: false,
+      error: null,
+    }),
+    optiscaler_cache_info: () => window.__optiCacheInfo ?? (window.__optiCacheInfo = { sizeBytes: 12451840, fileCount: 3 }),
+    optiscaler_clear_cache: () => {
+      window.__optiCacheInfo = { sizeBytes: 0, fileCount: 0 };
+      return window.__optiCacheInfo;
+    },
+    optiscaler_scan_launchers: () => config.optiscalerLaunchers ?? [
+      {
+        launcher: "epic",
+        launcherName: "Epic Games",
+        name: "Alan Wake 2",
+        gameDir: "D:\\Epic\\AlanWake2",
+        appId: "AlanWake2",
+      },
+    ],
+    optiscaler_scan_badges: (args = {}) => (args.gameDirs || []).map((gameDir) => ({
+      gameDir,
+      installed: Boolean(window.__optiInstalledDirs?.has(gameDir)),
+      version: window.__optiInstalledDirs?.has(gameDir) ? (window.__optiVersion || "v0.7.7") : null,
+      proxyDll: window.__optiInstalledDirs?.has(gameDir) ? (window.__optiProxy || "dxgi.dll") : null,
+      upscalers: ["DLSS", "FSR"],
+    })),
+    optiscaler_inspect: (args = {}) => {
+      const gameDir = String(args.path || "D:\\Epic\\AlanWake2").replace(/\\[^\\]+\.exe$/i, "");
+      const installed = Boolean(window.__optiInstalledDirs?.has(gameDir));
+      const exePath = `${gameDir}\\AlanWake2.exe`;
+      const mfgInstalled = Boolean(window.__optiMfgInstalled);
+      const xefgInstalled = Boolean(window.__optiXefgInstalled);
+      return {
+        gameDir,
+        gameName: gameDir.split(/[\\/]/).pop() || "Alan Wake 2",
+        engine: "Northlight",
+        exes: [
+          {
+            path: exePath,
+            relativePath: "AlanWake2.exe",
+            installDir: gameDir,
+            hasOptiscaler: installed,
+            installedVersion: installed ? (window.__optiVersion || "v0.7.7") : null,
+            installedProxy: installed ? (window.__optiProxy || "dxgi.dll") : null,
+            existingProxies: [],
+          },
+        ],
+        selectedExe: exePath,
+        detectedUpscalers: ["DLSS", "FSR"],
+        installed,
+        managed: installed,
+        installedVersion: installed ? (window.__optiVersion || "v0.7.7") : null,
+        installedChannel: installed ? (window.__optiChannel || "stable") : null,
+        installedProxy: installed ? (window.__optiProxy || "dxgi.dll") : null,
+        fgPluginsInstalled: mfgInstalled || xefgInstalled,
+        mfgUnlockerInstalled: mfgInstalled,
+        mfgUnlockerVersion: mfgInstalled ? "v1.2.0" : null,
+        xefgInstalled,
+        xefgVersion: xefgInstalled ? "build-17" : null,
+        config: window.__optiConfig || {
+          gpuPreset: "auto",
+          upscaler: "auto",
+          spoofing: "auto",
+          shortcutKey: config.optiShortcutKey ?? "0x2d",
+          overlayMenu: true,
+          showFps: false,
+          logToFile: false,
+          fgEnabled: "auto",
+          fgInput: "auto",
+          fgOutput: "auto",
+          fgNvgx: "auto",
+          loadAsiPlugins: installed,
+        },
+        rawIni: "[Upscalers]\r\nDx12Upscaler=auto\r\n",
+      };
+    },
+    optiscaler_install: (args = {}) => {
+      const req = args.request || {};
+      const dir = String(req.exePath || "D:\\Epic\\AlanWake2\\AlanWake2.exe").replace(/\\[^\\]+$/, "");
+      window.__optiInstalledDirs = window.__optiInstalledDirs || new Set();
+      window.__optiInstalledDirs.add(dir);
+      window.__optiProxy = req.proxyDll || "dxgi.dll";
+      window.__optiVersion = req.version || "v0.7.7";
+      window.__optiChannel = req.channel || "stable";
+      window.__optiConfig = req.config || null;
+      return {
+        success: true,
+        message: `OptiScaler ${window.__optiVersion} установлен как ${window.__optiProxy}`,
+        logs: [`Установлен proxy DLL: ${window.__optiProxy}`],
+      };
+    },
+    optiscaler_cancel_install: () => null,
+    optiscaler_save_config: (args = {}) => {
+      if (args.request?.config) window.__optiConfig = { ...window.__optiConfig, ...args.request.config };
+      return { success: true, message: "Настройки OptiScaler.ini сохранены", logs: ["Обновлён файл OptiScaler.ini"] };
+    },
+    optiscaler_uninstall: (args = {}) => {
+      const dir = String(args.exePath || "").replace(/\\[^\\]+$/, "");
+      window.__optiInstalledDirs?.delete(dir);
+      window.__optiMfgInstalled = false;
+      window.__optiXefgInstalled = false;
+      window.__optiVersion = null;
+      window.__optiChannel = null;
+      return { success: true, message: "OptiScaler удалён, оригинальные файлы восстановлены", logs: ["Удалён файл dxgi.dll"] };
+    },
+    optiscaler_install_mfg_unlocker: () => {
+      window.__optiMfgInstalled = true;
+      return { success: true, message: "MFG Unlocker v1.2.0 установлен как MFGUnlocker.asi (LoadAsiPlugins=true)", logs: ["Установлен плагин: optiscaler\\plugins\\MFGUnlocker.asi"] };
+    },
+    optiscaler_uninstall_fg_modules: () => {
+      window.__optiMfgInstalled = false;
+      window.__optiXefgInstalled = false;
+      return { success: true, message: "Модули FG удалены", logs: ["Удалены MFGUnlocker.asi и dlssg_to_xefg_intel_is_better.dll"] };
+    },
+    optiscaler_install_xefg: () => {
+      window.__optiXefgInstalled = true;
+      return { success: true, message: "dlssg-to-xefg build-17 установлен", logs: ["Установлен dlssg_to_xefg_intel_is_better.dll и optiscaler\\custom\\FakeMichau\\dlssg"] };
+    },
+    optiscaler_uninstall_mfg_unlocker: () => {
+      window.__optiMfgInstalled = false;
+      return { success: true, message: "Плагин MFG Unlocker удалён", logs: ["Удалён файл optiscaler\\plugins\\MFGUnlocker.asi"] };
+    },
+    optiscaler_pick_archive: () => config.optiArchivePick ?? "D:\\Downloads\\OptiScaler_0.7.7.7z",
+    context_menu_status: () => ({
+      supported: true,
+      enabled: Boolean(window.__ctxMenuEnabled),
+      exePath: window.__ctxMenuEnabled ? "C:\\Games\\Eclipse-Studio.exe" : null,
+      matchesCurrentExe: Boolean(window.__ctxMenuEnabled),
+    }),
+    context_menu_set_enabled: (args = {}) => {
+      window.__ctxMenuEnabled = Boolean(args.enabled);
+      return {
+        supported: true,
+        enabled: window.__ctxMenuEnabled,
+        exePath: window.__ctxMenuEnabled ? "C:\\Games\\Eclipse-Studio.exe" : null,
+        matchesCurrentExe: window.__ctxMenuEnabled,
+      };
+    },
+    context_launch_info: () => config.contextLaunch ?? null,
+    context_launch_run: () => ({
+      title: "Профиль «БЕЗ FG» установлен",
+      subtitle: "Все последние компоненты загружены и настроены.",
+      gameDir: "E:\\SteamLibrary\\steamapps\\common\\DOOMTheDarkAges",
+      items: [
+        { label: "OptiScaler", value: "nightly-20261211 (winmm.dll)" },
+        { label: "MFG Unlocker", value: "v1.7.3" },
+        { label: "dlssg-to-xefg", value: "build-17" },
+      ],
+    }),
     millennium_plugin_status: () => ({ installed: false, millenniumInstalled: false }),
     perf_mode_enabled: () => false,
     perf_log: () => null,

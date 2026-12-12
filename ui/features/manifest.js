@@ -336,14 +336,121 @@
     return changed;
   }
 
+  // Поиск по библиотеке загрузчика: фильтрует уже добавленные игры по названию или AppID.
+  // Запрос живёт в модуле, поэтому не сбрасывается при переключении вкладок.
+  let luaLibraryQuery = "";
+
+  function normalizeLuaLibraryQuery(value) {
+    return String(value || "").trim().toLocaleLowerCase("ru");
+  }
+
+  function luaLibraryName(game) {
+    return state.lua.names[game.appid] || state.lua.names[String(game.appid)] || game.name || "";
+  }
+
+  function matchesLuaLibrary(game, query) {
+    if (!query) return true;
+    // AppID ищется подстрокой: "1091" находит 1091500
+    if (String(game.appid).includes(query)) return true;
+    return String(luaLibraryName(game)).toLocaleLowerCase("ru").includes(query);
+  }
+
+  function filterLuaLibrary(games, query) {
+    return query ? games.filter((game) => matchesLuaLibrary(game, query)) : games;
+  }
+
+  // Счётчик «найдено / всего» и кнопка очистки показываются только при активном поиске
+  function renderLuaLibrarySearchMeta(visible, total) {
+    const found = $("#lua-library-found");
+    if (found) {
+      found.textContent = `${visible} / ${total}`;
+      found.classList.toggle("hidden", !luaLibraryQuery);
+    }
+    $("#lua-library-search-clear")?.classList.toggle("hidden", !luaLibraryQuery);
+  }
+
+  // Ввод в поиске библиотеки: только локальная фильтрация, без запросов к сервисам
+  function luaLibrarySearch(value) {
+    const next = normalizeLuaLibraryQuery(value);
+    if (next === luaLibraryQuery) return;
+    luaLibraryQuery = next;
+    // Названия могли ещё не прийти из Steam — догружаем их в фоне
+    if (luaLibraryQuery && state.lua.games.some((game) => !luaLibraryName(game))) luaLoadNames();
+    renderLuaGames();
+  }
+
+  function luaLibraryReset() {
+    luaLibraryQuery = "";
+    const input = $("#lua-library-search");
+    if (input && input.value) input.value = "";
+    renderLuaGames();
+  }
+
+  // ── Плавная перестройка списка при поиске.
+  // Карточки не прыгают на новые места: запоминаем позиции до фильтрации
+  // и мягко возвращаем их на место через FLIP-анимацию.
+  function luaMotionAllowed() {
+    if (document.documentElement.classList.contains("no-motion")) return false;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return false;
+    return typeof Element.prototype.animate === "function";
+  }
+
+  const luaFlipAnimations = new WeakMap();
+
+  // Позиции читаем одним проходом до изменений DOM; очень длинный список не анимируем
+  function captureLuaPositions(container) {
+    if (!luaMotionAllowed()) return null;
+    const cards = [...container.children];
+    if (!cards.length || cards.length > 140) return null;
+    const positions = new Map();
+    for (const card of cards) positions.set(card, card.getBoundingClientRect());
+    return positions;
+  }
+
+  function playLuaCardEnter(card, delay) {
+    if (!luaMotionAllowed() || !card) return;
+    card.style.setProperty("--motion-delay", `${delay}ms`);
+    if (window.cgsMotion?.play) window.cgsMotion.play(card, "motion-rise", 620 + delay);
+    else card.classList.add("motion-rise");
+  }
+
+  function animateLuaPositions(positions, added) {
+    // Новые карточки: мягкое появление с небольшой задержкой
+    added.slice(0, 8).forEach((card, index) => playLuaCardEnter(card, Math.min(index, 6) * 22));
+    if (!positions || !luaMotionAllowed()) return;
+    // Уцелевшие карточки переезжают на новые места без рывка
+    for (const [card, before] of positions) {
+      if (!card.isConnected) continue;
+      const running = luaFlipAnimations.get(card);
+      if (running) { running.cancel(); luaFlipAnimations.delete(card); }
+      const after = card.getBoundingClientRect();
+      const dx = before.left - after.left;
+      const dy = before.top - after.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      const animation = card.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+        { duration: 190, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+      luaFlipAnimations.set(card, animation);
+      const clear = () => { if (luaFlipAnimations.get(card) === animation) luaFlipAnimations.delete(card); };
+      animation.finished.then(clear, clear);
+    }
+  }
+
   function renderLuaGames() {
     window.cgsPerf?.mark("lua-render");
     window.cgsPerf?.setPhase("рендер списка игр");
     const container = $("#lua-games");
     const empty = $("#lua-empty");
-    const games = state.lua.games;
+    const filterEmpty = $("#lua-filter-empty");
+    const allGames = state.lua.games;
+    const games = filterLuaLibrary(allGames, luaLibraryQuery);
+    renderLuaLibrarySearchMeta(games.length, allGames.length);
     container.classList.toggle("hidden", games.length === 0);
-    empty.classList.toggle("hidden", games.length > 0);
+    // «Пока ничего не добавлено» показываем только при пустой библиотеке,
+    // а несовпадение фильтра — отдельным блоком с кнопкой очистки
+    empty.classList.toggle("hidden", allGames.length > 0);
+    filterEmpty?.classList.toggle("hidden", !(allGames.length > 0 && games.length === 0));
     // Счётчик сторонних добавлений виден и при выключенной галочке
     const externalCount = Number(state.lua.externalCount) || 0;
     const counter = $("#lua-external-count");
@@ -351,8 +458,13 @@
       counter.textContent = String(externalCount);
       counter.classList.toggle("hidden", externalCount === 0);
     }
-    $("#lua-empty-external")?.classList.toggle("hidden", !(games.length === 0 && externalCount > 0));
+    $("#lua-empty-external")?.classList.toggle("hidden", !(allGames.length === 0 && externalCount > 0));
     if (!games.length) {
+      // Отменяем незаконченные анимации: карточки уже скрыты и список пуст
+      cancelLuaLeaving();
+      luaSyncToken += 1;
+      // Отменяем незаконченную порционную отрисовку, иначе она допишет старые карточки
+      luaRenderToken += 1;
       luaRenderInProgress = false;
       luaRenderPending = false;
       container.replaceChildren();
@@ -382,16 +494,53 @@
     renderLuaCardsInChunks(container, games);
   }
 
+  // ── Удаляемые карточки сначала гаснут, и только потом список перестраивается.
+  // Иначе карточки исчезают рывком, хотя остальные ещё двигаются.
+  let luaSyncToken = 0;
+  let luaLeavingTimer = null;
+  const luaLeavingAnimations = new Map();
+
+  function cancelLuaLeaving() {
+    clearTimeout(luaLeavingTimer);
+    luaLeavingTimer = null;
+    for (const animation of luaLeavingAnimations.values()) animation.cancel();
+    luaLeavingAnimations.clear();
+  }
+
   // Точечная синхронизация: существующие карточки не пересоздаются,
   // поэтому прокрутка и загруженные обложки сохраняются.
   function syncLuaCards(container, games) {
+    const token = ++luaSyncToken;
+    cancelLuaLeaving();
+    const positions = captureLuaPositions(container);
     const cards = new Map([...container.children].map((node) => [String(node.dataset.appid), node]));
     const wanted = new Set(games.map((game) => String(game.appid)));
-    for (const [appid, card] of cards) {
-      if (wanted.has(appid)) continue;
+    const leaving = [...cards].filter(([appid]) => !wanted.has(appid)).map(([, card]) => card);
+
+    if (leaving.length && luaMotionAllowed()) {
+      for (const card of leaving) {
+        luaLeavingAnimations.set(card, card.animate(
+          [{ opacity: 1 }, { opacity: 0 }],
+          { duration: 120, easing: "ease-out", fill: "forwards" },
+        ));
+      }
+      luaLeavingTimer = setTimeout(() => {
+        luaLeavingTimer = null;
+        luaLeavingAnimations.clear();
+        if (token !== luaSyncToken) return;
+        commitLuaCards(container, games, cards, positions, leaving);
+      }, 120);
+      return;
+    }
+
+    commitLuaCards(container, games, cards, positions, leaving);
+  }
+
+  function commitLuaCards(container, games, cards, positions, leaving) {
+    for (const card of leaving) {
       luaCoverObserver?.unobserve(card.querySelector(".lua-game-cover"));
       card.remove();
-      cards.delete(appid);
+      cards.delete(String(card.dataset.appid));
     }
 
     const order = games.map((game) => String(game.appid));
@@ -414,6 +563,7 @@
 
     added.forEach(translateLuaCard);
     changed.forEach(translateLuaCard);
+    animateLuaPositions(positions, added);
   }
 
   // Карточки рисуем порциями: длинный список не блокирует поток одним куском
@@ -450,6 +600,8 @@
         container.append(fragment);
         // Переводим только новые карточки, не весь документ
         cards.forEach(translateLuaCard);
+        // Появление первых карточек порции — мягко, без рывка
+        cards.slice(0, 6).forEach((card, cardIndex) => playLuaCardEnter(card, Math.min(cardIndex, 5) * 22));
       } catch (error) {
         // Сломанная карточка не должна навсегда оставить список пустым
         luaRenderInProgress = false;
@@ -1816,6 +1968,7 @@
       applyManifestService, updateHubcapKeyStatus, hasRyuuKey, applyRyuuKeySource,
       updateRyuuKeyStatus, renderHubcapUsage, refreshHubcapUsage,
       luaOpenDetail, luaBrowseFiles, luaRestartSteam, luaToggle, luaRemove,
+      luaLibrarySearch, luaLibraryReset,
       downloadMillenniumInstaller, offerMillenniumInstall, migrateCrocluaToEclipseManifest,
       installMillenniumPlugin, removeMillenniumPlugin, luaInstall, luaSearch,
       applyLoaderSource, applyLoaderToSteam, checkLoaderDllUpdates, testLoaderUpdate,

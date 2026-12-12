@@ -5,6 +5,7 @@ mod archive_policy;
 mod audio_cache;
 mod backup;
 mod bcd_policy;
+mod context_menu;
 mod dlc;
 mod dlc_catalog;
 mod download;
@@ -29,6 +30,7 @@ mod models;
 mod native_dialog;
 mod native_drop;
 mod operation_outcome;
+mod optiscaler;
 mod process_util;
 mod resource_lock;
 mod ryuu;
@@ -378,7 +380,13 @@ pub fn run_update_helper() -> Option<i32> {
 
 pub fn run() {
     updates::init_launch_context();
+    let context_payload = context_menu::parse_context_launch_args();
+    let context_badge = context_payload.as_ref().map(|c| c.section_badge.clone());
     tauri::Builder::default()
+        .manage(context_menu::ContextLaunchState {
+            payload: context_payload,
+            started: std::sync::Mutex::new(false),
+        })
         .invoke_handler(tauri::generate_handler![
             pick_game_directory,
             native_drop::enable_file_drop,
@@ -525,9 +533,49 @@ pub fn run() {
             local_cloud::local_cloud_set,
             local_cloud::local_cloud_update_component,
             local_cloud::local_cloud_pick_folder,
+            optiscaler::optiscaler_releases,
+            optiscaler::optiscaler_inspect,
+            optiscaler::optiscaler_scan_launchers,
+            optiscaler::optiscaler_scan_badges,
+            optiscaler::optiscaler_install,
+            optiscaler::optiscaler_cancel_install,
+            optiscaler::optiscaler_save_config,
+            optiscaler::optiscaler_uninstall,
+            optiscaler::optiscaler_mfg_releases,
+            optiscaler::optiscaler_install_mfg_unlocker,
+            optiscaler::optiscaler_uninstall_mfg_unlocker,
+            optiscaler::optiscaler_xefg_releases,
+            optiscaler::optiscaler_install_xefg,
+            optiscaler::optiscaler_uninstall_fg_modules,
+            optiscaler::optiscaler_cache_info,
+            optiscaler::optiscaler_clear_cache,
+            optiscaler::optiscaler_pick_archive,
+            context_menu::context_menu_status,
+            context_menu::context_menu_set_enabled,
+            context_menu::context_launch_info,
+            context_menu::context_launch_run,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             jobs::init(app.handle()).map_err(std::io::Error::other)?;
+            if let Some(ref badge) = context_badge {
+                // Компактный режим быстрого действия из контекстного меню Windows
+                if let Some(window) = app.get_webview_window("main") {
+                    key_menu::install(&window);
+                    let _ = window.set_title(&format!("Eclipse Studio · {badge}"));
+                    let _ = window.set_min_size(Some(tauri::LogicalSize::new(460.0, 300.0)));
+                    let _ = window.set_size(tauri::LogicalSize::new(520.0, 360.0));
+                    let _ = window.set_resizable(false);
+                    let _ = window.center();
+                    let win = window.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(900));
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    });
+                }
+                return Ok(());
+            }
+
             // Показываем окно после первого кадра заставки; таймер страхует от задержки WebView2
             if let Some(window) = app.get_webview_window("main") {
                 // Одиночный Alt не уводит окно в невидимый режим меню (см. key_menu.rs)
@@ -540,10 +588,11 @@ pub fn run() {
                 });
             }
 
-            // Фоновая автоматическая очистка старых версий программы и временных файлов обновлений
+            // Фоновая автоматическая очистка старых версий программы, временных файлов и обновление пути контекстного меню
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(800));
                 let _ = updates::cleanup_old_versions();
+                context_menu::refresh_registered_exe_if_enabled();
             });
 
             // Фоновая синхронизация установленного плагина Eclipse Manifest с ресурсами загрузчика

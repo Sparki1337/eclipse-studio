@@ -181,7 +181,7 @@
     { id: "modules", title: "Карточки модулей", hint: "Быстрый переход в разделы", icon: svg('<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>') },
   ];
   // Названия хранятся здесь, а не читаются из DOM: в английском интерфейсе текст карточек уже переведён
-  const VIEW_TITLES = { home: "Главная", fix: "Online Fix", saves: "Менеджер сохранений", dlc: "DLC Unlocker", lua: "Eclipse Manifest", hypervisor: "Гипервизор", files: "Кряки", utilities: "Утилиты", settings: "Настройки" };
+  const VIEW_TITLES = { home: "Главная", fix: "Online Fix", saves: "Менеджер сохранений", dlc: "DLC Unlocker", lua: "Eclipse Manifest", hypervisor: "Гипервизор", files: "Кряки", utilities: "Утилиты", optiscaler: "OptiScaler", settings: "Настройки" };
 
   const layout = document.querySelector("#view-home .home-layout");
   const moduleGrid = layout?.querySelector(".home-grid");

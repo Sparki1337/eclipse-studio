@@ -1,0 +1,305 @@
+/* Компактное окно выполнения быстрого действия из контекстного меню Windows */
+html.context-runner-mode,
+html.context-runner-mode body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--k-bg, #090a0d) !important;
+  color: var(--k-text, #f5f5f7);
+  font-family: var(--font, var(--k-font, "Manrope", "Segoe UI", sans-serif));
+}
+
+/* В режиме быстрого действия скрываем сплеш и основную оболочку приложения */
+html.context-runner-mode #app-splash,
+html.context-runner-mode #korona > :not(#context-runner-root) {
+  display: none !important;
+}
+
+#korona #context-runner-root {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(520px 260px at 80% 0%, rgba(var(--accent-rgb, 255, 255, 255), .07), transparent 70%),
+    var(--k-bg, #090a0d);
+  border: 1px solid var(--k-border-2, rgba(255, 255, 255, .13));
+  box-sizing: border-box;
+  user-select: none;
+}
+
+#korona .ctx-titlebar {
+  height: 44px;
+  padding: 0 10px 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--k-border, rgba(255, 255, 255, .08));
+  flex: none;
+}
+
+#korona .ctx-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--k-text, #f5f5f7);
+}
+
+#korona .ctx-brand-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex: none;
+  background: radial-gradient(circle at 38% 42%, var(--k-bg, #0b0b0e) 0 52%, transparent 54%), var(--accent, #ffffff);
+  box-shadow: 0 0 8px rgba(var(--accent-rgb, 255, 255, 255), .35);
+}
+
+#korona .ctx-brand-sep {
+  color: var(--k-muted-2, rgba(255, 255, 255, .35));
+  font-weight: 400;
+}
+
+#korona .ctx-brand-section {
+  color: var(--k-muted, rgba(255, 255, 255, .56));
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+#korona .ctx-close-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--k-muted, rgba(255, 255, 255, .6));
+  cursor: pointer;
+  transition: background .16s, color .16s;
+}
+#korona .ctx-close-btn:hover {
+  background: var(--k-panel-2, rgba(255, 255, 255, .08));
+  color: var(--k-text, #fff);
+}
+#korona .ctx-close-btn svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#korona .ctx-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 20px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+#korona .ctx-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+#korona .ctx-icon-box {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--accent-rgb, 255, 255, 255), .28);
+  background: rgba(var(--accent-rgb, 255, 255, 255), .09);
+  color: var(--accent, #ffffff);
+}
+#korona .ctx-icon-box.is-done {
+  border-color: rgba(74, 222, 128, .38);
+  background: rgba(74, 222, 128, .12);
+  color: var(--k-ok, #4ade80);
+}
+#korona .ctx-icon-box.is-error {
+  border-color: rgba(251, 90, 114, .4);
+  background: rgba(251, 90, 114, .12);
+  color: var(--k-bad, #fb5a72);
+}
+
+#korona .ctx-spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(var(--accent-rgb, 255, 255, 255), .22);
+  border-top-color: var(--accent, #ffffff);
+  animation: ctx-spin .85s linear infinite;
+}
+@keyframes ctx-spin { to { transform: rotate(360deg); } }
+
+#korona .ctx-icon-box svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#korona .ctx-titles {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+#korona .ctx-titles h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--k-text, #f5f5f7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#korona .ctx-titles p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--k-muted, rgba(255, 255, 255, .56));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#korona .ctx-box {
+  padding: 14px 16px;
+  border: 1px solid var(--k-border, rgba(255, 255, 255, .08));
+  border-radius: 14px;
+  background: var(--k-panel, rgba(255, 255, 255, .04));
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+#korona .ctx-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--k-text-2, rgba(255, 255, 255, .78));
+}
+#korona .ctx-status-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#korona .ctx-status-pct {
+  flex: none;
+  font-family: var(--k-mono, Consolas, monospace);
+  font-size: 12px;
+  color: var(--accent, #ffffff);
+  font-weight: 700;
+}
+
+#korona .ctx-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--k-solid, #141417);
+  overflow: hidden;
+}
+#korona .ctx-progress-fill {
+  height: 100%;
+  width: 8%;
+  border-radius: 999px;
+  background: var(--accent, #ffffff);
+  transition: width .18s ease;
+}
+
+#korona .ctx-items {
+  display: grid;
+  gap: 8px;
+}
+#korona .ctx-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+#korona .ctx-item-label {
+  color: var(--k-muted, rgba(255, 255, 255, .56));
+}
+#korona .ctx-item-val {
+  color: var(--accent, #ffffff);
+  font-family: var(--k-mono, Consolas, monospace);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#korona .ctx-path-line {
+  padding-top: 8px;
+  border-top: 1px solid var(--k-border, rgba(255, 255, 255, .08));
+  font-family: var(--k-mono, Consolas, monospace);
+  font-size: 11px;
+  color: var(--k-muted, rgba(255, 255, 255, .52));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
+#korona .ctx-error-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--k-bad, #fb5a72);
+  user-select: text;
+  word-break: break-word;
+}
+
+#korona .ctx-footer {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+#korona .ctx-done-btn {
+  min-width: 112px;
+  height: 38px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent, #ffffff);
+  color: var(--accent-contrast, #07110e);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: filter .16s ease, transform .16s ease;
+}
+#korona .ctx-done-btn:hover { filter: brightness(1.06); }
+#korona .ctx-done-btn:active { transform: scale(.98); }
+
+/* Подсказка статуса регистрации контекстного меню в Настройках */
+#korona .context-menu-status-note {
+  margin: 6px 0 0;
+  font-size: calc(var(--ku) * 11.5);
+  color: var(--k-muted);
+  line-height: 1.45;
+}
+#korona .context-menu-status-note code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(var(--accent-rgb), .1);
+  color: var(--accent);
+  font: 600 calc(var(--ku) * 11) var(--k-mono);
+}

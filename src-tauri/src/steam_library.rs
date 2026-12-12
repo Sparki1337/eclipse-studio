@@ -165,7 +165,7 @@ fn normalized_library(path: &Path) -> Option<PathBuf> {
     root.join("steamapps").is_dir().then_some(root)
 }
 
-fn library_roots(
+pub(crate) fn library_roots(
     steam: Option<&Path>,
     extra: Option<&Path>,
     warnings: &mut Vec<String>,
@@ -212,6 +212,76 @@ fn library_roots(
     roots.into_values().collect()
 }
 
+/// Разбирает файл appmanifest_<appid>.acf для указанной библиотеки Steam
+fn read_appmanifest_entry(
+    root: &Path,
+    common: &Path,
+    path: &Path,
+    id: u64,
+    require_installed_flag: bool,
+) -> Result<Option<InstalledSteamGame>, String> {
+    if id == 0 || id == 228980 {
+        return Ok(None);
+    }
+    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let data = parse_vdf(&content)?;
+    let Some(app) = data.get("appstate") else {
+        return Ok(None);
+    };
+    if app
+        .get("appid")
+        .and_then(Value::as_str)
+        .and_then(|s| s.parse::<u64>().ok())
+        != Some(id)
+    {
+        return Ok(None);
+    }
+    if require_installed_flag {
+        let flags = app
+            .get("stateflags")
+            .and_then(Value::as_str)
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
+        if flags & 4 == 0 {
+            return Ok(None);
+        }
+    }
+    let Some(install) = app
+        .get("installdir")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    else {
+        return Ok(None);
+    };
+    let relative = Path::new(install);
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|p| !matches!(p, Component::Normal(_)))
+    {
+        return Ok(None);
+    }
+    let dir = common.join(relative);
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let name = app
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty() && !s.starts_with("appid_"))
+        .unwrap_or(install)
+        .to_string();
+    Ok(Some(InstalledSteamGame {
+        appid: id,
+        name,
+        game_dir: display_path(&dir),
+        library_path: display_path(root),
+        header_image: format!(
+            "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{id}/header.jpg"
+        ),
+    }))
+}
+
 fn games_in_library(root: &Path, warnings: &mut Vec<String>) -> Vec<InstalledSteamGame> {
     let steamapps = root.join("steamapps");
     let common = steamapps.join("common");
@@ -233,72 +303,10 @@ fn games_in_library(root: &Path, warnings: &mut Vec<String>) -> Vec<InstalledSte
         else {
             return (None, None);
         };
-        if id == 0 || id == 228980 {
-            return (None, None);
+        match read_appmanifest_entry(root, &common, &path, id, true) {
+            Ok(game) => (game, None),
+            Err(error) => (None, Some(format!("{}: {error}", path.display()))),
         }
-        let data = match fs::read_to_string(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|s| parse_vdf(&s))
-        {
-            Ok(data) => data,
-            Err(error) => return (None, Some(format!("{}: {error}", path.display()))),
-        };
-        let Some(app) = data.get("appstate") else {
-            return (None, None);
-        };
-        if app
-            .get("appid")
-            .and_then(Value::as_str)
-            .and_then(|s| s.parse::<u64>().ok())
-            != Some(id)
-        {
-            return (None, None);
-        }
-        let flags = app
-            .get("stateflags")
-            .and_then(Value::as_str)
-            .and_then(|s| s.parse::<u32>().ok())
-            .unwrap_or(0);
-        if flags & 4 == 0 {
-            return (None, None);
-        } // бит 4 в stateflags — игра полностью установлена
-        let Some(install) = app
-            .get("installdir")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-        else {
-            return (None, None);
-        };
-        let relative = Path::new(install);
-        if relative.is_absolute()
-            || relative
-                .components()
-                .any(|p| !matches!(p, Component::Normal(_)))
-        {
-            return (None, None);
-        }
-        let dir = common.join(relative);
-        if !dir.is_dir() {
-            return (None, None);
-        }
-        let name = app
-            .get("name")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty() && !s.starts_with("appid_"))
-            .unwrap_or(install)
-            .to_string();
-        (
-            Some(InstalledSteamGame {
-                appid: id,
-                name,
-                game_dir: display_path(&dir),
-                library_path: display_path(root),
-                header_image: format!(
-                    "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{id}/header.jpg"
-                ),
-            }),
-            None,
-        )
     });
     let mut games = Vec::new();
     for (game, warn) in results {
@@ -310,6 +318,27 @@ fn games_in_library(root: &Path, warnings: &mut Vec<String>) -> Vec<InstalledSte
         }
     }
     games
+}
+
+/// Быстрый поиск папки установленной игры Steam по AppID across всех библиотек из libraryfolders.vdf
+pub(crate) fn find_installed_game_by_appid(
+    steam: Option<&Path>,
+    appid: u64,
+) -> Option<InstalledSteamGame> {
+    let mut warnings = Vec::new();
+    for root in library_roots(steam, None, &mut warnings) {
+        let steamapps = root.join("steamapps");
+        let manifest = steamapps.join(format!("appmanifest_{appid}.acf"));
+        if !manifest.is_file() {
+            continue;
+        }
+        if let Ok(Some(game)) =
+            read_appmanifest_entry(&root, &steamapps.join("common"), &manifest, appid, false)
+        {
+            return Some(game);
+        }
+    }
+    None
 }
 
 pub(crate) fn scan_libraries(

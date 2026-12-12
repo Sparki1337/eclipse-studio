@@ -1374,6 +1374,7 @@ html[data-theme="light"] #korona .home-layout .home-hero { background: #1b1c22 !
 #korona .home-layout .module-card[data-open-view="hypervisor"] { --mod: #a78bfa; }
 #korona .home-layout .module-card[data-open-view="files"] { --mod: #2dd4bf; }
 #korona .home-layout .module-card[data-open-view="utilities"] { --mod: #f472b6; }
+#korona .home-layout .module-card[data-open-view="optiscaler"] { --mod: #60a5fa; }
 html[data-theme="light"] #korona .home-layout .module-card[data-open-view="fix"] { --mod: #0284c7; }
 html[data-theme="light"] #korona .home-layout .module-card[data-open-view="dlc"] { --mod: #e11d48; }
 html[data-theme="light"] #korona .home-layout .module-card[data-open-view="saves"] { --mod: #4d7c0f; }
@@ -1381,6 +1382,7 @@ html[data-theme="light"] #korona .home-layout .module-card[data-open-view="lua"]
 html[data-theme="light"] #korona .home-layout .module-card[data-open-view="hypervisor"] { --mod: #7c3aed; }
 html[data-theme="light"] #korona .home-layout .module-card[data-open-view="files"] { --mod: #0f766e; }
 html[data-theme="light"] #korona .home-layout .module-card[data-open-view="utilities"] { --mod: #be185d; }
+html[data-theme="light"] #korona .home-layout .module-card[data-open-view="optiscaler"] { --mod: #1d4ed8; }
 /* ── Светлая рамка и свечение при наведении */
 #korona .home-layout .module-card::before {
   content: "";
