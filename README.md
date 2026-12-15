@@ -1,230 +1,192 @@
 <div align="center">
 
+<p><strong>English</strong> | <a href="README.ru.md">Русский</a></p>
+
 <img src="docs/assets/app-icon.png" alt="Eclipse Studio" width="96" height="96" />
 
 # Eclipse Studio
 
-**Автономный центр управления Steam-библиотекой, дополнениями, сетевыми фиксами и системной средой**
+**All-in-one desktop hub for Steam games, DLCs, online fixes, saves, manifests, OptiScaler, and Windows protection controls**
 
-[![Версия](https://img.shields.io/badge/Версия-11.0.0-63f5c2?style=for-the-badge&logo=tauri&logoColor=black)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
-[![Платформа](https://img.shields.io/badge/Платформа-Windows_10_|_11_(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://microsoft.com/windows)
-[![Процессоры](https://img.shields.io/badge/CPU-Поддержка_AVX2-5c6bc0?style=for-the-badge)](#-о-проекте)
-[![Стек](https://img.shields.io/badge/Стек-Rust_Tauri_v2-f74c00?style=for-the-badge&logo=rust&logoColor=white)](https://tauri.app/)
-[![Формат](https://img.shields.io/badge/Формат-Standalone_Portable-a987ff?style=for-the-badge)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
-[![Телеметрия](https://img.shields.io/badge/Телеметрия-0%25_Полный_Офлайн-2ea44f?style=for-the-badge)](#-безопасность-и-приватность)
+[![Version](https://img.shields.io/badge/Version-11.0.0-63f5c2?style=for-the-badge&logo=tauri&logoColor=black)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows_10_|_11_(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://microsoft.com/windows)
+[![CPU](https://img.shields.io/badge/CPU-AVX2_Required-5c6bc0?style=for-the-badge)](#-about)
+[![Stack](https://img.shields.io/badge/Stack-Rust_+_Tauri_v2-f74c00?style=for-the-badge&logo=rust&logoColor=white)](https://tauri.app/)
+[![Distribution](https://img.shields.io/badge/Format-Standalone_Portable-a987ff?style=for-the-badge)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
+[![Telemetry](https://img.shields.io/badge/Telemetry-None-2ea44f?style=for-the-badge)](#-security--privacy)
 
 <p align="center">
-  <a href="https://github.com/Sparki1337/eclipse-studio/releases/latest"><b>⚡ Скачать последнюю версию</b></a> •
-  <a href="https://sparki1337.github.io/eclipse-studio/"><b>🌐 Официальный сайт</b></a> •
-  <a href="https://t.me/piratestationn"><b>💬 Telegram-канал</b></a> •
-  <a href="BUILD.md"><b>🛠️ Сборка из исходников</b></a>
+  <a href="https://github.com/Sparki1337/eclipse-studio/releases/latest"><b>Download Latest</b></a> •
+  <a href="https://sparki1337.github.io/eclipse-studio/"><b>Website</b></a> •
+  <a href="https://t.me/piratestationn"><b>Telegram</b></a> •
+  <a href="BUILD.md"><b>Build from Source</b></a>
 </p>
 
 ---
 
 <p align="center">
-  <img src="docs/assets/compare-eclipse.png" alt="Интерфейс Eclipse Studio" width="900" style="max-width: 100%; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45);" />
+  <img src="docs/screenshots/Главная.png" alt="Eclipse Studio interface" width="900" style="max-width: 100%; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45);" />
 </p>
 
 </div>
 
-## 🌒 О проекте
+## 🌒 About
 
-**Eclipse Studio** — это легковесное и быстрое приложение на базе **Rust (Tauri v2)**, объединяющее все ключевые инструменты для работы с играми Steam в одном удобном интерфейсе. Программа автоматизирует рутинные задачи, которые раньше требовали десятка сторонних утилит и ручной правки конфигураций: разблокировку DLC, настройку кооператива по сети, резервное копирование сохранений, установку Depot-манифестов и управление системными режимами защиты Windows.
+**Eclipse Studio** is a fast, lightweight Windows application built with **Rust (Tauri v2)**. It brings everyday game-management utilities together in a single clean interface—from DLC unlocking and online co-op fixes to save backups, Steam manifests, OptiScaler upscaling, and Windows system toggles.
 
-Проект является глубоким развитием и форком *Crocodile Gena Studio* (автор **LeoBanned**), полностью переписанным с упором на скорость, автономность и эстетику:
-- **Нативный Rust-бэкенд**: основные дисковые, сетевые и системные операции реализованы на Rust. Отдельные интеграции и защищённый backend плагина используют PowerShell; длительные операции выполняются как задания с явным результатом.
-- **Portable-дистрибутив**: приложение распространяется одним EXE без установщика. Настройки, зашифрованное состояние и журналы хранятся в профиле Windows; изменения Steam, игр и системных режимов выполняются отдельными подтверждёнными действиями. Portable не означает отсутствие записей на диск.
-- **Поддержка процессоров с AVX2 (старых и новых)**: приложение рассчитано на работу с процессорами, поддерживающими набор инструкций **AVX2** — от классических линеек (начиная с Intel Haswell 4-го поколения и AMD Excavator/Zen) до новейших многоядерных чипов (AMD Ryzen Zen 3 / Zen 4 / Zen 5, Intel 12–14+ поколений, Core Ultra).
-- **Глубокая интеграция с Windows**: современные проводниковые диалоги `IFileOpenDialog` и Drag & Drop (`WM_DROPFILES`), корректно работающие сквозь разные уровни прав UAC.
-- **Продуманный UI**: 14 цветовых тем, 12 неоновых акцентов (в светлой теме — с читаемым контрастом), масштабирование шрифтов (85%–140%), компактный режим, настраиваемая ширина сайдбара, настраиваемая главная и выбор раздела при запуске.
+Originally forked from *Crocodile Gena Studio* (by **LeoBanned**), Eclipse Studio has grown into an independent codebase focused on speed, clean UX, and safety:
+
+- **Native Rust core**: disk, archive, network, and system operations run natively in the background without freezing the UI.
+- **Single portable EXE**: no installer needed—drop it anywhere and run. Settings, encrypted keys, and rollback logs are stored locally in your Windows profile.
+- **Deep Windows integration**: modern Explorer folder pickers (`IFileOpenDialog`), native Drag & Drop (`WM_DROPFILES`) across UAC elevation levels, and optional Explorer context-menu actions.
+- **Customizable UI**: 14 themes, 12 contrast-adapted accents, custom background gradients, 4 seasonal effects, custom sound profiles, UI scaling (85%–140%), resizable sidebar, and quick search (`Ctrl+K`).
 
 ---
 
-## 🧩 Ключевые возможности
+## 🧩 Features
 
 ### 🛠️ Universal Online Fix
-* **Сетевая игра и кооператив**: автоматическая настройка сетевых эмуляторов через Spacewar (AppID `480`) или кастомные лобби (Cube Racer, SteamVR и др.).
-* **Интеллектуальный анализ папки игры**: автоматическое определение исполняемого файла, архитектуры (`x86` / `x64`), наличия библиотек Steam и типа игрового движка (Unreal Engine 4/5, Unity, CryEngine).
-* **Поддержка Epic Online Services (EOS)**: проверка состояния `EOSSDK-Win64-Shipping.dll`, установка адаптированного эмулятора EpicFix и мгновенный откат к оригиналу.
-* **Автоматический бэкап**: перед изменением любых библиотек создаётся побайтовая копия в каталоге `.backup_orig`.
+- **Online co-op & lobbies**: configures Steam network emulators via Spacewar (`480`) or custom AppIDs (Cube Racer, SteamVR, etc.).
+- **Smart folder scan**: automatically detects the game executable, architecture (`x86` / `x64`), Steam libraries, and engine (Unreal Engine, Unity, CryEngine).
+- **Epic Online Services (EOS)**: checks `EOSSDK-Win64-Shipping.dll`, installs EpicFix, and lets you revert to the original file anytime.
+- **Automatic backups**: saves byte-accurate originals in `.backup_orig` before touching any game files.
 
 ### 🔑 DLC Unlocker (SmokeAPI & CreamAPI)
-* **SmokeAPI (v4.1.3, рекомендуется)**: современный метод разблокировки через размещение DLL-прокси (`version.dll`, `winhttp.dll` или `winmm.dll`) рядом с файлом игры. Файлы клиента Steam остаются полностью нетронутыми.
-* **CreamAPI**: проверенный классический метод с подменой `steam_api.dll` / `steam_api64.dll`, автоматическим созданием резервных копий и опцией **Extra Protection** для обхода внутренних проверок цифровой подписи игры.
-* **Сводный каталог DLC**: глубокое сканирование установленных игр на всех дисках через парсинг `libraryfolders.vdf` и локального бинарного кэша `appinfo.vdf` с подгрузкой данных из Steam Store API (включая скрытые и делистинговые дополнения).
+- **SmokeAPI (v4.1.3, recommended)**: unlocks DLC via a proxy DLL (`version.dll`, `winhttp.dll`, or `winmm.dll`) next to the game executable without modifying Steam client files.
+- **CreamAPI**: classic `steam_api.dll` / `steam_api64.dll` replacement with automatic backups and an **Extra Protection** option.
+- **Full DLC catalog**: scans all local Steam libraries (`libraryfolders.vdf` & `appinfo.vdf`) and pulls complete DLC lists from Steam, including hidden or delisted add-ons.
 
-### 💾 Менеджер сохранений (Save Manager)
-* **Глубокий поиск в 15+ источниках**: сканирует системные каталоги (`Saved Games`, `Documents`, `LocalAppData`, `LocalLow`, `AppData`), пользовательские профили Steam (`userdata`), а также структуры популярных эмуляторов и групп (Goldberg, CODEX, EMPRESS, RUNE, FLT, TENOKE, OnlineFix).
-* **Фильтр временных файлов**: автоматически отсекает кэш шейдеров, логи крашей, дампы памяти и временные данные, сохраняя только чистый игровой прогресс.
-* **Экспорт и архивация**: упаковка в ZIP или сжатый RAR с формированием встроенного манифеста точных системных путей.
-* **Безопасное восстановление**: распаковка сохранений строго по оригинальным путям с встроенной защитой от выхода за пределы каталогов (Anti-Path Traversal).
+### 💾 Save Manager
+- **15+ save locations**: finds saves across Windows folders (`Saved Games`, `Documents`, `AppData`), Steam `userdata`, and popular emulators (Goldberg, CODEX, EMPRESS, RUNE, FLT, TENOKE, OnlineFix).
+- **Clean backups**: skips shader caches, crash dumps, and temporary clutter so archives only contain actual game progress.
+- **ZIP & RAR export**: packs saves with an embedded path manifest and restores them safely with path-traversal protection.
 
-### 📜 Eclipse Manifest & Загрузка манифестов
-* **Интеграция с источниками манифестов (Ryuu & HubCap)**: прямой поиск и загрузка файлов через сервисы **HubCap** (рекомендуется для стабильной работы без блокировок, с отслеживанием лимита) и **Ryuu Generator** (с поддержкой авторизации по API-ключу).
-* **Автоматическая раскладка**: перемещение `.lua`-скриптов в `config/stplug-in/` и `.manifest` в `depotcache/` без ручных действий.
-* **Встроенный OpenSteamTool (ревизия 3, 1.66 МБ)**: единый комплект загрузчика с переключением между стандартным расположением (корень Steam) и режимом совместимости (`Steam/bin/dwmapi.dll`), поддержкой Схемы 2 файловой структуры, онлайн-обновлением через `croclua-dll-feed` и автозавершением зависших процессов Steam для предотвращения ошибок занятости файлов (`os error 32`).
-* **Локальное облако (CloudRedirect)**: сохранения игр, добавленных через Lua и манифесты, синхронизируются как облачные, но хранятся в выбранной папке на вашем диске — без Google Drive, OneDrive и регистрации. Включается одним переключателем: программа проверяет совместимость загрузчика OpenSteamTool, делает резервную копию `opensteamtool.toml`, откатывает изменения при ошибке и сама перезапускает Steam. Обычные игры Steam продолжают пользоваться своим облаком.
-* **Поиск по добавленным играм**: мгновенная локальная фильтрация списка добавленных игр по названию или Steam AppID с плавной перестройкой карточек (FLIP-анимация).
-* **Плагин для Millennium («Eclipse Manifest» v5.5.0)**: встроенный плагин, добавляющий кнопку «Получить манифест» прямо на страницы игр внутри официального клиента Steam.
+### 📜 Eclipse Manifest & Steam Manifests
+- **Manifest sources**: search and download manifests directly via **HubCap** (recommended, with daily quota tracking) or **Ryuu Generator**.
+- **Automatic placement**: drops `.lua` scripts into `config/stplug-in/` and `.manifest` files into `depotcache/` automatically.
+- **Built-in OpenSteamTool (rev 3)**: supports both the standard Steam root layout and compatibility mode (`Steam/bin/dwmapi.dll`), online loader updates, and safe Steam process closing to avoid file locks.
+- **Local Cloud (CloudRedirect)**: redirects cloud saves for Lua-added games to a local folder on your drive—no third-party cloud accounts required, with automatic `opensteamtool.toml` backup and rollback.
+- **Millennium plugin (`Eclipse Manifest` v5.5.0)**: adds a "Get Manifest" button directly onto game pages inside the Steam client.
 
 > [!TIP]
-> **Если генератор Ryuu выдаёт ошибку недоступности**: домен `generator.ryuu.lol` часто блокируется сетевой веб-защитой антивирусов (например, ESET Smart Security / NOD32) или провайдерами. Чтобы разрешить доступ, добавьте адрес `*generator.ryuu.lol*` в список разрешённых URL в настройках антивируса, либо переключитесь на альтернативный встроенный сервис **HubCap** прямо в интерфейсе программы.
+> **If Ryuu Generator fails to connect**: `generator.ryuu.lol` is often blocked by antivirus web shields (such as ESET / NOD32) or ISPs. Add `*generator.ryuu.lol*` to your antivirus allowlist, or switch to the built-in **HubCap** source right in the app.
 
-### 🛡️ Гипервизор и системная защита (Eclipse-HV)
-* **Автономный лаунчер Eclipse-HV v2**: написан на чистом Rust для запуска игр с динамическим обходом Driver Signature Enforcement (DSE) в оперативной памяти без отключения Secure Boot в UEFI. Модульная архитектура из 7 шагов: полное журналирование (`Eclipse-HV.log`), структурированные отчёты об ошибках с журналом сессии (`Eclipse-HV-error.json`), обработка Ctrl+C с аварийным восстановлением состояния.
-* **Собственный DSE-движок на Rust**: доступ к памяти ядра через встроенный подписанный драйвер RTCore64.sys, временная подмена `CiValidateImageHeader` (SeCiCallbacks+0x20) на `ZwFlushInstructionCache` с сохранением исходного значения в реестре и гарантированным восстановлением после запуска игры; смещения ядра разрешаются динамически (кэш → drivers.ini → PDB с сервера символов Microsoft); служба драйвера не остаётся в системе.
-* **Диагностика и тестовая подпись Eclipse-HV**: режим `--status` — осмотр системы без изменений (HVCI, VBS, режим тестовой подписи, XCR0, конфликтующие службы и процессы, сертификат, состояние DSE) с JSON-отчётом `Eclipse-HV-status.json`; подкоманды `cert install / remove / sign / status` — собственный тестовый сертификат подписи кода «Eclipse-HV Test CA» для загрузки своих драйверов в режиме тестовой подписи Windows.
-* **Нативные ярлыки игр на рабочем столе**: автоматическое создание ярлыков Windows (`.lnk`) с иконкой игры на рабочем столе через Windows Shell COM API (`IShellLinkW`). Опция включена по умолчанию и настраивается в интерфейсе (переключатель в заголовке библиотеки и в настройках, кнопки создания/удаления в карточках игр).
-* **Системная диагностика и ремонт Windows (WMI, SFC, DISM)**: раздельные неразрушающие проверки (`/verifyrepository`, `/verifyonly`, `/scanhealth`) и автоматический ремонт с восстановлением повреждённых файлов и хранилища компонентов Windows через Windows Update, с потоковым выводом лога в реальном времени.
-* **Защита доступа с повышением прав UAC**: доступ к вкладкам «Управление защитами» и «VBS 2.0» строго ограничен сессиями с правами администратора. При входе без прав открывается удобное диалоговое окно для моментального перезапуска от имени администратора.
-* **Настраиваемый запуск от администратора**: в «Настройки → Главная и запуск → Запуск программы» есть переключатель, включённый по умолчанию. При обычном запуске готовой Windows-сборки запрашивается UAC; опцию можно выключить. Отмена UAC оставляет обычный интерфейс открытым без цикла перезапусков. [Поведение и исключения](docs/STARTUP-ADMIN.md).
-* **UEFI Opt-Out (`SecConfig.efi`)**: подготовка снятия UEFI Lock возвращена с отдельным согласием, DPAPI-журналом до изменений и проверяемым откатом. Используются собственные уникальные EFI-каталог и BCD-запись, без перезаписи системного `SecConfig.efi` и чужой одноразовой очереди загрузки. После перезапуска требуется подтверждение на экране компьютера. [Порядок работы и ограничения восстановления](docs/UEFI-RECOVERY.md).
-* **Проверка BitLocker / Device Encryption**: загрузочные операции блокируются, если состояние шифрования неизвестно. Активная защита приостанавливается на одну перезагрузку и перепроверяется перед изменениями UEFI. Это не гарантирует отсутствие запроса ключа восстановления: заранее нужен доступный ключ. Возврат исходных UEFI Lock требует отдельного согласия и перезагрузки.
-* **Адаптация инструкций Denuvo (XSAVE / XCR0)**: полная поддержка процессоров с AVX2. Встроенный фикс автоматически устраняет сбои и вылеты игр с Denuvo на современных процессорах с инструкциями AVX-512 (AMD Ryzen Zen 4/Zen 5, Intel 12+ поколений) без ручных команд в BCD.
-* **Аудит и очистка античитов**: глубокий поиск остаточных служб и драйверов 12 популярных античит-систем (EAC, BattlEye, Vanguard, FACEIT, EA AntiCheat, PunkBuster, XIGNCODE3, GameGuard, ACE, TrueProtect, Denuvo AC, EQU8) с обязательным бэкапом реестра перед удалением.
-* **Управление VBS и Test Mode**: проверка Virtualization-based Security (VBS), изоляции ядра (HVCI) и тестового режима Windows со снимками поддерживаемых изменений. Неизвестные, смешанные и старые EFI-снимки не откатываются вслепую.
+### 🛡️ Hypervisor & System Controls (Eclipse-HV)
+- **Standalone Eclipse-HV v2 launcher**: written in pure Rust to launch games with in-memory Driver Signature Enforcement (DSE) bypass—no BAT scripts and no need to disable Secure Boot. Includes structured logging (`Eclipse-HV.log`), error reports, `--status` diagnostics, and a built-in test code-signing certificate manager (`cert`).
+- **Native desktop shortcuts**: creates `.lnk` game shortcuts with proper icons via Windows Shell COM (`IShellLinkW`), toggleable in one click.
+- **Denuvo AVX-512 fix (XSAVE / XCR0)**: prevents crashes on modern CPUs (AMD Ryzen Zen 4/5, Intel 12th gen+) automatically without manual `bcdedit` commands.
+- **Windows diagnostics & repair**: separate non-destructive checks and live-logged repairs for WMI, SFC, and DISM.
+- **VBS, HVCI & UEFI controls**: inspects and manages Virtualization-Based Security, Memory Integrity, and Test Mode with rollback snapshots. Includes **BitLocker** safety checks, optional UEFI `SecConfig.efi` opt-out ([details](docs/UEFI-RECOVERY.md)), and admin-elevation guards ([startup admin behavior](docs/STARTUP-ADMIN.md)).
+- **Anti-Cheat Auditor**: scans for residual drivers and services from 12 anti-cheat vendors (EAC, BattlEye, Vanguard, FACEIT, EA AntiCheat, etc.) with registry backups before removal.
 
-### 🎛️ OptiScaler и генерация кадров (FG)
-* **Сборки и архивы**: загрузка и локальное кэширование **Stable** / **Nightly** релизов OptiScaler с GitHub, установка из локальных архивов `.7z` и `.zip`, встроенный `OptiPatcher.asi` и автоматическая подгрузка `Streamline`.
-* **Умная библиотека игр и выбор EXE**: сканирование Steam, Epic, GOG, Xbox, EA и Ubisoft с определением встроенных апскейлеров (`DLSS`, `FSR`, `XeSS`) и приоритетным выбором `Binaries\Win64\*-Win64-Shipping.exe` для Unreal Engine; распознавание как управляемых, так и ручных установок.
-* **Proxy DLL и откат**: переключение между `dxgi.dll` и `winmm.dll` (для Vulkan и при конфликте с ReShade) с автоматическим резервным копированием в `.cgs-optiscaler-backup` и полным восстановлением при удалении.
-* **Модули FG и профили в 1 клик**: готовые пресеты **«БЕЗ FG»** и **«С FG»**, автоматическая установка и обновление **MFG Unlocker** и **dlssg-to-xefg** (`optiscaler\custom\FakeMichau\dlssg`), управление кэшем, настройка клавиши оверлея, переключатель `LogToFile` и встроенный редактор `OptiScaler.ini`.
+### 🎛️ OptiScaler & Frame Generation
+- **Releases & local archives**: downloads and caches **Stable** and **Nightly** OptiScaler builds from GitHub, or installs from local `.7z` / `.zip` archives with `OptiPatcher.asi` and `Streamline`.
+- **Multi-launcher library scan**: detects games from Steam, Epic, GOG, Xbox, EA, and Ubisoft, identifies existing upscalers (`DLSS`, `FSR`, `XeSS`), and auto-picks Unreal Engine `Win64-Shipping.exe` targets.
+- **Proxy DLLs & clean rollback**: switches between `dxgi.dll` and `winmm.dll` (for Vulkan or ReShade compatibility) with full backup and restore.
+- **1-click FG presets**: ready-made **No FG** and **With FG** profiles, automatic **MFG Unlocker** and **dlssg-to-xefg** installation, overlay hotkey setup, and a built-in `OptiScaler.ini` editor.
 
-### 🖱️ Контекстное меню Проводника Windows (опционально)
-* **Включается по желанию**: отключено по умолчанию, чтобы не засорять Проводник; переключается тумблером в **Настройки → Модули** с записью строго в `HKCU\Software\Classes` без прав администратора (при удалении реестр очищается полностью).
-* **Поддержка Steam и локальных игр**: работает для обычных ярлыков `.lnk` (включая ярлыки `Eclipse-HV.exe`), Steam-ярлыков `.url` (`steam://rungameid/…` с автоматическим поиском игры по всем библиотекам `libraryfolders.vdf`), `.exe` и папок.
-* **Быстрое окно операций**: позволяет в один клик поставить профиль OptiScaler (`БЕЗ FG` / `С FG` для `dxgi.dll` или `winmm.dll`), обновить компоненты, удалить OptiScaler с откатом или добавить игру в **Гипервизор** в компактном окне без запуска полного интерфейса студии.
+### 🖱️ Optional Windows Explorer Context Menu
+- **Opt-in only**: disabled by default; enable in **Settings → Modules** (writes only to `HKCU\Software\Classes` without admin rights and cleans up completely when turned off).
+- **Supports shortcuts & folders**: works on `.lnk` shortcuts, Steam `.url` shortcuts (`steam://rungameid/...`), `.exe` files, and game folders.
+- **Quick action window**: install or update OptiScaler (`No FG` / `With FG`), uninstall with rollback, or add a game to **Hypervisor** without opening the full studio.
 
-### 📦 Каталог кряков (Crack Vault)
-* **Облачная синхронизация**: автоматическое получение актуального каталога проверенных релизов и библиотек.
-* **Многопоточный загрузчик**: параллельное скачивание файлов в 6 потоков с контролем скорости, возможностью паузы и отображением в Проводнике.
-* **Умная автоустановка в 1 клик**: определение структуры архивов (ZIP/RAR), поиск вложенных каталогов с бинарниками игры, создание бэкапов и удаление архива после завершения.
+### 📦 Crack Vault & External Utilities
+- **Crack Vault**: cloud-synced release catalog with 6-part parallel downloads, pause/resume, password support, and 1-click auto-extraction with `.backup_orig` backups.
+- **Utilities Hub**: quick access and setup guides for **Zapret2**, **CirnoDownloader**, and **Sigma**.
 
-### 🧰 Внешние утилиты
-* Быстрый запуск и инструкции по настройке вспомогательного софта: **Zapret2** (обход замедлений и разрывов соединений игровых серверов), **CirnoDownloader** и **Sigma**.
-
-### 🏠 Главная и персонализация
-* **Сводка на главной**: недавние игры, последние резервные копии, незавершённые операции и блок «Требует внимания» с переходом в нужный раздел; карточки модулей идут в том же порядке, что и в боковой панели.
-* **Настраиваемая главная**: блоки можно скрывать и переставлять, выбирать карточки модулей, длину списков (3, 4, 6 или 8 строк) и показ номеров операций; скрытые уведомления возвращаются одной кнопкой, историю можно очистить. Кнопка «Настроить главную» открывает вкладку **Настройки → Главная и запуск**.
-* **Раздел при запуске**: главная, последний открытый раздел или любой модуль, включая вкладки Гипервизора («Античиты», «VBS 2.0»). Если выбранный раздел скрыт в боковой панели, откроется главная.
-* **Светлая тема без потери акцентов**: яркие акценты автоматически заменяются более тёмными оттенками того же цвета с контрастом не ниже 4.5:1 (белый становится графитовым); цвета статусов тоже адаптированы.
+### 🏠 Customizable Home & In-App Updater
+- **Home dashboard**: recent games, backups, active tasks, and alerts—reorder or hide blocks, pick module cards, and choose which section opens on startup.
+- **1-click self-updater**: verifies SHA-256 checksums against GitHub releases, swaps the EXE in place (keeping your path and shortcuts), and rolls back automatically if launch verification fails.
 
 ---
 
-## ⚡ Сравнение с оригиналом
+## 🛡️ Security & Privacy
 
-| Возможность / Параметр | Crocodile Gena Studio (Оригинал) | Eclipse Studio (Форк) |
-| :--- | :--- | :--- |
-| **Формат дистрибутива** | Сборка с сопутствующими скриптами и утилитами | **100% Standalone Portable single EXE** |
-| **Архитектура бэкенда** | Смешанный скриптовый бэкенд | **Чистый Rust (Tauri v2)**: высокий отклик и лёгкость |
-| **Выбор директорий** | Диалоги браузера или WinForms | **Нативный Explorer COM-диалог (`IFileOpenDialog`)** |
-| **Drag & Drop папок** | Ограничен в WebView2 при elevated-правах | **Нативный перехватчик `WM_DROPFILES`** сквозь UAC |
-| **Ярлыки на рабочем столе** | Базовая интеграция / запуск через лаунчер | **Нативные `.lnk` через Shell COM API (`IShellLinkW`)** с автосозданием и удалением |
-| **Контекстное меню Windows** | Встроенная регистрация в меню Проводника | **Опциональный переключатель в Настройках** (выключено по умолчанию), запись в `HKCU` без админ-прав, поддержка Steam `.url`, `.lnk`, `.exe` и папок |
-| **Диагностика и ремонт Windows** | Пакетные команды восстановления | **Раздельная диагностика и ремонт WMI, SFC, DISM** с живым потоковым логом |
-| **Безопасность BitLocker и UEFI** | Стандартный системный перезапуск | Проверка BitLocker; отдельные EFI/BCD-объекты, DPAPI-журнал, проверяемый откат и явное согласие на UEFI relock |
-| **Установка кряков** | Скачивание в Загрузки и ручная распаковка | **Автоустановка в 1 клик**: умный разбор структуры и бэкап |
-| **Поддержка OpenSteamTool** | Единый комплект через `croclua-dll-feed` | **Встроенный единый комплект (rev 3) + Схема 2**, стандартное и `bin/dwmapi.dll` расположение, безопасное закрытие Steam |
-| **Автообновление** | Встроенный апдейтер через отдельную утилиту `CgsUpdater.exe` | **Обновление в 1 клик без сторонних утилит**: проверка SHA-256 из релиза GitHub, замена EXE на месте (ярлыки и путь сохраняются), откат при сбое и напоминание через 5 запусков |
-| **Интерфейс и темы** | Базовые темы (до 125% масштабирования) | **14 тем оформления**, 12 неоновых акцентов, зум 85%–140%, настраиваемая главная |
+- **Safe, verifiable rollbacks**: originals are backed up in `.backup_orig` with SHA-256 verification before replacement, blocking accidental overwrites if a file was modified externally.
+- **Clean SmokeAPI uninstall**: removes only its own proxy files and configuration—never touches Windows system DLLs.
+- **DPAPI-encrypted local storage**: API keys, settings, and rollback logs are encrypted via Windows DPAPI.
+- **Zero telemetry**: no analytics, tracking, or background telemetry. Network requests go only to the services you explicitly use (Steam, GitHub, Ryuu, HubCap).
 
 ---
 
-## 🛡️ Безопасность и приватность
-
-Приложение разработано по принципу максимального уважения к пользовательской системе:
-
-1. **Никаких скрытых изменений**: новые операции движка, архивного установщика и CreamAPI сохраняют первый оригинал в `.backup_orig` с SHA-256 и хешем установленной версии. Старые sidecar-бэкапы `_o.dll` без проверяемого журнала сохраняются для ручного разбора.
-2. **Проверяемый откат**: перед восстановлением проверяются оригиналы и текущие версии файлов. Внешние изменения блокируют перезапись; общий откат охватывает весь журнал. Старые неподтверждённые файлы не удаляются автоматически.
-3. **Безопасность SmokeAPI**: анлокер использует уникальные прокси-имена и при деинсталляции удаляет строго свои файлы, никогда не затрагивая системные DLL Windows.
-4. **0% телеметрии**: portable-приложение не собирает аналитику, не отправляет логи на сторонние сервера и хранит конфигурацию локально. Запросы к Steam, GitHub, Ryuu и HubCap выполняются для соответствующих функций; это не офлайн-режим и не подтверждение отсутствия сетевых запросов.
-
----
-
-## 🚀 Быстрый старт
+## 🚀 Quick Start
 
 > [!NOTE]
-> **Аппаратные требования**: требуется процессор с поддержкой инструкций **AVX2** (поддерживаются как старые линейки CPU, начиная с Intel Core 4-го поколения Haswell и AMD Zen / Excavator, так и новейшие современные платформы).
+> **Requirements**: Windows 10 / 11 (64-bit) and an **AVX2**-capable CPU (Intel 4th gen Haswell+ / AMD Excavator & Ryzen+).
 
-1. Перейдите в раздел **[Releases](https://github.com/Sparki1337/eclipse-studio/releases/latest)** и скачайте актуальный файл `Eclipse-Studio-v11.0.0.exe`.
-2. Поместите исполняемый файл в любую удобную папку (установка не требуется).
-3. Запустите приложение (для доступа к функциям VBS, Test Mode и реестру Steam рекомендуется запуск от имени администратора).
+1. Download `Eclipse-Studio-v11.0.0.exe` from the **[Latest Release](https://github.com/Sparki1337/eclipse-studio/releases/latest)**.
+2. Place the `.exe` in any folder (no installation required).
+3. Run it—administrator privileges are recommended for VBS, Test Mode, and Steam registry operations.
 
 ---
 
-## 🛠️ Сборка из исходного кода
+## ⌨️ Shortcuts
 
-Для самостоятельной компиляции потребуются **Node.js 22.12+**, **Rust (x64 Windows MSVC)** и **Visual Studio C++ Build Tools**.
+- <kbd>Ctrl</kbd> + <kbd>K</kbd> — quick search across modules, games, and settings.
+- <kbd>F5</kbd> / <kbd>Ctrl</kbd> + <kbd>R</kbd> — refresh the active module.
+- <kbd>Esc</kbd> — close modals, logs, and dropdown menus.
+- **Drag & Drop** any game folder onto the window to open it directly in **Online Fix**, **DLC Unlocker**, or **OptiScaler**.
+
+---
+
+## 🛠️ Building from Source
+
+Requires **Node.js 22.12+**, **Rust (x64 Windows MSVC)**, and **Visual Studio C++ Build Tools**.
 
 ```powershell
-# 1. Клонируйте репозиторий:
 git clone https://github.com/Sparki1337/eclipse-studio.git
 cd eclipse-studio
-
-# 2. Установите зависимости интерфейса:
 npm install
-
-# 3. Соберите портативный релиз в один клик:
 python scripts/build.py
 ```
 
-**Структура репозитория:**
+**Repository layout:**
 ```text
 eclipse-studio/
-├── ui/                 # Интерфейс: core/, features/, styles/, assets/
-├── src-tauri/          # Rust-бэкенд (Tauri v2); бинарные ресурсы — в src-tauri/resources/
-├── eclipse-hv/         # Автономный лаунчер Eclipse-HV (отдельный Rust-крейт)
-├── eclipse-manifest/   # Плагин Millennium «Eclipse Manifest»
-├── millenium/          # Файлы клиента Millennium
-├── scripts/            # build.py, bump_version.py, release.py и служебные скрипты
-├── tests/              # Проверки контрактов и тесты интерфейса (npm test)
-├── third_party/        # Исходники встроенных сторонних компонентов (CloudRedirect, MIT)
-└── docs/               # Сайт на GitHub Pages
+├── ui/                 # Frontend (Vanilla JS + CSS): core/, features/, styles/, assets/
+├── src-tauri/          # Rust backend (Tauri v2); embedded binaries in src-tauri/resources/
+├── eclipse-hv/         # Standalone Eclipse-HV launcher (separate Rust crate)
+├── eclipse-manifest/   # Millennium plugin "Eclipse Manifest"
+├── millenium/          # Millennium client runtime files
+├── scripts/            # build.py, bump_version.py, release.py, dev helpers
+├── tests/              # Contract checks & Playwright UI tests (npm test)
+├── third_party/        # Third-party sources (CloudRedirect, MIT)
+└── docs/               # GitHub Pages website & technical docs
 ```
 
 > [!TIP]
-> Подробное пошаговое руководство по настройке инструментов и компиляции доступно в файле [**BUILD.md**](BUILD.md).
+> Detailed setup and build instructions are available in [**BUILD.md**](BUILD.md) (in Russian).
 
 ---
 
-## ⌨️ Полезные горячие клавиши
+## 👥 Authors & Credits
 
-* <kbd>F5</kbd> / <kbd>Ctrl</kbd> + <kbd>R</kbd> — быстрое обновление данных активного модуля.
-* <kbd>Esc</kbd> — закрытие любых модальных окон, логов и выпадающих меню.
-* Перетаскивание папки игры на окно программы мгновенно открывает её в модуле **Online Fix** или **DLC Unlocker**.
+- **Sparki** ([@Sparki1337](https://github.com/Sparki1337)) — author and maintainer of Eclipse Studio.
+- **LeoBanned** ([@LeoBanned](https://github.com/LeoBanned)) — author of the original *Crocodile Gena Studio*.
+- **Pirate Station** community — testing, feedback, and release database.
 
----
+### Third-Party Components & Services
+1. **OpenSteamTool** — [GitHub](https://github.com/OpenSteam001/OpenSteamTool) (DLL loader for Lua manifests)
+2. **CloudRedirect** — [GitHub](https://github.com/crghofficial/cloudredirect) (Local Cloud save redirection)
+3. **Millennium** — [GitHub](https://github.com/SteamClientHomebrew/Millennium) (Steam client plugin framework)
+4. **SmokeAPI** by acidicoala — [GitHub](https://github.com/acidicoala/SmokeAPI) (Proxy DLC unlocker)
+5. **CreamAPI** — [CS.RIN.RU](https://cs.rin.ru/forum/viewtopic.php?t=70576) (Classic DLC unlocker)
+6. **Ryuu Manifests** — [Site](https://generator.ryuu.lol/) & **HubCap** — [Site](https://hubcapmanifest.com/) (Manifest generators)
+7. **FreeTP** — [Site](https://freetp.org/) (Online-Fix resources)
+8. **Nemirtingas** — [CS.RIN.RU](https://cs.rin.ru/forum/viewtopic.php?f=29&t=105551&hilit=Nemirtingas) (Hypervisor & emulation tools)
+9. **OptiScaler** — [GitHub](https://github.com/optiscaler/OptiScaler) (Upscaling & frame-generation proxy)
+10. **MFG-Unlocker** — [GitHub](https://github.com/dashdogy/MFG-Unlocker) & **dlssg-to-xefg** — [GitHub](https://github.com/FakeMichau/dlssg-to-xefg) (OptiScaler FG modules)
 
-## 👥 Авторы и благодарности
-
-* **Sparki** ([@Sparki1337](https://github.com/Sparki1337)) — автор и разработчик форка Eclipse Studio.
-* **LeoBanned** ([@LeoBanned](https://github.com/LeoBanned)) — автор оригинального проекта Crocodile Gena Studio.
-* Участникам сообщества **Пиратской Станции** за тестирование, поддержку и предоставление базы релизов.
-
-### Используемые компоненты и сервисы (Credits):
-1. **OpenSteamTool** — [GitHub](https://github.com/OpenSteam001/OpenSteamTool). Загрузчик DLL для работы Lua-манифестов.
-2. **CloudRedirect** — [GitHub](https://github.com/crghofficial/cloudredirect). Обеспечивает работу функции «Локальное облако».
-3. **Millennium** — [GitHub](https://github.com/SteamClientHomebrew/Millennium). Фреймворк для плагинов и тем клиента Steam.
-4. **SmokeAPI — acidicoala** — [GitHub](https://github.com/acidicoala/SmokeAPI). Компонент разблокировки DLC.
-5. **CreamAPI** — [Тема на CS.RIN.RU](https://cs.rin.ru/forum/viewtopic.php?t=70576). Альтернативный компонент разблокировки DLC.
-6. **Ryuu Manifests** — [Сайт](https://generator.ryuu.lol/). Сервис получения манифестов.
-7. **HubCap** — [Сайт](https://hubcapmanifest.com/). Сервис получения манифестов.
-8. **FreeTP** — [Сайт](https://freetp.org/). Ресурс для Online-Fix.
-9. **Nemirtingas** — [Тема на CS.RIN.RU](https://cs.rin.ru/forum/viewtopic.php?f=29&t=105551&hilit=Nemirtingas). Инструментарий для гипервизора и эмуляции.
-10. **OptiScaler** — [GitHub](https://github.com/optiscaler/OptiScaler). Прокси-модуль апскейлинга и генерации кадров.
-11. **MFG-Unlocker** — [GitHub](https://github.com/dashdogy/MFG-Unlocker) и **dlssg-to-xefg** — [GitHub](https://github.com/FakeMichau/dlssg-to-xefg). Дополнительные модули генерации кадров для OptiScaler.
-
-### Сообщество и каналы связи:
-* 📢 **[Пиратская Станция в Telegram](https://t.me/piratestationn)** — новости, релизы и обсуждение.
-* 💬 **[Eclipse Studio / Sparki](https://t.me/gde_sparki)** — личный Telegram разработчика.
-* 🐊 **[Crocodile Hub](https://t.me/crocodilehub2)** — группа поддержки оригинального проекта.
+### Community
+- 📢 **[Pirate Station on Telegram](https://t.me/piratestationn)** — news, releases, and discussion
+- 💬 **[Eclipse Studio / Sparki](https://t.me/gde_sparki)** — developer channel
+- 🐊 **[Crocodile Hub](https://t.me/crocodilehub2)** — original project support group
 
 ---
 
-## ⚖️ Дисклеймер
+## ⚖️ Disclaimer
 
-Программное обеспечение предоставляется исключительно в ознакомительных, исследовательских и образовательных целях для изучения архитектуры приложений Windows, взаимодействия динамических библиотек и системной виртуализации. Разработчики не несут ответственности за возможные последствия использования данного ПО или нарушение пользовательских соглашений сторонних сервисов.
+This software is provided strictly for educational and research purposes to study Windows application architecture, dynamic library loading, and system virtualization. The developers are not responsible for any consequences of using this software or violating third-party terms of service.
 
 <div align="center">
 

@@ -7,7 +7,7 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>Eclipse Studio — центр управления Steam и гипервизором</title>
-  <meta name="description" content="Eclipse Studio — форк Crocodile Gena Studio на Rust и Tauri v2. Открытый исходный код, актуальные релизы, сравнение интерфейса, скриншоты и сообщества." />
+  <meta name="description" content="Eclipse Studio — открытый центр управления Steam на Rust и Tauri v2: онлайн-фиксы, DLC, сохранения, манифесты, OptiScaler и гипервизор." />
   <meta name="theme-color" content="#050505" />
   <meta name="color-scheme" content="dark" />
   <link rel="canonical" href="https://sparki1337.github.io/eclipse-studio/" />
@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Eclipse Studio" />
   <meta property="og:title" content="Eclipse Studio — открытый центр управления Steam" />
-  <meta property="og:description" content="Приложение на Rust и Tauri v2 с открытым исходным кодом: онлайн-фиксы, DLC, сохранения, манифесты и гипервизор в одном портативном окне." />
+  <meta property="og:description" content="Приложение на Rust и Tauri v2 с открытым исходным кодом: онлайн-фиксы, DLC, сохранения, манифесты, OptiScaler и гипервизор в одном портативном окне." />
   <meta property="og:url" content="https://sparki1337.github.io/eclipse-studio/" />
   <meta property="og:image" content="https://sparki1337.github.io/eclipse-studio/assets/compare-eclipse.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -64,7 +64,6 @@
       </a>
       <nav class="nav" id="nav" aria-label="Основная навигация" data-i18n-attr="aria-label:nav.aria">
         <a href="#modules" data-i18n="nav.modules">Модули</a>
-        <a href="#compare" data-i18n="nav.compare">Сравнение</a>
         <a href="#download" data-i18n="nav.download">Загрузка</a>
         <a href="#games" data-i18n="nav.games">Игры</a>
         <a href="#community" data-i18n="nav.community">Сообщество</a>
@@ -128,7 +127,7 @@
           </h1>
 
           <p class="hero-lead reveal" style="--d:4" data-i18n="hero.lead">
-            Онлайн-фиксы, DLC, сохранения, манифесты и гипервизор — в одном портативном окне.
+            Онлайн-фиксы, DLC, сохранения, манифесты, OptiScaler и гипервизор — в одном портативном окне.
           </p>
 
           <div class="hero-actions reveal" style="--d:5">
@@ -171,8 +170,8 @@
     <!-- Бегущая строка -->
     <div class="marquee" aria-hidden="true">
       <div class="marquee-track">
-        <span>Online Fix</span><i></i><span>DLC Unlocker</span><i></i><span>Eclipse Manifest</span><i></i><span>Гипервизор</span><i></i><span>Античиты</span><i></i><span>VBS &amp; HVCI</span><i></i><span>Менеджер сохранений</span><i></i><span>Crack Vault</span><i></i><span>Утилиты</span><i></i>
-        <span>Online Fix</span><i></i><span>DLC Unlocker</span><i></i><span>Eclipse Manifest</span><i></i><span>Гипервизор</span><i></i><span>Античиты</span><i></i><span>VBS &amp; HVCI</span><i></i><span>Менеджер сохранений</span><i></i><span>Crack Vault</span><i></i><span>Утилиты</span><i></i>
+        <span>Online Fix</span><i></i><span>DLC Unlocker</span><i></i><span>Eclipse Manifest</span><i></i><span>OptiScaler</span><i></i><span>Гипервизор</span><i></i><span>Античиты</span><i></i><span>VBS &amp; HVCI</span><i></i><span>Менеджер сохранений</span><i></i><span>Crack Vault</span><i></i><span>Утилиты</span><i></i>
+        <span>Online Fix</span><i></i><span>DLC Unlocker</span><i></i><span>Eclipse Manifest</span><i></i><span>OptiScaler</span><i></i><span>Гипервизор</span><i></i><span>Античиты</span><i></i><span>VBS &amp; HVCI</span><i></i><span>Менеджер сохранений</span><i></i><span>Crack Vault</span><i></i><span>Утилиты</span><i></i>
       </div>
     </div>
 
@@ -188,7 +187,7 @@
           <div class="fact reveal" style="--d:1">
             <span class="fact-k mono" data-i18n="facts.f2.k">02 / Приватность</span>
             <strong class="fact-v"><span data-count="0">0</span>%</strong>
-            <p data-i18n="facts.f2.p">Телеметрии. Приложение работает офлайн и ничего не отправляет.</p>
+            <p data-i18n="facts.f2.p">Телеметрии. Никакой аналитики и скрытого сбора данных.</p>
           </div>
           <div class="fact reveal" style="--d:2">
             <span class="fact-k mono" data-i18n="facts.f3.k">03 / Оформление</span>
@@ -197,8 +196,8 @@
           </div>
           <div class="fact reveal" style="--d:3">
             <span class="fact-k mono" data-i18n="facts.f4.k">04 / Модули</span>
-            <strong class="fact-v"><span data-count="12">12</span></strong>
-            <p data-i18n="facts.f4.p">Разделов: от фиксов и сохранений до поиска античитов и настройки VBS.</p>
+            <strong class="fact-v"><span data-count="13">13</span></strong>
+            <p data-i18n="facts.f4.p">Разделов: от фиксов, сохранений и OptiScaler до аудита античитов и VBS.</p>
           </div>
         </div>
       </div>
@@ -214,41 +213,44 @@
 
         <div class="showcase">
           <ol class="showcase-list" id="showcaseList">
-            <li class="sc-item is-active" data-img="./screenshots/Главная.png" data-title="Главная страница" data-desc="Недавние игры, резервные копии, незавершённые операции и предупреждения с переходом в нужный раздел. Блоки и карточки модулей настраиваются.">
+            <li class="sc-item is-active" data-img="./screenshots/Главная.png" data-title="Главная страница" data-desc="Недавние игры, резервные копии, текущие задачи и предупреждения с быстрым переходом в нужный раздел.">
               <span class="sc-num mono">01</span><div><h3>Главная</h3><p>Сводка состояния и быстрый доступ к модулям.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/Online_Fix.png" data-title="Universal Online Fix" data-desc="Анализ исполняемых файлов, эмуляторы Steam, лобби Spacewar и фиксы Epic Online Services.">
+            <li class="sc-item" data-img="./screenshots/Online_Fix.png" data-title="Universal Online Fix" data-desc="Анализ исполняемых файлов, эмуляторы Steam, лобби Spacewar и фиксы Epic Online Services с бэкапом оригиналов.">
               <span class="sc-num mono">02</span><div><h3>Online Fix</h3><p>Сетевой кооператив и лобби Spacewar.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/Менеджер_сохранений.png" data-title="Менеджер сохранений" data-desc="Поиск прогресса по 15+ путям Windows, архивация в ZIP/RAR и побайтовое восстановление.">
+            <li class="sc-item" data-img="./screenshots/Менеджер_сохранений.png" data-title="Менеджер сохранений" data-desc="Поиск прогресса по 15+ путям Windows и эмуляторов, упаковка в ZIP/RAR и безопасное восстановление.">
               <span class="sc-num mono">03</span><div><h3>Сохранения</h3><p>Поиск, бэкап и восстановление прогресса.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/DLC_Unlocker.png" data-title="DLC Unlocker" data-desc="Выборочная разблокировка дополнений Steam через SmokeAPI и CreamAPI.">
-              <span class="sc-num mono">04</span><div><h3>DLC Unlocker</h3><p>Выборочно — через SmokeAPI и CreamAPI.</p></div>
+            <li class="sc-item" data-img="./screenshots/DLC_Unlocker.png" data-title="DLC Unlocker" data-desc="Выборочная разблокировка дополнений Steam через SmokeAPI и CreamAPI с полным каталогом DLC.">
+              <span class="sc-num mono">04</span><div><h3>DLC Unlocker</h3><p>Разблокировка DLC через SmokeAPI и CreamAPI.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/Eclipse_Manifest.png" data-title="Eclipse Manifest и манифесты" data-desc="Добавление игр через Ryuu и HubCap, плагин Millennium v5.5.0, единый загрузчик OpenSteamTool (rev 3) с режимом совместимости, локальное облако CloudRedirect и резервный фикс appcache.">
-              <span class="sc-num mono">05</span><div><h3>Eclipse Manifest</h3><p>Манифесты Steam, плагин Millennium v5.5.0 и единый OpenSteamTool.</p></div>
+            <li class="sc-item" data-img="./screenshots/Eclipse_Manifest.png" data-title="Eclipse Manifest и манифесты" data-desc="Добавление игр через Ryuu и HubCap, плагин Millennium v5.5.0, загрузчик OpenSteamTool и локальное облако CloudRedirect.">
+              <span class="sc-num mono">05</span><div><h3>Eclipse Manifest</h3><p>Манифесты Steam, Millennium и локальное облако.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/Гипервизор.png" data-title="Гипервизор: Eclipse-HV" data-desc="Лаунчер Eclipse-HV v2.0.0: DSE-движок на подписанном RTCore64 в памяти, запуск без BAT-скриптов с Secure Boot, поддержка AVX-512 / Zen 4 и нативные ярлыки игр.">
-              <span class="sc-num mono">06</span><div><h3>Гипервизор</h3><p>Автономный лаунчер Eclipse-HV v2.0.0 с обходом DSE и ярлыками .lnk.</p></div>
+            <li class="sc-item" data-img="./screenshots/Гипервизор.png" data-title="Гипервизор: Eclipse-HV" data-desc="Автономный Rust-лаунчер Eclipse-HV v2: обход DSE в памяти без отключения Secure Boot, фикс AVX-512 и нативные ярлыки.">
+              <span class="sc-num mono">06</span><div><h3>Гипервизор</h3><p>Лаунчер Eclipse-HV v2 и нативные ярлыки игр.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/Античиты.png" data-title="Гипервизор: античиты" data-desc="Аудит служб, драйверов и остаточных файлов 12 популярных античитов с обязательным бэкапом.">
-              <span class="sc-num mono">07</span><div><h3>Античиты</h3><p>Поиск и удаление античитов.</p></div>
+            <li class="sc-item" data-img="./screenshots/Античиты.png" data-title="Гипервизор: античиты" data-desc="Аудит служб, драйверов и остаточных файлов 12 популярных античитов с обязательным бэкапом реестра.">
+              <span class="sc-num mono">07</span><div><h3>Античиты</h3><p>Поиск и очистка остаточных служб античитов.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/VBS.png" data-title="Гипервизор: VBS 2.0.1 и защиты" data-desc="Управление VBS 2.0.1, HVCI, DSE и масками процессора, автозащита BitLocker, UEFI SecConfig.efi и живой ремонт WMI / SFC / DISM.">
-              <span class="sc-num mono">08</span><div><h3>VBS 2.0.1</h3><p>VBS 2.0.1, управление защитами и ремонт Windows.</p></div>
+            <li class="sc-item" data-img="./screenshots/VBS.png" data-title="Гипервизор: VBS 2.0.1 и защиты" data-desc="Управление VBS, HVCI и Test Mode со снимками отката, проверкой BitLocker и живым ремонтом WMI / SFC / DISM.">
+              <span class="sc-num mono">08</span><div><h3>VBS 2.0.1</h3><p>Управление защитами Windows и ремонт системы.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/Кряки.png" data-title="Crack Vault" data-desc="Каталог актуальных релизов с паролями, 6-поточным загрузчиком и автоустановкой в 1 клик.">
-              <span class="sc-num mono">09</span><div><h3>Crack Vault</h3><p>Каталог с кряками игр от DenuvOwO\ARTIFACT.</p></div>
+            <li class="sc-item" data-img="./screenshots/OptiScaler.png" data-title="OptiScaler и генерация кадров" data-desc="Сканирование Steam, Epic, GOG, Xbox, EA и Ubisoft, загрузка сборок OptiScaler, пресеты FG, MFG Unlocker и редактор INI.">
+              <span class="sc-num mono">09</span><div><h3>OptiScaler</h3><p>Апскейлеры DLSS/FSR/XeSS и генерация кадров.</p></div>
+            </li>
+            <li class="sc-item" data-img="./screenshots/Кряки.png" data-title="Crack Vault" data-desc="Каталог актуальных релизов с паролями, 6-поточным загрузчиком и автоустановкой в один клик.">
+              <span class="sc-num mono">10</span><div><h3>Crack Vault</h3><p>Каталог релизов с автоустановкой.</p></div>
             </li>
             <li class="sc-item" data-img="./screenshots/Утилиты.png" data-title="Утилиты" data-desc="Хаб внешних инструментов: CirnoDownloader, Sigma, Zapret2 и инструкции по настройке.">
-              <span class="sc-num mono">10</span><div><h3>Утилиты</h3><p>CirnoDownloader, Sigma, Zapret2.</p></div>
+              <span class="sc-num mono">11</span><div><h3>Утилиты</h3><p>CirnoDownloader, Sigma и Zapret2.</p></div>
             </li>
-            <li class="sc-item" data-img="./screenshots/Настройки.png" data-title="Настройки" data-desc="Тёмные и светлые темы, 12 акцентов (с читаемым контрастом), 2-точечный градиент, 4 сезона года, звуковые профили, док панелей в 4 стороны и масштаб до 140%.">
-              <span class="sc-num mono">11</span><div><h3>Настройки</h3><p>Темы, акценты, градиент, сезоны, звук и поиск Ctrl+K.</p></div>
+            <li class="sc-item" data-img="./screenshots/Настройки.png" data-title="Настройки" data-desc="14 тем и 12 акцентов, конструктор градиента, 4 сезона года, звуковые профили, контекстное меню Проводника и поиск Ctrl+K.">
+              <span class="sc-num mono">12</span><div><h3>Настройки</h3><p>Темы, акценты, звук, меню Проводника и Ctrl+K.</p></div>
             </li>
             <li class="sc-item" data-img="./screenshots/Telegram_Каналы.png" data-title="Telegram Hub" data-desc="Все официальные сообщества, канал обновлений и поддержка в одном окне.">
-              <span class="sc-num mono">12</span><div><h3>Telegram Hub</h3><p>Каналы проекта и поддержка.</p></div>
+              <span class="sc-num mono">13</span><div><h3>Telegram Hub</h3><p>Каналы проекта и поддержка.</p></div>
             </li>
           </ol>
 
@@ -260,74 +262,12 @@
                 <span class="zoom-hint mono" data-i18n="modules.zoomHint">Нажмите, чтобы увеличить</span>
               </button>
               <div class="showcase-caption">
-                <span class="mono" id="showcaseCount">01 / 12</span>
-                <p id="showcaseDesc">Недавние игры, резервные копии, незавершённые операции и предупреждения с переходом в нужный раздел. Блоки и карточки модулей настраиваются.</p>
+                <span class="mono" id="showcaseCount">01 / 13</span>
+                <p id="showcaseDesc">Недавние игры, резервные копии, текущие задачи и предупреждения с быстрым переходом в нужный раздел.</p>
               </div>
             </div>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- Сравнение -->
-    <section class="section compare" id="compare">
-      <div class="wrap">
-        <div class="section-head center">
-          <span class="kicker mono reveal" data-i18n="compare.kicker">Сравнение</span>
-          <h2 class="section-title" data-split><span class="line" data-i18n="compare.title">Было. Стало.</span></h2>
-          <p class="section-lead reveal" data-i18n="compare.lead">Потяните разделитель, чтобы сравнить оригинальный Crocodile Gena Studio и Eclipse Studio.</p>
-        </div>
-
-        <div class="compare-box reveal" id="compareBox" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-label="Сравнение: оригинал и Eclipse Studio" data-i18n-attr="aria-label:compare.aria">
-          <img src="./assets/compare-eclipse.png" alt="Eclipse Studio" class="compare-img" loading="lazy" decoding="async" />
-          <div class="compare-after" id="compareAfter">
-            <img src="./assets/compare-gena.png" alt="Crocodile Gena Studio" class="compare-img" id="compareAfterImg" loading="lazy" decoding="async" />
-          </div>
-          <span class="compare-label left mono" data-i18n="compare.orig">Оригинал</span>
-          <span class="compare-label right mono" data-i18n="compare.new">Eclipse Studio</span>
-          <div class="compare-handle" id="compareHandle">
-            <span class="compare-knob">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18-6-6 6-6M15 6l6 6-6 6"/></svg>
-            </span>
-          </div>
-        </div>
-
-        <div class="diff" id="diff">
-          <div class="diff-col reveal">
-            <span class="mono diff-k" data-i18n="compare.orig">Оригинал</span>
-            <ul>
-              <li data-i18n="compare.diffOrig1"><strong>Пошаговая установка:</strong> скачивание архива с выбором папки внутри и подтверждением установки в диалоге</li>
-              <li data-i18n="compare.diffOrig2"><strong>Отдельный CgsUpdater.exe и GitHub API:</strong> обновление через извлекаемый бинарник и API-запросы с лимитом 60/час</li>
-              <li data-i18n="compare.diffOrig3"><strong>11 тем и 4 акцента:</strong> зум до 125%, фиксированный сайдбар, без конструктора градиента и только новогодний декор</li>
-              <li data-i18n="compare.diffOrig4"><strong>Смешанная графика:</strong> SVG в сочетании с системными эмодзи, единая лента настроек и без быстрого поиска</li>
-              <li data-i18n="compare.diffOrig5"><strong>Классический запуск:</strong> окно открывается без статуса инициализации компонентов; последовательные сетевые запросы</li>
-              <li data-i18n="compare.diffOrig6"><strong>Системные элементы:</strong> стандартные выпадающие списки select и без звукового движка интерфейса</li>
-              <li data-i18n="compare.diffOrig7"><strong>Открытое хранилище:</strong> настройки и API-ключи хранятся в localStorage профиля WebView без шифрования</li>
-              <li data-i18n="compare.diffOrig8"><strong>Фиксированный комплект CrocLua:</strong> один набор DLL, всплывающий баннер патча appcache без пометки о Мастерской</li>
-              <li data-i18n="compare.diffOrig9"><strong>VBS 2.0:</strong> раздельный ремонт WMI, DISM и SFC с итогом в конце и проверкой Secure Boot через PowerShell</li>
-              <li data-i18n="compare.diffOrig10"><strong>Закрытый лаунчер:</strong> Crocodile-HV v2.0.0 поставляется бинарником без открытого исходного кода</li>
-            </ul>
-          </div>
-          <div class="diff-col is-new reveal" style="--d:1">
-            <span class="mono diff-k" data-i18n="compare.new">Eclipse Studio</span>
-            <ul>
-              <li data-i18n="compare.diffNew1"><strong>Автоустановка в 1 клик:</strong> авторазбор структуры ZIP/RAR и вложенных корней, пароли, бэкап .backup_orig и автоудаление архива</li>
-              <li data-i18n="compare.diffNew2"><strong>Апдейтер без лишних файлов:</strong> встроенный помощник с умным переименованием, чтение releases.atom без лимитов API, проверка SHA-256/PE и автооткат</li>
-              <li data-i18n="compare.diffNew3"><strong>До 14 тем и 12 акцентов:</strong> конструктор градиента, 4 сезона года, зум 85–140%, ресайз сайдбара и док панелей в 4 стороны</li>
-              <li data-i18n="compare.diffNew4"><strong>Векторный сет Lucide и Ctrl+K:</strong> единые SVG-иконки 60 FPS, 5 вкладок настроек и мгновенный поиск по модулям, играм и опциям</li>
-              <li data-i18n="compare.diffNew5"><strong>Canvas-заставка и многопоточность:</strong> анимированный прогресс запуска с пропуском по клику, пул потоков http_pool и кэш appinfo.vdf</li>
-              <li data-i18n="compare.diffNew6"><strong>Кастомные меню и звуковой движок:</strong> адаптивные списки, конструктор аудиопрофилей со своими MP3/WAV/OGG/FLAC и 8 шрифтов</li>
-              <li data-i18n="compare.diffNew7"><strong>DPAPI-шифрование:</strong> состояние, API-ключи и журналы отката шифруются на уровне Windows с проверкой при запуске</li>
-              <li data-i18n="compare.diffNew8"><strong>Единый OpenSteamTool (rev 3):</strong> корень Steam или bin/dwmapi.dll, безопасное закрытие Steam, сторонние Lua и тихий патч appcache с заметкой о Workshop</li>
-              <li data-i18n="compare.diffNew9"><strong>VBS 2.0.1 и «Управление защитами»:</strong> живой стриминг лога WMI/SFC/DISM, нативный WMI-пробинг без PowerShell, BitLocker Safe Guard и откат SecConfig.efi</li>
-              <li data-i18n="compare.diffNew10"><strong>Открытый Eclipse-HV v2.0.0:</strong> Rust-исходники в репозитории, DSE-движок на RTCore64, свой тест-сертификат, --status и ярлыки Shell COM (.lnk)</li>
-            </ul>
-          </div>
-        </div>
-        <button type="button" class="diff-more" id="diffMore" aria-expanded="false" aria-controls="diff">
-          <span id="diffMoreLabel">Показать все отличия (+12)</span>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
       </div>
     </section>
 
@@ -344,12 +284,12 @@
             <div class="dl-top">
               <img src="./assets/app-icon.png" alt="" class="dl-icon" />
               <div class="dl-badges">
-                <span class="badge mono badge-accent" data-i18n="dl.recommended">Рекомендуем</span>
+                <span class="badge mono badge-accent" data-i18n="dl.recommended">Актуальный релиз</span>
                 <span class="badge mono" id="eclipseVersion" data-version>v11.0.0</span>
               </div>
             </div>
             <h3>Eclipse Studio</h3>
-            <p class="dl-desc" data-i18n="dl.eclipseDesc">Актуальная ветка: форк с самыми быстрыми обновлениями и улучшениями.</p>
+            <p class="dl-desc" data-i18n="dl.eclipseDesc">Автономный портативный клиент на Rust и Tauri v2 — без установщика и лишних файлов.</p>
             <dl class="dl-meta">
               <div><dt data-i18n="dl.metaRelease">Релиз</dt><dd id="eclipseDate">—</dd></div>
               <div><dt data-i18n="dl.metaSize">Размер</dt><dd id="eclipseSize">—</dd></div>
@@ -368,31 +308,6 @@
                 <div class="versions-list" id="eclipseVersionsList"></div>
               </div>
               <a href="https://github.com/Sparki1337/eclipse-studio/releases" target="_blank" rel="noopener noreferrer" class="link-arrow"><span data-i18n="dl.allReleases">Все релизы на GitHub</span> <i>↗</i></a>
-            </div>
-          </article>
-
-          <article class="dl-card reveal" style="--d:1">
-            <div class="dl-top">
-              <img src="./assets/icon-crocodil-gena-studio.png" alt="Crocodile Gena Studio" class="dl-icon" loading="lazy" decoding="async" />
-              <span class="badge mono" id="genaVersion">—</span>
-            </div>
-            <h3>Crocodile Gena Studio</h3>
-            <p class="dl-desc" data-i18n="dl.genaDesc">Оригинальный проект и релизы от основного автора.</p>
-            <dl class="dl-meta">
-              <div><dt data-i18n="dl.metaRelease">Релиз</dt><dd id="genaDate">—</dd></div>
-              <div><dt data-i18n="dl.metaSize">Размер</dt><dd id="genaSize">—</dd></div>
-              <div><dt data-i18n="dl.metaAuthor">Автор</dt><dd>@LeoBanned\Крокодил Гена</dd></div>
-              <div><dt data-i18n="dl.metaRepo">Репозиторий</dt><dd>crocodile-gena-studio-releases</dd></div>
-            </dl>
-            <div class="dl-actions">
-              <a href="https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/latest" id="genaBtn" target="_blank" rel="noopener noreferrer" class="btn btn-line btn-block"><span data-i18n="dl.btnDownloadOrig">Скачать оригинал</span></a>
-              <button type="button" class="link-arrow btn-toggle-archive" id="genaToggleVersions" aria-expanded="false" aria-controls="genaVersionsAccordion">
-                <span><span data-i18n="dl.archive">Архив версий</span> (<span id="genaCount">…</span>)</span> <i>↓</i>
-              </button>
-              <div class="versions-accordion" id="genaVersionsAccordion">
-                <div class="versions-list" id="genaVersionsList"></div>
-              </div>
-              <a href="https://github.com/LeoBanned/crocodile-gena-studio-releases" target="_blank" rel="noopener noreferrer" class="link-arrow"><span data-i18n="dl.authorRepo">Репозиторий автора</span> <i>↗</i></a>
             </div>
           </article>
         </div>
@@ -616,7 +531,7 @@
           <img src="./assets/app-icon.png" alt="" />
           <div>
             <strong>Eclipse Studio <span data-version>v11.0.0</span></strong>
-            <span data-i18n="footer.sub">Форк Crocodile Gena Studio · автор оригинала LeoBanned\Крокодил Гена.</span>
+            <span data-i18n="footer.sub">Автономный центр управления Steam и системной средой · Rust + Tauri v2.</span>
           </div>
         </div>
         <nav class="footer-links">

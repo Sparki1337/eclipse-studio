@@ -266,6 +266,16 @@ async function main() {
   await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "Утилиты.png") });
   console.log("  ✓ Утилиты.png сохранён");
 
+  // OptiScaler
+  console.log("Снятие скриншота: OptiScaler.png");
+  await page.goto(`${baseUrl}?view=optiscaler`);
+  await page.waitForFunction(() => document.documentElement.dataset.ready === "true");
+  await sleep(400);
+  await page.click("#opti-library-scan");
+  await sleep(1200);
+  await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "OptiScaler.png") });
+  console.log("  ✓ OptiScaler.png сохранён");
+
   // Настройки
   console.log("Снятие скриншота: Настройки.png");
   await page.goto(`${baseUrl}?view=settings`);
@@ -283,8 +293,9 @@ async function main() {
 
   console.log("Закрытие браузера и сервера...");
   await browser.close();
+  server.closeAllConnections?.();
   server.close();
-  console.log("Все 12 скриншотов и compare-eclipse.png успешно обновлены!");
+  console.log("Все 13 скриншотов и compare-eclipse.png успешно обновлены!");
 }
 
 main().catch((err) => {

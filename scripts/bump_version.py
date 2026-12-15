@@ -35,6 +35,7 @@ FILES_RS = ROOT_DIR / "src-tauri" / "src" / "files.rs"
 TAURI_MOCK_JS = ROOT_DIR / "tests" / "tauri-mock.js"
 UI_TEST_JS = ROOT_DIR / "tests" / "ui.test.js"
 README_MD = ROOT_DIR / "README.md"
+README_RU_MD = ROOT_DIR / "README.ru.md"
 BUILD_MD = ROOT_DIR / "BUILD.md"
 AGENTS_MD = ROOT_DIR / "AGENTS.md"
 DOCS_INDEX_HTML = ROOT_DIR / "docs" / "index.html"
@@ -238,13 +239,15 @@ def update_tests(old_ver: str, new_ver: str) -> bool:
 
 def update_docs(old_ver: str, new_ver: str) -> bool:
     success = True
-    if README_MD.exists():
+    for readme_path in [README_MD, README_RU_MD]:
+        if not readme_path.exists():
+            continue
         try:
-            content = README_MD.read_text(encoding="utf-8")
-            # Обновление щитов/бейджей версий
+            content = readme_path.read_text(encoding="utf-8")
+            # Обновление щитов/бейджей версий (EN и RU)
             content = re.sub(
-                r'Версия-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?-63f5c2',
-                f"Версия-{new_ver}-63f5c2",
+                r'(?:Version|Версия)-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?-63f5c2',
+                lambda m: f"{'Version' if m.group(0).startswith('Version') else 'Версия'}-{new_ver}-63f5c2",
                 content,
             )
             # Обновление футера и текстовых упоминаний
@@ -265,9 +268,9 @@ def update_docs(old_ver: str, new_ver: str) -> bool:
                 f'/download/v{new_ver}/',
                 content,
             )
-            README_MD.write_text(content, encoding="utf-8")
+            readme_path.write_text(content, encoding="utf-8")
         except Exception as e:
-            print(f"[!] Ошибка при обновлении README.md: {e}")
+            print(f"[!] Ошибка при обновлении {readme_path.name}: {e}")
             success = False
 
     if BUILD_MD.exists():

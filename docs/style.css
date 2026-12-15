@@ -436,42 +436,8 @@ html:not(.js) .loader, .no-loader .loader { display: none; }
 .showcase-frames.is-instant img { transition: none !important; }
 .showcase-window.is-zoomed .showcase-frames img { visibility: hidden; }
 
-/* Сравнение */
-.compare { background: linear-gradient(180deg, transparent, var(--bg-1) 30%, var(--bg-1) 70%, transparent); }
-.compare-box {
-  position: relative; aspect-ratio: 1024 / 640; border-radius: var(--r); overflow: hidden;
-  border: 1px solid var(--line-2); cursor: ew-resize; user-select: none; touch-action: pan-y;
-  --pos: 50%;
-}
-.compare-img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.compare-after { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
-.compare-label { position: absolute; bottom: 16px; padding: 6px 10px; border-radius: 6px; font-size: 10px; background: rgba(0,0,0,.75); color: var(--fg); border: 1px solid var(--line-2); backdrop-filter: blur(6px); transition: opacity .3s ease; }
-.compare-label.left { left: 16px; opacity: var(--lo, 1); }
-.compare-label.right { right: 16px; background: rgba(255,255,255,.92); color: #000; border-color: transparent; opacity: var(--ro, 1); }
-.compare-handle { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 1px; background: var(--fg); box-shadow: 0 0 20px rgba(255,255,255,.6); }
-.compare-knob {
-  position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
-  display: grid; place-items: center; border-radius: 50%; background: var(--fg); color: #000;
-  box-shadow: 0 8px 30px rgba(0,0,0,.6); transition: transform .4s var(--ease);
-}
-.compare-box:hover .compare-knob, .compare-box.drag .compare-knob { transform: scale(1.1); }
-.compare-box:focus-visible { outline-offset: 4px; }
-.compare-box:focus-visible .compare-knob { transform: scale(1.1); box-shadow: 0 0 0 4px var(--accent-soft), 0 8px 30px rgba(0,0,0,.6); }
-.diff { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-top: 24px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.diff-col { padding: 32px; background: var(--bg-1); }
-.diff-k { color: var(--mut-2); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
-.diff ul { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 14px; }
-.diff li { position: relative; padding-left: 20px; color: var(--mut); font-size: 14px; line-height: 1.55; }
-.diff li strong { color: rgba(255, 255, 255, 0.75); font-weight: 600; }
-.diff li::before { content: ""; position: absolute; left: 0; top: 10px; width: 8px; height: 1px; background: var(--mut-2); }
-.diff-col.is-new { background: #0f0f0f; }
-.diff-col.is-new .diff-k { color: var(--accent); }
-.diff-col.is-new li { color: rgba(255, 255, 255, 0.85); }
-.diff-col.is-new li strong { color: var(--fg); font-weight: 600; }
-.diff-col.is-new li::before { background: var(--accent); width: 6px; height: 6px; top: 8px; left: 2px; border-radius: 50%; }
-
 /* Загрузка */
-.dl-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+.dl-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .dl-card {
   position: relative; display: flex; flex-direction: column; padding: 36px;
   border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-1); overflow: hidden;
@@ -497,11 +463,11 @@ html:not(.js) .loader, .no-loader .loader { display: none; }
 .badge { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line-2); font-size: 11px; color: var(--fg); }
 .badge-accent { color: var(--accent-ink); border-color: var(--accent); background: var(--accent); font-weight: 500; }
 .dl-card h3 { margin: 32px 0 8px; font-size: 30px; font-weight: 500; letter-spacing: -.035em; }
-.dl-desc { margin: 0; color: var(--mut); font-size: 15px; max-width: 420px; }
-.dl-meta { margin: 28px 0 32px; display: grid; gap: 0; border-top: 1px solid var(--line); min-width: 0; }
-.dl-meta div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; min-width: 0; }
-.dl-meta dt { color: var(--mut-2); flex-shrink: 0; }
-.dl-meta dd { margin: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dl-desc { margin: 0; color: var(--mut); font-size: 15px; max-width: 560px; }
+.dl-meta { margin: 28px 0 32px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; border-top: 1px solid var(--line); min-width: 0; }
+.dl-meta div { display: flex; flex-direction: column; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 14px; min-width: 0; }
+.dl-meta dt { color: var(--mut-2); font-size: 12px; flex-shrink: 0; }
+.dl-meta dd { margin: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 500; }
 .dl-actions { margin-top: auto; display: grid; gap: 16px; justify-items: center; width: 100%; }
 .link-arrow { font-size: 14px; color: var(--mut); transition: color .3s; background: none; border: 0; cursor: pointer; padding: 0; }
 .link-arrow i { display: inline-block; font-style: normal; transition: transform .4s var(--ease); }
@@ -1378,6 +1344,7 @@ html:not(.js) .loader, .no-loader .loader { display: none; }
   .showcase-caption { display: none; }
   .dl-grid { grid-template-columns: minmax(0, 1fr); }
   .dl-card.is-main::before { right: 0; top: 0; width: 100%; height: 100%; }
+  .dl-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .comm-row { grid-template-columns: 40px 1fr auto; }
   .comm-handle { display: none; }
 }
@@ -1402,17 +1369,14 @@ html:not(.js) .loader, .no-loader .loader { display: none; }
   .fact-v { margin-top: 20px; }
   .sc-item { padding: 16px 0; }
   .sc-item h3 { font-size: 17px; }
-  .diff { grid-template-columns: 1fr; }
-  .diff-col { padding: 24px; }
   .dl-card { padding: 24px; }
   .dl-card h3 { font-size: 26px; }
-  .dl-meta div { gap: 8px; padding: 10px 0; align-items: baseline; }
-  .dl-meta dd { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
+  .dl-meta { grid-template-columns: 1fr; }
+  .dl-meta div { flex-direction: row; justify-content: space-between; gap: 8px; padding: 10px 0; align-items: baseline; }
+  .dl-meta dd { text-align: right; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
   .comm-row { grid-template-columns: 1fr auto; gap: 16px; padding: 24px 0; }
   .comm-num { display: none; }
   .copy-btn { display: none; }
-  .compare-label { font-size: 9px; bottom: 10px; }
-  .compare-label.left { left: 10px; } .compare-label.right { right: 10px; }
   .lightbox { padding: 16px; }
   .lightbox figcaption { flex-direction: column; }
   .tribute-card { padding: 26px 20px; }
@@ -1563,26 +1527,6 @@ html:not(.js) .loader, .no-loader .loader { display: none; }
 /* Подсказка зума поднимается над виньеткой */
 .zoom-hint { z-index: 4; }
 
-/* ── Сравнение: ореол блока, ярче рукоять, пульс кольца на ручке ── */
-.compare-box { box-shadow: 0 28px 80px -28px rgba(0, 0, 0, .8); }
-.compare-handle { box-shadow: 0 0 22px rgba(255,255,255,.65), 0 0 70px rgba(255,255,255,.22); }
-.compare-knob::after {
-  content: ""; position: absolute; inset: -7px; border-radius: 50%;
-  border: 1px solid rgba(255,255,255,.4);
-  animation: ping 2.6s var(--ease) infinite;
-}
-
-/* ── Колонка Eclipse в сравнении: едва заметная подсветка сверху ── */
-.diff-col { position: relative; }
-.diff-col.is-new {
-  background: linear-gradient(180deg, #111111, #0c0c0c);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
-}
-.diff-col.is-new::before {
-  content: ""; position: absolute; inset: 0 0 auto; height: 1px;
-  background: linear-gradient(90deg, transparent 6%, rgba(255,255,255,.5) 50%, transparent 94%);
-}
-
 /* ── Рекомендуемая карточка: пробегающий по кромке комет-блик ── */
 .dl-card.is-main { box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
 .dl-card.is-main::after {
@@ -1691,9 +1635,6 @@ section[id], main[id] { scroll-margin-top: 78px; }
 }
 .footer-oss p { margin: 0; color: var(--mut-2); font-size: 10.5px; letter-spacing: .04em; }
 
-/* Кнопка полного списка отличий нужна только на узких экранах */
-.diff-more { display: none; }
-
 /* Блок действий живёт только в мобильном меню */
 .nav-mobile { display: none; }
 
@@ -1750,20 +1691,6 @@ section[id], main[id] { scroll-margin-top: 78px; }
   .sc-item p { display: none; }
   .sc-num { padding-top: 2px; font-size: 10px; }
   .showcase-window { max-width: 320px; margin-inline: auto; }
-
-  /* Сравнение: четыре отличия сразу, остальные — по кнопке */
-  .diff-more {
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-    width: 100%; margin-top: 12px; padding: 14px 16px;
-    border: 1px solid var(--line-2); border-radius: 10px;
-    color: var(--fg); font-size: 13px;
-    transition: background .25s ease, border-color .25s ease;
-  }
-  .diff-more:hover { background: rgba(255, 255, 255, .05); }
-  .diff-more svg { transition: transform .35s var(--ease); }
-  .diff-more.is-open svg { transform: rotate(180deg); }
-  .diff-col li:nth-child(n+5) { display: none; }
-  .diff.is-open .diff-col li:nth-child(n+5) { display: block; }
 }
 
 /* На планшете карточки модулей встают в три колонки */
@@ -1825,14 +1752,6 @@ section[id], main[id] { scroll-margin-top: 78px; }
   .showcase-list { gap: 7px; margin-top: 8px; }
   .sc-item { padding: 11px 9px; }
   .sc-item h3 { font-size: 13px; }
-
-  /* Сравнение */
-  .compare-box { aspect-ratio: 16 / 12; }
-  .diff { margin-top: 16px; border-radius: 12px; }
-  .diff-col { padding: 20px 16px; }
-  .diff ul { gap: 10px; margin-top: 14px; }
-  .diff li { font-size: 13px; line-height: 1.5; }
-  .diff-more { font-size: 12.5px; padding: 13px 14px; }
 
   /* Загрузка */
   .dl-grid { gap: 12px; }

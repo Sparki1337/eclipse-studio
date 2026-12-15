@@ -727,90 +727,6 @@
     lb.addEventListener('touchcancel', endDrag, { passive: true });
   }
 
-  /* Сравнение */
-  function initCompare() {
-    const box = $('#compareBox');
-    if (!box) return;
-    let drag = false, intro = null, stopped = false, pos = 50, tween = 0, goal = 50;
-    // Подписи «Оригинал» / «Eclipse Studio» гаснут, когда разделитель подходит к ним вплотную
-    const lblL = $('.compare-label.left', box), lblR = $('.compare-label.right', box);
-    let edgeL = 0, edgeR = 100;
-    const measureLabels = () => {
-      const w = box.clientWidth || 1;
-      if (lblL) edgeL = (lblL.offsetLeft + lblL.offsetWidth) / w * 100;
-      if (lblR) edgeR = lblR.offsetLeft / w * 100;
-    };
-    const set = (pct) => {
-      pos = clamp(pct, 2, 98);
-      box.style.setProperty('--pos', `${pos}%`);
-      box.style.setProperty('--lo', clamp((pos - edgeL - 1) / 9, 0, 1).toFixed(2));
-      box.style.setProperty('--ro', clamp((edgeR - pos - 1) / 9, 0, 1).toFixed(2));
-      box.setAttribute('aria-valuenow', String(Math.round(pos)));
-    };
-    // Плавный переход ползунка к точке клика или по стрелкам — без рывка
-    const glide = (target, dur = 260) => {
-      cancelAnimationFrame(tween);
-      target = clamp(target, 2, 98);
-      goal = target;
-      if (reduced || Math.abs(target - pos) < .5) { set(target); return; }
-      const from = pos, t0 = performance.now();
-      const step = (now) => {
-        const k = clamp((now - t0) / dur, 0, 1);
-        set(from + (target - from) * (1 - Math.pow(1 - k, 3)));
-        if (k < 1) tween = requestAnimationFrame(step);
-      };
-      tween = requestAnimationFrame(step);
-    };
-    const pctOf = (e) => {
-      const r = box.getBoundingClientRect();
-      return ((e.clientX - r.left) / r.width) * 100;
-    };
-    measureLabels();
-    window.addEventListener('resize', () => { measureLabels(); set(pos); }, { passive: true });
-    document.fonts?.ready?.then(() => { measureLabels(); set(pos); }).catch(() => {});
-    box.addEventListener('pointerdown', (e) => {
-      drag = true; stopped = true; box.classList.add('drag'); cancelAnimationFrame(intro);
-      box.setPointerCapture(e.pointerId); glide(pctOf(e), 220);
-    });
-    box.addEventListener('pointermove', (e) => { if (drag) { cancelAnimationFrame(tween); set(pctOf(e)); goal = pos; } });
-    const stop = () => { drag = false; box.classList.remove('drag'); };
-    box.addEventListener('pointerup', stop);
-    box.addEventListener('pointercancel', stop);
-    // Управление ползунком с клавиатуры: стрелки (Shift — крупный шаг), Home/End
-    box.addEventListener('keydown', (e) => {
-      const step = e.shiftKey ? 10 : 4;
-      const keys = {
-        ArrowLeft: goal - step, ArrowDown: goal - step,
-        ArrowRight: goal + step, ArrowUp: goal + step,
-        Home: 0, End: 100,
-      };
-      if (!(e.key in keys)) return;
-      e.preventDefault();
-      stopped = true; cancelAnimationFrame(intro);
-      glide(keys[e.key], 200);
-    });
-
-    // Демонстрационный проход ползунка
-    if (reduced) return;
-    const io = new IntersectionObserver((entries) => {
-      if (!entries[0].isIntersecting) return;
-      io.disconnect();
-      if (stopped) return;
-      const keys = [50, 22, 78, 50], dur = 2400, t0 = performance.now() + 500;
-      const run = (now) => {
-        const k = clamp((now - t0) / dur, 0, 1);
-        const seg = Math.min(2, Math.floor(k * 3));
-        const local = k * 3 - seg;
-        const e = local < .5 ? 4 * local ** 3 : 1 - Math.pow(-2 * local + 2, 3) / 2;
-        set(keys[seg] + (keys[seg + 1] - keys[seg]) * e);
-        goal = pos;
-        if (k < 1 && !drag && !stopped) intro = requestAnimationFrame(run);
-      };
-      intro = requestAnimationFrame(run);
-    }, { threshold: .5 });
-    io.observe(box);
-  }
-
   /* Мультиязычность (RU / EN) */
   let currentLang = localStorage.getItem('es-lang') || 'ru';
   if (!['ru', 'en'].includes(currentLang)) currentLang = 'ru';
@@ -818,7 +734,6 @@
   const I18N = {
     ru: {
       'nav.modules': 'Модули',
-      'nav.compare': 'Сравнение',
       'nav.download': 'Загрузка',
       'nav.games': 'Игры',
       'nav.community': 'Сообщество',
@@ -891,7 +806,7 @@
       'page.title': 'Eclipse Studio — центр управления Steam и гипервизором',
       'hero.title1': 'Игровая лаборатория',
       'hero.title2': 'для Steam.',
-      'hero.lead': 'Онлайн-фиксы, DLC, сохранения, манифесты и гипервизор — в одном портативном окне.',
+      'hero.lead': 'Онлайн-фиксы, DLC, сохранения, манифесты, OptiScaler и гипервизор — в одном портативном окне.',
       'hero.download': 'Скачать',
       'hero.modules': 'Смотреть модули',
       'hero.meta1': 'Windows 10 / 11 · 64-bit',
@@ -900,63 +815,31 @@
       'facts.f1.k': '01 / Стек',
       'facts.f1.p': 'Ядро на Rust: многопоточная работа и мгновенный запуск.',
       'facts.f2.k': '02 / Приватность',
-      'facts.f2.p': 'Телеметрии. Приложение работает офлайн и ничего не отправляет.',
+      'facts.f2.p': 'Телеметрии. Никакой аналитики и скрытого сбора данных.',
       'facts.f3.k': '03 / Оформление',
       'facts.f3.unit': 'тем',
       'facts.f3.p': 'Тёмные и светлые палитры, 12 акцентов, градиент фона, сезоны и зум до 140%.',
       'facts.f4.k': '04 / Модули',
-      'facts.f4.p': 'Разделов: от фиксов и сохранений до поиска античитов и настройки VBS.',
+      'facts.f4.p': 'Разделов: от фиксов, сохранений и OptiScaler до аудита античитов и VBS.',
       'modules.kicker': 'Модули',
       'modules.title1': 'Всё, что нужно игре,',
       'modules.title2': 'в одном окне.',
       'modules.zoomHint': 'Нажмите, чтобы увеличить',
-      'compare.kicker': 'Сравнение',
-      'compare.title': 'Было. Стало.',
-      'compare.lead': 'Потяните разделитель, чтобы сравнить оригинальный Crocodile Gena Studio и Eclipse Studio.',
-      'compare.orig': 'Оригинал',
-      'compare.new': 'Eclipse Studio',
-      'compare.aria': 'Сравнение: оригинал и Eclipse Studio',
-      'compare.more': 'Показать все отличия (+{n})',
-      'compare.less': 'Свернуть отличия',
-      'compare.diffOrig1': '<strong>Пошаговая установка:</strong> скачивание архива с выбором папки внутри и подтверждением установки в диалоге',
-      'compare.diffOrig2': '<strong>Отдельный CgsUpdater.exe и GitHub API:</strong> обновление через извлекаемый бинарник и API-запросы с лимитом 60/час',
-      'compare.diffOrig3': '<strong>11 тем и 4 акцента:</strong> зум до 125%, фиксированный сайдбар, без конструктора градиента и только новогодний декор',
-      'compare.diffOrig4': '<strong>Смешанная графика:</strong> SVG в сочетании с системными эмодзи, единая лента настроек и без быстрого поиска',
-      'compare.diffOrig5': '<strong>Классический запуск:</strong> окно открывается без статуса инициализации компонентов; последовательные сетевые запросы',
-      'compare.diffOrig6': '<strong>Системные элементы:</strong> стандартные выпадающие списки select и без звукового движка интерфейса',
-      'compare.diffOrig7': '<strong>Открытое хранилище:</strong> настройки и API-ключи хранятся в localStorage профиля WebView без шифрования',
-      'compare.diffOrig8': '<strong>Фиксированный комплект CrocLua:</strong> один набор DLL, всплывающий баннер патча appcache без пометки о Мастерской',
-      'compare.diffOrig9': '<strong>VBS 2.0:</strong> раздельный ремонт WMI, DISM и SFC с итогом в конце и проверкой Secure Boot через PowerShell',
-      'compare.diffOrig10': '<strong>Закрытый лаунчер:</strong> Crocodile-HV v2.0.0 поставляется бинарником без открытого исходного кода',
-      'compare.diffNew1': '<strong>Автоустановка в 1 клик:</strong> авторазбор структуры ZIP/RAR и вложенных корней, пароли, бэкап .backup_orig и автоудаление архива',
-      'compare.diffNew2': '<strong>Апдейтер без лишних файлов:</strong> встроенный помощник с умным переименованием, чтение releases.atom без лимитов API, проверка SHA-256/PE и автооткат',
-      'compare.diffNew3': '<strong>До 14 тем и 12 акцентов:</strong> конструктор градиента, 4 сезона года, зум 85–140%, ресайз сайдбара и док панелей в 4 стороны',
-      'compare.diffNew4': '<strong>Векторный сет Lucide и Ctrl+K:</strong> единые SVG-иконки 60 FPS, 5 вкладок настроек и мгновенный поиск по модулям, играм и опциям',
-      'compare.diffNew5': '<strong>Canvas-заставка и многопоточность:</strong> анимированный прогресс запуска с пропуском по клику, пул потоков http_pool и кэш appinfo.vdf',
-      'compare.diffNew6': '<strong>Кастомные меню и звуковой движок:</strong> адаптивные списки, конструктор аудиопрофилей со своими MP3/WAV/OGG/FLAC и 8 шрифтов',
-      'compare.diffNew7': '<strong>DPAPI-шифрование:</strong> состояние, API-ключи и журналы отката шифруются на уровне Windows с проверкой при запуске',
-      'compare.diffNew8': '<strong>Единый OpenSteamTool (rev 3):</strong> корень Steam или bin/dwmapi.dll, безопасное закрытие Steam, сторонние Lua и тихий патч appcache с заметкой о Workshop',
-      'compare.diffNew9': '<strong>VBS 2.0.1 и «Управление защитами»:</strong> живой стриминг лога WMI/SFC/DISM, нативный WMI-пробинг без PowerShell, BitLocker Safe Guard и откат SecConfig.efi',
-      'compare.diffNew10': '<strong>Открытый Eclipse-HV v2.0.0:</strong> Rust-исходники в репозитории, DSE-движок на RTCore64, свой тест-сертификат, --status и ярлыки Shell COM (.lnk)',
       'dl.kicker': 'Загрузка',
       'dl.title1': 'Один файл.',
       'dl.title2': 'Portable.',
-      'dl.eclipseDesc': 'Актуальная ветка: форк с самыми быстрыми обновлениями и улучшениями.',
+      'dl.eclipseDesc': 'Автономный портативный клиент на Rust и Tauri v2 — без установщика и лишних файлов.',
       'dl.metaRelease': 'Релиз',
       'dl.metaSize': 'Размер',
       'dl.metaAuthor': 'Автор',
       'dl.metaPlatform': 'Платформа',
-      'dl.metaRepo': 'Репозиторий',
       'dl.btnDownload': 'Скачать',
       'dl.archive': 'Архив версий',
       'dl.allReleases': 'Все релизы на GitHub',
-      'dl.genaDesc': 'Оригинальный проект и релизы от основного автора.',
-      'dl.btnDownloadOrig': 'Скачать оригинал',
-      'dl.authorRepo': 'Репозиторий автора',
       'dl.ossTitle': 'Открытый исходный код',
       'dl.ossText': 'Исходники, релизы и звёзды проекта — на GitHub',
       'dl.itemDownload': 'Скачать ↓',
-      'dl.recommended': 'Рекомендуем',
+      'dl.recommended': 'Актуальный релиз',
       'dl.startK': 'Быстрый старт',
       'dl.step1T': 'Скачайте EXE',
       'dl.step1P': 'Один портативный файл из последнего релиза на GitHub.',
@@ -964,7 +847,7 @@
       'dl.step2P': 'Установка не нужна — можно запускать даже с флешки.',
       'dl.step3T': 'Запустите от администратора',
       'dl.step3P': 'Нужно для VBS, Test Mode и записи в реестр Steam.',
-      'sync.ok': 'Данные всех версий синхронизированы с GitHub',
+      'sync.ok': 'Версии синхронизированы с GitHub',
       'sync.err': 'GitHub API недоступен — показаны ссылки на релизы',
       'sync.load': 'Синхронизация с GitHub API…',
       'comm.kicker': 'Сообщество',
@@ -984,7 +867,7 @@
       'tribute.text': 'Eclipse Studio создан на основе оригинального проекта <strong>Crocodile Gena Studio</strong> от <strong>@LeoBanned / Крокодил Гена</strong>. +Rep за открытый исходный код и за вклад в пиратскую культуру.',
       'tribute.repoBtn': 'GitHub автора',
       'tribute.hubLink': 'Сообщество Crocodile HUB',
-      'footer.sub': 'Форк Crocodile Gena Studio · автор оригинала LeoBanned\\Крокодил Гена.',
+      'footer.sub': 'Автономный центр управления Steam и системной средой · Rust + Tauri v2.',
       'footer.docs': 'Документация',
       'footer.dev': 'Разработчик',
       'footer.toTop': 'Наверх ↑',
@@ -993,7 +876,6 @@
     },
     en: {
       'nav.modules': 'Modules',
-      'nav.compare': 'Comparison',
       'nav.download': 'Download',
       'nav.games': 'Games',
       'nav.community': 'Community',
@@ -1066,7 +948,7 @@
       'page.title': 'Eclipse Studio — Steam & hypervisor control center',
       'hero.title1': 'Gaming laboratory',
       'hero.title2': 'for Steam.',
-      'hero.lead': 'Online fixes, DLC, save games, manifests and the hypervisor — in one portable window.',
+      'hero.lead': 'Online fixes, DLC, save games, manifests, OptiScaler, and the hypervisor — in one portable window.',
       'hero.download': 'Download',
       'hero.modules': 'Explore modules',
       'hero.meta1': 'Windows 10 / 11 · 64-bit',
@@ -1075,71 +957,39 @@
       'facts.f1.k': '01 / Stack',
       'facts.f1.p': 'Rust core: multithreaded engine and instant launch.',
       'facts.f2.k': '02 / Privacy',
-      'facts.f2.p': 'Telemetry. Fully offline, no data sent anywhere.',
+      'facts.f2.p': 'Telemetry. Zero analytics or background tracking.',
       'facts.f3.k': '03 / Appearance',
       'facts.f3.unit': 'themes',
-      'facts.f3.p': 'Dark & light palettes, 12 accents, background gradient, seasons and zoom up to 140%.',
+      'facts.f3.p': 'Dark & light palettes, 12 accents, background gradient, seasons, and zoom up to 140%.',
       'facts.f4.k': '04 / Modules',
-      'facts.f4.p': 'Sections: from online fixes & saves to anticheat audits & VBS.',
+      'facts.f4.p': 'Sections: from fixes, saves, and OptiScaler to anticheat audits and VBS.',
       'modules.kicker': 'Modules',
       'modules.title1': 'Everything gaming needs,',
       'modules.title2': 'in one window.',
       'modules.zoomHint': 'Click to enlarge',
-      'compare.kicker': 'Comparison',
-      'compare.title': 'Before. After.',
-      'compare.lead': 'Drag the slider to compare original Crocodile Gena Studio and Eclipse Studio.',
-      'compare.orig': 'Original',
-      'compare.new': 'Eclipse Studio',
-      'compare.aria': 'Comparison: original vs Eclipse Studio',
-      'compare.more': 'Show all differences (+{n})',
-      'compare.less': 'Collapse differences',
-      'compare.diffOrig1': '<strong>Staged installation:</strong> archive download with manual folder selection inside and dialog confirmation',
-      'compare.diffOrig2': '<strong>External CgsUpdater.exe & GitHub API:</strong> updates via an extracted helper binary and rate-limited API requests (60/hr)',
-      'compare.diffOrig3': '<strong>11 themes and 4 accents:</strong> scaling up to 125%, fixed sidebar width, no gradient editor and New Year decorations only',
-      'compare.diffOrig4': '<strong>Mixed graphics:</strong> SVG combined with system emojis, a single scrolling settings list and no quick search',
-      'compare.diffOrig5': '<strong>Classic startup:</strong> window opens without component-init status; sequential network requests',
-      'compare.diffOrig6': '<strong>System controls:</strong> default browser select dropdowns and no UI sound engine',
-      'compare.diffOrig7': '<strong>Open storage:</strong> settings and API keys sit unencrypted in WebView profile localStorage',
-      'compare.diffOrig8': '<strong>Fixed CrocLua bundle:</strong> single DLL layout and a popup appcache patch prompt without a Workshop note',
-      'compare.diffOrig9': '<strong>VBS 2.0:</strong> separate WMI, DISM and SFC fixes with output at completion and PowerShell Secure Boot checks',
-      'compare.diffOrig10': '<strong>Closed launcher:</strong> Crocodile-HV v2.0.0 ships as a binary without public source code',
-      'compare.diffNew1': '<strong>1-Click auto-install:</strong> smart ZIP/RAR layout and nested-root detection, password support, .backup_orig backup and archive auto-cleanup',
-      'compare.diffNew2': '<strong>Helper-free updater:</strong> built-in updater with smart rename, rate-limit-free releases.atom checks, SHA-256/PE checks and auto-rollback',
-      'compare.diffNew3': '<strong>Up to 14 themes & 12 accents:</strong> gradient designer, 4 seasonal effects, 85–140% zoom, resizable sidebar and 4-way panel docking',
-      'compare.diffNew4': '<strong>Lucide SVG set & Ctrl+K:</strong> unified 60 FPS vector icons, 5-tab Settings and instant search across modules, games and options',
-      'compare.diffNew5': '<strong>Canvas splash & multithreading:</strong> animated startup progress with click-to-skip, http_pool threading and cached appinfo.vdf',
-      'compare.diffNew6': '<strong>Custom menus & audio engine:</strong> theme-adaptive dropdowns, sound profile designer with custom MP3/WAV/OGG/FLAC and 8 UI fonts',
-      'compare.diffNew7': '<strong>DPAPI-protected storage:</strong> state, API keys and rollback logs are encrypted at the Windows level with startup integrity checks',
-      'compare.diffNew8': '<strong>Unified OpenSteamTool (rev 3):</strong> Steam root or bin/dwmapi.dll mode, safe Steam shutdown, 3rd-party Lua toggle and unobtrusive appcache fix with Workshop note',
-      'compare.diffNew9': '<strong>VBS 2.0.1 & Protection Controls:</strong> live WMI/SFC/DISM log streaming, native WMI probing without PowerShell, BitLocker Safe Guard and SecConfig.efi rollback',
-      'compare.diffNew10': '<strong>Open-source Eclipse-HV v2.0.0:</strong> full Rust source in repo, RTCore64 DSE engine, test code-signing cert, --status JSON report and Shell COM (.lnk) shortcuts',
       'dl.kicker': 'Download',
       'dl.title1': 'Single file.',
       'dl.title2': 'Portable.',
-      'dl.eclipseDesc': 'Active fork: fast updates and quality-of-life enhancements.',
+      'dl.eclipseDesc': 'Standalone portable Rust & Tauri v2 client — no installer or extra files.',
       'dl.metaRelease': 'Release',
       'dl.metaSize': 'Size',
       'dl.metaAuthor': 'Author',
       'dl.metaPlatform': 'Platform',
-      'dl.metaRepo': 'Repository',
       'dl.btnDownload': 'Download',
       'dl.archive': 'Version archive',
       'dl.allReleases': 'All releases on GitHub',
-      'dl.genaDesc': 'Original upstream project and releases from the main author.',
-      'dl.btnDownloadOrig': 'Download original',
-      'dl.authorRepo': "Author's repository",
       'dl.ossTitle': 'Open source',
-      'dl.ossText': 'Sources, releases and stars — on GitHub',
+      'dl.ossText': 'Sources, releases, and stars — on GitHub',
       'dl.itemDownload': 'Download ↓',
-      'dl.recommended': 'Recommended',
+      'dl.recommended': 'Latest Release',
       'dl.startK': 'Quick start',
       'dl.step1T': 'Download the EXE',
       'dl.step1P': 'A single portable file from the latest GitHub release.',
       'dl.step2T': 'Put it in any folder',
       'dl.step2P': 'No installation needed — it even runs from a USB drive.',
       'dl.step3T': 'Run as administrator',
-      'dl.step3P': 'Required for VBS, Test Mode and Steam registry access.',
-      'sync.ok': 'All version data synced with GitHub API',
+      'dl.step3P': 'Required for VBS, Test Mode, and Steam registry access.',
+      'sync.ok': 'Release data synced with GitHub API',
       'sync.err': 'GitHub API unavailable — showing direct release links',
       'sync.load': 'Syncing with GitHub API…',
       'comm.kicker': 'Community',
@@ -1159,7 +1009,7 @@
       'tribute.text': 'Eclipse Studio is built upon the foundation of <strong>Crocodile Gena Studio</strong> created by <strong>@LeoBanned / Crocodile Gena</strong>. +Rep for open source and for contributing to pirate culture. ',
       'tribute.repoBtn': "Author's GitHub",
       'tribute.hubLink': 'Crocodile HUB community',
-      'footer.sub': 'Fork of Crocodile Gena Studio · original author LeoBanned\\Crocodile Gena.',
+      'footer.sub': 'Standalone Steam & system control center · Rust + Tauri v2.',
       'footer.docs': 'Documentation',
       'footer.dev': 'Developer',
       'footer.toTop': 'Back to top ↑',
@@ -1170,31 +1020,33 @@
 
   const SHOWCASE_I18N = {
     ru: [
-      { title: 'Главная', fullTitle: 'Главная страница', p: 'Сводка состояния и быстрый доступ к модулям.', desc: 'Недавние игры, резервные копии, незавершённые операции и предупреждения с переходом в нужный раздел. Блоки и карточки модулей настраиваются.' },
-      { title: 'Online Fix', fullTitle: 'Universal Online Fix', p: 'Сетевой кооператив и лобби Spacewar.', desc: 'Анализ исполняемых файлов, эмуляторы Steam, лобби Spacewar и фиксы Epic Online Services.' },
-      { title: 'Сохранения', fullTitle: 'Менеджер сохранений', p: 'Поиск, бэкап и восстановление прогресса.', desc: 'Поиск прогресса по 15+ путям Windows, архивация в ZIP/RAR и побайтовое восстановление.' },
-      { title: 'DLC Unlocker', fullTitle: 'DLC Unlocker', p: 'Выборочно — через SmokeAPI и CreamAPI.', desc: 'Выборочная разблокировка дополнений Steam через SmokeAPI и CreamAPI.' },
-      { title: 'Eclipse Manifest', fullTitle: 'Eclipse Manifest и манифесты', p: 'Манифесты Steam, плагин Millennium v5.5.0 и единый OpenSteamTool.', desc: 'Добавление игр через Ryuu и HubCap, плагин Millennium v5.5.0, единый загрузчик OpenSteamTool (rev 3) с режимом совместимости, локальное облако CloudRedirect и резервный фикс appcache.' },
-      { title: 'Гипервизор', fullTitle: 'Гипервизор: Eclipse-HV', p: 'Автономный лаунчер Eclipse-HV v2.0.0 с обходом DSE и ярлыками .lnk.', desc: 'Лаунчер Eclipse-HV v2.0.0: DSE-движок на подписанном RTCore64 в памяти, запуск без BAT-скриптов с Secure Boot, поддержка AVX-512 / Zen 4 и нативные ярлыки игр.' },
-      { title: 'Античиты', fullTitle: 'Гипервизор: античиты', p: 'Поиск и удаление античитов.', desc: 'Аудит служб, драйверов и остаточных файлов 12 популярных античитов с обязательным бэкапом.' },
-      { title: 'VBS 2.0.1', fullTitle: 'Гипервизор: VBS 2.0.1 и защиты', p: 'VBS 2.0.1, управление защитами и ремонт Windows.', desc: 'Управление VBS 2.0.1, HVCI, DSE и масками процессора, автозащита BitLocker, UEFI SecConfig.efi и живой ремонт WMI / SFC / DISM.' },
-      { title: 'Crack Vault', fullTitle: 'Crack Vault', p: 'Каталог с кряками игр от DenuvOwO\\ARTIFACT.', desc: 'Каталог актуальных релизов с паролями, 6-поточным загрузчиком и автоустановкой в 1 клик.' },
-      { title: 'Утилиты', fullTitle: 'Утилиты', p: 'CirnoDownloader, Sigma, Zapret2.', desc: 'Хаб внешних инструментов: CirnoDownloader, Sigma, Zapret2 и инструкции по настройке.' },
-      { title: 'Настройки', fullTitle: 'Настройки', p: 'Темы, акценты, градиент, сезоны, звук и поиск Ctrl+K.', desc: 'Тёмные и светлые темы, 12 акцентов (с читаемым контрастом), 2-точечный градиент, 4 сезона года, звуковые профили, док панелей в 4 стороны и масштаб до 140%.' },
+      { title: 'Главная', fullTitle: 'Главная страница', p: 'Сводка состояния и быстрый доступ к модулям.', desc: 'Недавние игры, резервные копии, текущие задачи и предупреждения с быстрым переходом в нужный раздел.' },
+      { title: 'Online Fix', fullTitle: 'Universal Online Fix', p: 'Сетевой кооператив и лобби Spacewar.', desc: 'Анализ исполняемых файлов, эмуляторы Steam, лобби Spacewar и фиксы Epic Online Services с бэкапом оригиналов.' },
+      { title: 'Сохранения', fullTitle: 'Менеджер сохранений', p: 'Поиск, бэкап и восстановление прогресса.', desc: 'Поиск прогресса по 15+ путям Windows и эмуляторов, упаковка в ZIP/RAR и безопасное восстановление.' },
+      { title: 'DLC Unlocker', fullTitle: 'DLC Unlocker', p: 'Разблокировка DLC через SmokeAPI и CreamAPI.', desc: 'Выборочная разблокировка дополнений Steam через SmokeAPI и CreamAPI с полным каталогом DLC.' },
+      { title: 'Eclipse Manifest', fullTitle: 'Eclipse Manifest и манифесты', p: 'Манифесты Steam, Millennium и локальное облако.', desc: 'Добавление игр через Ryuu и HubCap, плагин Millennium v5.5.0, загрузчик OpenSteamTool и локальное облако CloudRedirect.' },
+      { title: 'Гипервизор', fullTitle: 'Гипервизор: Eclipse-HV', p: 'Лаунчер Eclipse-HV v2 и нативные ярлыки игр.', desc: 'Автономный Rust-лаунчер Eclipse-HV v2: обход DSE в памяти без отключения Secure Boot, фикс AVX-512 и нативные ярлыки.' },
+      { title: 'Античиты', fullTitle: 'Гипервизор: античиты', p: 'Поиск и очистка остаточных служб античитов.', desc: 'Аудит служб, драйверов и остаточных файлов 12 популярных античитов с обязательным бэкапом реестра.' },
+      { title: 'VBS 2.0.1', fullTitle: 'Гипервизор: VBS 2.0.1 и защиты', p: 'Управление защитами Windows и ремонт системы.', desc: 'Управление VBS, HVCI и Test Mode со снимками отката, проверкой BitLocker и живым ремонтом WMI / SFC / DISM.' },
+      { title: 'OptiScaler', fullTitle: 'OptiScaler и генерация кадров', p: 'Апскейлеры DLSS/FSR/XeSS и генерация кадров.', desc: 'Сканирование Steam, Epic, GOG, Xbox, EA и Ubisoft, загрузка сборок OptiScaler, пресеты FG, MFG Unlocker и редактор INI.' },
+      { title: 'Crack Vault', fullTitle: 'Crack Vault', p: 'Каталог релизов с автоустановкой.', desc: 'Каталог актуальных релизов с паролями, 6-поточным загрузчиком и автоустановкой в один клик.' },
+      { title: 'Утилиты', fullTitle: 'Утилиты', p: 'CirnoDownloader, Sigma и Zapret2.', desc: 'Хаб внешних инструментов: CirnoDownloader, Sigma, Zapret2 и инструкции по настройке.' },
+      { title: 'Настройки', fullTitle: 'Настройки', p: 'Темы, акценты, звук, меню Проводника и Ctrl+K.', desc: '14 тем и 12 акцентов, конструктор градиента, 4 сезона года, звуковые профили, контекстное меню Проводника и поиск Ctrl+K.' },
       { title: 'Telegram Hub', fullTitle: 'Telegram Hub', p: 'Каналы проекта и поддержка.', desc: 'Все официальные сообщества, канал обновлений и поддержка в одном окне.' },
     ],
     en: [
-      { title: 'Home', fullTitle: 'Home Screen', p: 'Status summary and quick access to modules.', desc: 'Recent games, backups, pending operations and alerts with a jump to the right section. Blocks and module cards are customizable.' },
-      { title: 'Online Fix', fullTitle: 'Universal Online Fix', p: 'Online co-op and Spacewar lobbies.', desc: 'Executable analysis, Steam emulators, Spacewar lobbies, and Epic Online Services fixes.' },
-      { title: 'Save Manager', fullTitle: 'Save Game Manager', p: 'Discovery, backup, and restore of progress.', desc: 'Progress discovery across 15+ Windows paths, ZIP/RAR archiving, and byte-accurate recovery.' },
-      { title: 'DLC Unlocker', fullTitle: 'DLC Unlocker', p: 'Selective unlock via SmokeAPI & CreamAPI.', desc: 'Selective Steam DLC unlocking powered by SmokeAPI and CreamAPI.' },
-      { title: 'Eclipse Manifest', fullTitle: 'Eclipse Manifest & Manifests', p: 'Steam manifests, Millennium v5.5.0 plugin and unified OpenSteamTool.', desc: 'Add games via Ryuu and HubCap, Millennium v5.5.0 plugin, unified OpenSteamTool (rev 3) with compatibility mode, CloudRedirect local cloud and fallback appcache fix.' },
-      { title: 'Hypervisor', fullTitle: 'Hypervisor: Eclipse-HV', p: 'Standalone Eclipse-HV v2.0.0 launcher with DSE bypass & .lnk shortcuts.', desc: 'Eclipse-HV v2.0.0 launcher: in-memory DSE engine on signed RTCore64, zero-BAT launch with Secure Boot, AVX-512 / Zen 4 support and native desktop shortcuts.' },
-      { title: 'Anticheats', fullTitle: 'Hypervisor: Anticheats', p: 'Scan and remove anticheat services.', desc: 'Audit services, drivers, and residual files from 12 popular anticheat systems with backups.' },
-      { title: 'VBS 2.0.1', fullTitle: 'Hypervisor: VBS 2.0.1 & Protections', p: 'VBS 2.0.1, protection controls and Windows repair.', desc: 'Manage VBS 2.0.1, HVCI, DSE and CPU masks, BitLocker Safe Guard, UEFI SecConfig.efi and live WMI / SFC / DISM repair.' },
-      { title: 'Crack Vault', fullTitle: 'Crack Vault', p: 'Game cracks by DenuvOwO\\ARTIFACT.', desc: 'Catalog of current releases with passwords, 6-part downloader and 1-click auto-install.' },
-      { title: 'Utilities', fullTitle: 'Utilities', p: 'CirnoDownloader, Sigma, Zapret2.', desc: 'External tool hub: CirnoDownloader, Sigma, Zapret2 and setup guides.' },
-      { title: 'Settings', fullTitle: 'Settings', p: 'Themes, accents, gradient, seasons, audio & Ctrl+K search.', desc: 'Dark & light themes, 12 accents (contrast-adapted), 2-point gradient designer, 4 seasonal effects, audio profiles, 4-way panel docking and scaling up to 140%.' },
+      { title: 'Home', fullTitle: 'Home Screen', p: 'Status summary and quick access to modules.', desc: 'Recent games, backups, active tasks, and alerts with one-click jumps to the right section.' },
+      { title: 'Online Fix', fullTitle: 'Universal Online Fix', p: 'Online co-op and Spacewar lobbies.', desc: 'Executable analysis, Steam emulators, Spacewar lobbies, and Epic Online Services fixes with automatic backups.' },
+      { title: 'Save Manager', fullTitle: 'Save Game Manager', p: 'Discovery, backup, and restore of progress.', desc: 'Progress discovery across 15+ Windows and emulator paths, ZIP/RAR archiving, and safe recovery.' },
+      { title: 'DLC Unlocker', fullTitle: 'DLC Unlocker', p: 'Unlock DLC via SmokeAPI & CreamAPI.', desc: 'Selective Steam DLC unlocking powered by SmokeAPI and CreamAPI with full DLC catalog discovery.' },
+      { title: 'Eclipse Manifest', fullTitle: 'Eclipse Manifest & Manifests', p: 'Steam manifests, Millennium, and Local Cloud.', desc: 'Add games via Ryuu and HubCap, Millennium v5.5.0 plugin, built-in OpenSteamTool, and CloudRedirect local saves.' },
+      { title: 'Hypervisor', fullTitle: 'Hypervisor: Eclipse-HV', p: 'Eclipse-HV v2 launcher & desktop shortcuts.', desc: 'Standalone Rust launcher with in-memory DSE bypass (keeping Secure Boot on), AVX-512 fix, and native .lnk shortcuts.' },
+      { title: 'Anticheats', fullTitle: 'Hypervisor: Anticheats', p: 'Scan and remove residual anticheat services.', desc: 'Audit services, drivers, and leftover files from 12 popular anticheat systems with registry backups.' },
+      { title: 'VBS 2.0.1', fullTitle: 'Hypervisor: VBS 2.0.1 & Protections', p: 'Windows protection controls and system repair.', desc: 'Manage VBS, HVCI, and Test Mode with rollback snapshots, BitLocker checks, and live WMI / SFC / DISM repair.' },
+      { title: 'OptiScaler', fullTitle: 'OptiScaler & Frame Generation', p: 'DLSS/FSR/XeSS upscalers and FG presets.', desc: 'Scans Steam, Epic, GOG, Xbox, EA, and Ubisoft libraries, downloads OptiScaler builds, configures FG presets, and edits INI.' },
+      { title: 'Crack Vault', fullTitle: 'Crack Vault', p: 'Release catalog with 1-click auto-install.', desc: 'Catalog of current releases with passwords, 6-part parallel downloader, and 1-click auto-extraction.' },
+      { title: 'Utilities', fullTitle: 'Utilities', p: 'CirnoDownloader, Sigma, and Zapret2.', desc: 'External tool hub: CirnoDownloader, Sigma, Zapret2, and setup guides.' },
+      { title: 'Settings', fullTitle: 'Settings', p: 'Themes, accents, audio, Explorer menu & Ctrl+K.', desc: '14 themes, 12 accents, gradient designer, 4 seasons, sound profiles, Explorer context menu, and Ctrl+K quick search.' },
       { title: 'Telegram Hub', fullTitle: 'Telegram Hub', p: 'Project channels and community support.', desc: 'All official communities, updates channel, and support in one window.' },
     ]
   };
@@ -1220,7 +1072,6 @@
   }
 
   let cachedEclipseReleases = null;
-  let cachedGenaReleases = null;
   const syncState = { ok: 0, fail: 0 };
 
   function setLanguage(lang) {
@@ -1281,9 +1132,6 @@
     if (cachedEclipseReleases) {
       renderReleasesUI('eclipse', cachedEclipseReleases);
     }
-    if (cachedGenaReleases) {
-      renderReleasesUI('gena', cachedGenaReleases);
-    }
 
     // Обновление атрибутов
     $$('[data-i18n-attr]').forEach((el) => {
@@ -1301,16 +1149,15 @@
 
     // Обновление статуса синхронизации
     const sync = $('#syncStatus');
-    if (sync && (syncState.ok + syncState.fail >= 2)) {
-      sync.lastElementChild.textContent = syncState.fail === 2
+    if (sync && (syncState.ok + syncState.fail >= 1)) {
+      sync.lastElementChild.textContent = syncState.fail === 1
         ? dict['sync.err']
         : dict['sync.ok'];
     }
 
-    // Язык влияет и на служебные подписи: заголовок вкладки, числа GitHub, кнопку сравнения
+    // Язык влияет и на служебные подписи: заголовок вкладки и числа GitHub
     if (dict['page.title']) document.title = dict['page.title'];
     paintGhMeta();
-    syncDiffMore();
   }
 
   // Смена языка без «мигания»: видимые тексты гаснут, подменяются и проявляются заново
@@ -1416,34 +1263,6 @@
     }
   }
 
-  /* Сравнение: на телефоне сначала четыре отличия, остальные — по кнопке */
-  let diffExpanded = false;
-
-  function syncDiffMore() {
-    const btn = $('#diffMore');
-    const box = $('#diff');
-    const label = $('#diffMoreLabel');
-    if (!btn || !box || !label) return;
-    const total = $$('.diff-col li:nth-child(n+5)').length;
-    const dict = I18N[currentLang] || I18N.ru;
-    label.textContent = fmt(dict[diffExpanded ? 'compare.less' : 'compare.more'], { n: total });
-    btn.setAttribute('aria-expanded', String(diffExpanded));
-    btn.classList.toggle('is-open', diffExpanded);
-    box.classList.toggle('is-open', diffExpanded);
-  }
-
-  function initDiffMore() {
-    const btn = $('#diffMore');
-    if (!btn) return;
-    btn.addEventListener('click', () => {
-      diffExpanded = !diffExpanded;
-      syncDiffMore();
-      // После сворачивания списка возвращаем кнопку в кадр, чтобы не улететь вниз страницы
-      if (!diffExpanded) btn.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
-    });
-    syncDiffMore();
-  }
-
   /* Релизы GitHub (динамический парсинг всех версий) */
   async function fetchAllReleases(repo) {
     const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
@@ -1510,9 +1329,6 @@
     if (latest) {
       if (prefix === 'eclipse') {
         $$('[data-version]').forEach((el) => { el.textContent = latest.tag; });
-      } else {
-        const genaVer = $('#genaVersion');
-        if (genaVer) genaVer.textContent = latest.tag;
       }
       const dateEl = $(`#${prefix}Date`);
       if (dateEl) dateEl.textContent = formatReleaseDate(latest.rawDate, currentLang);
@@ -1583,16 +1399,15 @@
   function initReleases() {
     const sync = $('#syncStatus');
     const done = () => {
-      if (syncState.ok + syncState.fail < 2) return;
-      sync.classList.toggle('err', syncState.fail === 2);
+      if (syncState.ok + syncState.fail < 1) return;
+      sync.classList.toggle('err', syncState.fail === 1);
       const dict = I18N[currentLang] || I18N.ru;
-      sync.lastElementChild.textContent = syncState.fail === 2
+      sync.lastElementChild.textContent = syncState.fail === 1
         ? dict['sync.err']
         : dict['sync.ok'];
     };
 
     bindToggleArchive('eclipseToggleVersions', 'eclipseVersionsAccordion');
-    bindToggleArchive('genaToggleVersions', 'genaVersionsAccordion');
 
     // Актуальная версия из разметки (её обновляет bump_version.py)
     const htmlVersion = ($('#eclipseVersion')?.textContent || '').trim();
@@ -1624,28 +1439,6 @@
         }
         cachedEclipseReleases = fallback;
         renderReleasesUI('eclipse', fallback);
-      })
-      .finally(done);
-
-    // Выпуск Crocodile Gena Studio
-    getReleases('LeoBanned/crocodile-gena-studio-releases')
-      .then((releases) => {
-        syncState.ok++;
-        cachedGenaReleases = releases;
-        renderReleasesUI('gena', releases);
-      })
-      .catch(() => {
-        syncState.fail++;
-        const fallback = [
-          { tag: 'v5.6.8', rawDate: '2026-11-13T18:29:18Z', rawBytes: 0, url: 'https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/tag/v5.6.8' },
-          { tag: 'v5.6.7', rawDate: '2026-11-12T14:02:31Z', rawBytes: 0, url: 'https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/tag/v5.6.7' },
-          { tag: 'v5.6.6', rawDate: '2026-11-09T10:56:07Z', rawBytes: 0, url: 'https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/tag/v5.6.6' },
-          { tag: 'v5.6.5', rawDate: '2026-11-08T17:54:59Z', rawBytes: 0, url: 'https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/tag/v5.6.5' },
-          { tag: 'v5.6.4', rawDate: '2026-11-04T07:08:10Z', rawBytes: 0, url: 'https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/tag/v5.6.4' },
-          { tag: 'v5.6.3', rawDate: '2026-11-04T16:26:12Z', rawBytes: 0, url: 'https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/tag/v5.6.3' },
-        ];
-        cachedGenaReleases = fallback;
-        renderReleasesUI('gena', fallback);
       })
       .finally(done);
   }
@@ -2629,7 +2422,6 @@
   document.addEventListener('DOMContentLoaded', () => {
     initLanguage();
     initGitHubMeta();
-    initDiffMore();
     splitText();
     initTitleGradient();
     initHeader();
@@ -2637,7 +2429,6 @@
     initPointerFx();
     initSpotlight();
     initShowcase();
-    initCompare();
     initReleases();
     initGames();
     initCopy();

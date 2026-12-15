@@ -14,7 +14,7 @@ description: Автоматическое фоновое обновление в
    - Тема: `graphite` (основная тёмная тема).
    - Акцентный цвет: `white` (белый цвет подсветки, индикаторов и активных элементов).
    - Заставка: отключена (`localStorage.setItem('cgs-splash', '0')`).
-4. **Список обновляемых файлов (13 штук)**:
+4. **Список обновляемых файлов (14 штук)**:
    - `docs/screenshots/Главная.png` — Главный экран приложения
    - `docs/screenshots/Online_Fix.png` — Раздел Universal Online Fix
    - `docs/screenshots/Менеджер_сохранений.png` — Менеджер сохранений прогресса
@@ -25,9 +25,10 @@ description: Автоматическое фоновое обновление в
    - `docs/screenshots/VBS.png` — Гипервизор (вкладка VBS, HVCI и Test Mode)
    - `docs/screenshots/Кряки.png` — Каталог Crack Vault с закреплёнными релизами
    - `docs/screenshots/Утилиты.png` — Хаб внешних утилит (Cirno, Sigma, Zapret2)
+   - `docs/screenshots/OptiScaler.png` — Модуль OptiScaler и генерации кадров
    - `docs/screenshots/Настройки.png` — Настройки со вкладками и акцентами
    - `docs/screenshots/Telegram_Каналы.png` — Модальное окно каналов сообщества
-   - `docs/assets/compare-eclipse.png` — Изображение для слайдера сравнения «Было / Стало»
+   - `docs/assets/compare-eclipse.png` — Копия главного экрана для превью
 
 ---
 
@@ -40,7 +41,7 @@ description: Автоматическое фоновое обновление в
    ```
 
 2. **Проверка результатов**:
-   Убедитесь, что все 13 файлов созданы, не пусты и имеют правильное разрешение 1440×900:
+   Убедитесь, что все 14 файлов созданы, не пусты и имеют правильное разрешение 1440×900:
    ```powershell
    node -e "
    const fs = require('fs');
