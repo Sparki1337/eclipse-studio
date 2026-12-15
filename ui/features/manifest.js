@@ -95,9 +95,36 @@
   }
 
 
-    // Инициализируем кэш имён и обложек до первого переключения на вкладку
+    // Инициализируем кэш имён, обложек и режима отображения до первого переключения на вкладку
     state.lua.names = loadStoredLuaNames();
     state.lua.headers = loadStoredLuaCovers();
+
+  const LUA_VIEW_MODE_KEY = "cgs-lua-view-mode";
+
+  function readLuaViewMode() {
+    try {
+      return window.cgsStorage.getItem(LUA_VIEW_MODE_KEY) === "list" ? "list" : "grid";
+    } catch (_) {
+      return "grid";
+    }
+  }
+
+  function applyLuaViewMode(mode = readLuaViewMode()) {
+    const valid = mode === "list" ? "list" : "grid";
+    const list = $("#lua-games");
+    if (list) list.classList.toggle("view-list", valid === "list");
+    $$(".lua-view-btn").forEach((btn) => {
+      const active = btn.dataset.luaMode === valid;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  function setLuaViewMode(mode) {
+    const valid = mode === "list" ? "list" : "grid";
+    try { window.cgsStorage.setItem(LUA_VIEW_MODE_KEY, valid); } catch (_) {}
+    applyLuaViewMode(valid);
+  }
 
   function steamHeaderUrls(appid) {
     return [
@@ -182,10 +209,82 @@
     if (window.cgsI18n?.language === "en") window.cgsI18n?.translate(card);
   }
 
+  // Кэш DRM и DLC из Steam, чтобы не запрашивать одну и ту же игру повторно
+  const luaDrmCache = new Map();
+  const luaDlcQueue = new Set();
+  let luaDlcTimer = null;
+  let luaDlcObserver = null;
+
+  function updateLuaCardDlc(card, game, info) {
+    const dlcEl = card?.querySelector(".lua-game-dlc");
+    if (!dlcEl || !game) return;
+    const refs = Array.isArray(game.referencedAppids) ? game.referencedAppids : [];
+    if (game.status === "invalid_lua") {
+      dlcEl.textContent = "DLC —";
+      return;
+    }
+    if (refs.length <= 1) {
+      dlcEl.textContent = "DLC 0";
+      return;
+    }
+    if (!Array.isArray(info?.dlcIds)) {
+      dlcEl.textContent = "DLC —";
+      return;
+    }
+    const known = new Set(info.dlcIds.map(String));
+    const count = refs.filter((id) => known.has(String(id))).length;
+    dlcEl.textContent = `DLC ${count}`;
+  }
+
+  async function flushLuaDlcQueue() {
+    luaDlcTimer = null;
+    if (!luaDlcQueue.size || !invoke) { luaDlcQueue.clear(); return; }
+    const batch = [...luaDlcQueue].slice(0, 15);
+    batch.forEach((id) => luaDlcQueue.delete(id));
+    if (luaDlcQueue.size) luaDlcTimer = setTimeout(flushLuaDlcQueue, 180);
+    try {
+      const infos = await call("steam_drm_info", { appids: batch });
+      if (!Array.isArray(infos)) return;
+      batch.forEach((appid, idx) => {
+        const info = infos[idx] || null;
+        if (!info) return;
+        luaDrmCache.set(appid, info);
+        const card = $(`#lua-games .lua-game[data-appid="${appid}"]`);
+        if (card && card._luaGame) updateLuaCardDlc(card, card._luaGame, info);
+      });
+    } catch (_) {}
+  }
+
+  function observeLuaDlc(card, game) {
+    const appid = String(game.appid);
+    if (luaDrmCache.has(appid)) {
+      updateLuaCardDlc(card, game, luaDrmCache.get(appid));
+      return;
+    }
+    const refs = Array.isArray(game.referencedAppids) ? game.referencedAppids : [];
+    if (refs.length <= 1 || game.status === "invalid_lua" || !invoke) return;
+    if (!("IntersectionObserver" in window)) return;
+    if (!luaDlcObserver) {
+      luaDlcObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const target = entry.target;
+          luaDlcObserver.unobserve(target);
+          const id = String(target.dataset.appid || "");
+          if (!id || luaDrmCache.has(id)) return;
+          luaDlcQueue.add(id);
+          if (!luaDlcTimer) luaDlcTimer = setTimeout(flushLuaDlcQueue, 150);
+        });
+      }, { rootMargin: "160px" });
+    }
+    luaDlcObserver.observe(card);
+  }
+
   // Карточка создаётся один раз; дальше её обновляют, не трогая DOM целиком
   function createLuaGameCard(game) {
     const card = document.createElement("div");
     card.dataset.appid = String(game.appid);
+    card._luaGame = game;
 
     const cover = document.createElement("div");
     cover.className = "lua-game-cover";
@@ -211,12 +310,26 @@
     info.className = "lua-game-info";
     const nameLine = document.createElement("div");
     nameLine.className = "lua-game-name";
-    nameLine.append(document.createElement("strong"));
+    const titleEl = document.createElement("strong");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "lua-power lua-action-toggle";
+    toggle.addEventListener("click", () => luaToggle(card.dataset.appid, card.dataset.enabled !== "1"));
+    nameLine.append(titleEl, toggle);
+
     const meta = document.createElement("div");
     meta.className = "lua-game-meta";
+    const appidSpan = document.createElement("span");
+    appidSpan.className = "lua-game-appid";
+    appidSpan.textContent = `AppID ${game.appid}`;
+    const dlcSpan = document.createElement("span");
+    dlcSpan.className = "lua-game-dlc";
+    dlcSpan.textContent = "DLC —";
+    const manifestsSpan = document.createElement("span");
+    manifestsSpan.className = "lua-game-manifests";
     const status = document.createElement("span");
     status.className = "lua-game-status";
-    meta.append(status);
+    meta.append(appidSpan, dlcSpan, manifestsSpan, status);
     if (game.external) {
       const mark = document.createElement("span");
       mark.className = "lua-external-badge";
@@ -224,30 +337,29 @@
       mark.title = "Добавлена другим инструментом";
       meta.append(mark);
     }
-    info.append(nameLine, meta);
+
     const actions = document.createElement("div");
     actions.className = "lua-game-actions";
+    // Перекачивает манифесты игры по сервису и ключу, выбранным в настройках
+    const refresh = document.createElement("button");
+    refresh.className = "ghost-button lua-action-btn lua-action-refresh";
+    refresh.textContent = "Обновить";
+    refresh.title = "Перекачать манифесты по выбранному сервису и ключу";
+    refresh.addEventListener("click", () => luaRefreshManifests(card.dataset.appid, refresh));
     const details = document.createElement("button");
     details.className = "ghost-button lua-action-btn lua-action-details";
     details.textContent = "Подробнее";
     details.addEventListener("click", () => luaOpenDetail(card.dataset.appid));
-    const toggle = document.createElement("button");
-    toggle.className = "ghost-button lua-action-btn lua-action-toggle";
-    toggle.addEventListener("click", () => luaToggle(card.dataset.appid, card.dataset.enabled !== "1"));
-    // Перекачивает манифесты игры по сервису и ключу, выбранным в настройках
-    const refresh = document.createElement("button");
-    refresh.className = "ghost-button lua-action-btn lua-action-refresh";
-    refresh.textContent = "Обновить манифесты";
-    refresh.title = "Перекачать манифесты по выбранному сервису и ключу";
-    refresh.addEventListener("click", () => luaRefreshManifests(card.dataset.appid, refresh));
     const remove = document.createElement("button");
     remove.className = "ghost-button danger-ghost lua-action-btn lua-action-remove";
     remove.textContent = "Удалить";
     remove.addEventListener("click", () => luaRemove(card.dataset.appid, card.dataset.external === "1"));
-    actions.append(details, toggle, refresh, remove);
+    actions.append(refresh, details, remove);
 
-    card.append(cover, info, actions);
+    info.append(nameLine, meta, actions);
+    card.append(cover, info);
     updateLuaGameCard(card, game);
+    observeLuaDlc(card, game);
     return card;
   }
 
@@ -278,6 +390,7 @@
   // Обновляет карточку на месте и сообщает, изменился ли текст
   function updateLuaGameCard(card, game) {
     let changed = false;
+    card._luaGame = game;
     const needsAttention = game.status === "missing_manifests" || game.status === "invalid_lua";
     const className = `lua-game${game.enabled ? "" : " disabled"}${needsAttention ? " needs-attention" : ""}`;
     if (card.className !== className) card.className = className;
@@ -292,6 +405,33 @@
       changed = true;
     }
 
+    const toggle = card.querySelector(".lua-action-toggle");
+    if (toggle) {
+      const label = game.enabled ? "Вкл" : "Выкл";
+      if (toggle.textContent !== label) {
+        toggle.textContent = label;
+        changed = true;
+      }
+      toggle.title = game.enabled ? "Отключить игру" : "Включить игру";
+      toggle.setAttribute("aria-pressed", String(Boolean(game.enabled)));
+      toggle.classList.toggle("is-disabled", !game.enabled);
+    }
+
+    const manifestsSpan = card.querySelector(".lua-game-manifests");
+    if (manifestsSpan) {
+      const mText = `Манифесты: ${game.manifestCount ?? "—"}`;
+      if (manifestsSpan.textContent !== mText) manifestsSpan.textContent = mText;
+    }
+    updateLuaCardDlc(card, game, luaDrmCache.get(String(game.appid)));
+
+    const refreshBtn = card.querySelector(".lua-action-refresh");
+    if (refreshBtn) {
+      refreshBtn.disabled = !game.enabled;
+      refreshBtn.title = game.enabled
+        ? "Перекачать манифесты по выбранному сервису и ключу"
+        : "Для обновления включите игру";
+    }
+
     const status = card.querySelector(".lua-game-status");
     const info = luaStatusText(game);
     if (status) {
@@ -302,17 +442,9 @@
         changed = true;
       }
       if (status.title !== info.title) status.title = info.title;
+      status.hidden = !needsAttention;
     }
 
-    const toggle = card.querySelector(".lua-action-toggle");
-    if (toggle) {
-      const label = game.enabled ? "Отключить" : "Включить";
-      if (toggle.textContent !== label) {
-        toggle.textContent = label;
-        changed = true;
-      }
-      toggle.classList.toggle("is-disabled", !game.enabled);
-    }
     const remove = card.querySelector(".lua-action-remove");
     if (remove) {
       remove.title = game.external
@@ -321,7 +453,7 @@
     }
 
     // Обложка: подставляем URL, когда он пришёл из Steam позже самой карточки.
-    // Уже показанную обложку не перезагружаем, иначе карточка визуально мигает.
+    // Когда card.dataset.cover уже равен header, повторно картинку не дёргаем.
     const header = state.lua.headers[String(game.appid)];
     if (header && card.dataset.cover !== header) {
       const cover = card.querySelector(".lua-game-cover");
@@ -329,7 +461,7 @@
       if (cover && image) {
         luaCoverObserver?.unobserve(cover);
         card.dataset.cover = header;
-        if (!cover.classList.contains("loaded")) loadCover(cover, image, game.appid);
+        if (image.getAttribute("src") !== header) loadCover(cover, image, game.appid);
       }
     }
 
@@ -704,10 +836,20 @@
     badge.className = "lua-drm-badge loading";
     badge.textContent = "Защита…";
     badge.title = "Получаем сведения о защите из Steam";
+    const cached = luaDrmCache.get(String(appid));
+    if (cached) {
+      applyDrmBadge(badge, cached);
+      return;
+    }
     try {
       const infos = await call("steam_drm_info", { appids: [String(appid)] });
       if (token !== luaDetailDrmToken) return;
       const info = Array.isArray(infos) ? infos[0] : null;
+      if (info) {
+        luaDrmCache.set(String(appid), info);
+        const card = $(`#lua-games .lua-game[data-appid="${appid}"]`);
+        if (card && card._luaGame) updateLuaCardDlc(card, card._luaGame, info);
+      }
       applyDrmBadge(badge, info || {
         label: "Нет данных",
         kind: "unknown",
@@ -1968,7 +2110,7 @@
       applyManifestService, updateHubcapKeyStatus, hasRyuuKey, applyRyuuKeySource,
       updateRyuuKeyStatus, renderHubcapUsage, refreshHubcapUsage,
       luaOpenDetail, luaBrowseFiles, luaRestartSteam, luaToggle, luaRemove,
-      luaLibrarySearch, luaLibraryReset,
+      luaLibrarySearch, luaLibraryReset, applyLuaViewMode, setLuaViewMode,
       downloadMillenniumInstaller, offerMillenniumInstall, migrateCrocluaToEclipseManifest,
       installMillenniumPlugin, removeMillenniumPlugin, luaInstall, luaSearch,
       applyLoaderSource, applyLoaderToSteam, checkLoaderDllUpdates, testLoaderUpdate,

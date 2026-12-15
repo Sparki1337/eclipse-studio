@@ -26,6 +26,8 @@ pub struct SteamDrmInfo {
     // Машиночитаемые метки защиты: по ним интерфейс переводит подписи и подсказку
     #[serde(default)]
     pub features: Vec<String>,
+    #[serde(default)]
+    pub dlc_ids: Option<Vec<u64>>,
     pub checked_at: u64,
 }
 
@@ -204,6 +206,12 @@ fn drm_info_inner(appid: u64) -> Result<SteamDrmInfo, String> {
         kind,
         notice,
         features,
+        dlc_ids: Some(
+            data.get("dlc")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_u64).collect())
+                .unwrap_or_default(),
+        ),
         checked_at: unix_time(),
     })
 }
@@ -494,7 +502,9 @@ pub async fn steam_drm_info(
 
         for appid in unique {
             if let Some(cached) = cache.get(&appid) {
-                if now.saturating_sub(cached.checked_at) < DRM_CACHE_TTL_SECS {
+                if cached.dlc_ids.is_some()
+                    && now.saturating_sub(cached.checked_at) < DRM_CACHE_TTL_SECS
+                {
                     results.push(cached.clone());
                     continue;
                 }

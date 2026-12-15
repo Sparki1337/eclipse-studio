@@ -776,6 +776,10 @@ html[data-theme="light"] #korona .hv-info-circle-btn:hover { background: rgba(15
   box-shadow: none !important;
   transition: border-color .18s ease, box-shadow .18s ease !important;
 }
+#korona .path-entry {
+  height: calc(44px * var(--hs-k, 1));
+  padding: 4px 4px 4px calc(14px * var(--sp-k, 1)) !important;
+}
 #korona :is(.path-entry, .manual-search, .lua-search-entry, .files-search, .svc-input-box):focus-within {
   border-color: rgba(var(--accent-rgb), .6) !important;
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .14) !important;
@@ -793,7 +797,26 @@ html[data-theme="light"] #korona .hv-info-circle-btn:hover { background: rgba(15
   box-shadow: none !important;
 }
 #korona .main-area :is(.path-entry, .manual-search, .lua-search-entry, .files-search, .svc-input-box) input:focus { box-shadow: none !important; }
-#korona :is(.path-entry, .manual-search, .lua-search-entry, .files-search, .svc-input-box) :is(.scan-button, button) { height: calc(32px * var(--hs-k, 1)); }
+#korona :is(.manual-search, .lua-search-entry, .files-search, .svc-input-box) :is(.scan-button, button:not(.lua-library-search-clear)) { height: calc(32px * var(--hs-k, 1)); }
+/* Кнопка внутри .path-entry заполняет всю высоту по 4px отступам и повторяет концентричное скругление */
+#korona .path-entry .scan-button {
+  align-self: stretch;
+  flex: none;
+  min-width: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 calc(16px * var(--sp-k, 1)) !important;
+  border-radius: max(5px, calc(var(--k-r-ctl) - 4px)) !important;
+  border-color: rgba(var(--accent-rgb), .26) !important;
+  background: rgba(var(--accent-rgb), .09) !important;
+  color: var(--accent) !important;
+}
+#korona .path-entry .scan-button:hover:not(:disabled) {
+  border-color: rgba(var(--accent-rgb), .46) !important;
+  background: rgba(var(--accent-rgb), .16) !important;
+  color: var(--accent) !important;
+  transform: none !important;
+}
 html[data-theme="light"] #korona :is(.path-entry, .manual-search, .lua-search-entry, .files-search, .svc-input-box) { background: #ffffff !important; }
 
 /* ── Выпадающий список (собственный) */
@@ -1054,33 +1077,63 @@ html[data-theme="light"] #korona :is(.modal, .telegram-hub-modal, .lua-detail, .
 #korona .app-update-close { top: 16px; right: 16px; border-radius: var(--k-r-ctl); color: var(--k-muted); }
 #korona .app-update-close:hover:not(:disabled) { color: var(--k-text); border-color: var(--k-border-2); background: var(--k-panel-2); }
 
-/* ── Окно Telegram-каналов */
-#korona .telegram-hub-modal { padding: calc(28px * var(--sp-k, 1)) !important; }
+/* ── Окно соцсетей: цветные карточки в сетке 2×2 с адаптацией под любую тему */
+#korona .telegram-hub-modal {
+  width: min(640px, calc(100vw - 32px)) !important;
+  max-width: 640px !important;
+  padding: calc(26px * var(--sp-k, 1)) calc(28px * var(--sp-k, 1)) calc(22px * var(--sp-k, 1)) !important;
+}
+#korona .telegram-hub-header { border-bottom-color: var(--k-border) !important; }
 #korona .telegram-hub-icon {
-  border-radius: 14px !important;
-  background: rgba(var(--k-info-rgb), .14) !important;
-  border: 1px solid rgba(var(--k-info-rgb), .28) !important;
-  color: var(--k-info) !important;
-  box-shadow: none !important;
+  border-radius: 15px !important;
+  background: linear-gradient(145deg, rgba(var(--accent-rgb), .2), rgba(var(--accent-rgb), .06)) !important;
+  border: 1px solid rgba(var(--accent-rgb), .32) !important;
+  color: var(--accent) !important;
 }
 #korona .telegram-hub-card {
-  border: 1px solid var(--k-border) !important;
-  border-radius: var(--k-r-card) !important;
-  background: rgba(255, 255, 255, .035) !important;
+  border: 1px solid rgba(var(--hub-tint), .2) !important;
+  border-radius: 16px !important;
+  background: linear-gradient(155deg, rgba(var(--hub-tint), .06), var(--k-panel-2)) !important;
   box-shadow: none !important;
-  transition: background .18s ease, border-color .18s ease, transform .18s var(--k-ease) !important;
+  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s var(--k-ease) !important;
 }
-#korona .telegram-hub-card:hover { background: rgba(255, 255, 255, .07) !important; border-color: var(--k-border-3) !important; transform: translateY(-1px); }
+#korona .telegram-hub-card:hover {
+  background: linear-gradient(155deg, rgba(var(--hub-tint), .12), var(--k-panel-2)) !important;
+  border-color: rgba(var(--hub-tint), .48) !important;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, .24) !important;
+  transform: translateY(-2px);
+}
 #korona .telegram-hub-card .channel-icon {
   border-radius: 11px !important;
-  background: rgba(var(--k-info-rgb), .14) !important;
-  border: 0 !important;
-  color: var(--k-info) !important;
+  background: rgba(var(--hub-tint), .14) !important;
+  border: 1px solid rgba(var(--hub-tint), .26) !important;
+  color: rgb(var(--hub-tint)) !important;
   box-shadow: none !important;
 }
-#korona .telegram-hub-card strong { color: var(--k-text) !important; font-size: calc(var(--ku) * 14.5) !important; font-weight: 700 !important; }
-#korona .telegram-hub-card small { color: var(--k-muted) !important; font-size: calc(var(--ku) * 12.5) !important; }
+#korona .telegram-hub-card .telegram-badge {
+  color: rgb(var(--hub-tint)) !important;
+  background: rgba(var(--hub-tint), .11) !important;
+  border-color: rgba(var(--hub-tint), .26) !important;
+}
+#korona .telegram-hub-card strong { color: var(--k-text) !important; font-size: calc(var(--ku) * 14) !important; font-weight: 700 !important; }
+#korona .telegram-hub-card small { color: var(--k-muted) !important; font-size: calc(var(--ku) * 12) !important; }
+#korona .telegram-hub-card-foot { border-top-color: var(--k-border) !important; }
 #korona .telegram-hub-card .channel-arrow { color: var(--k-muted) !important; }
+#korona .telegram-hub-card:hover .channel-arrow { color: rgb(var(--hub-tint)) !important; }
+#korona .telegram-hub-footer { border-top-color: var(--k-border) !important; color: var(--k-muted) !important; }
+html[data-theme="light"] #korona .telegram-hub-card {
+  background: linear-gradient(155deg, rgba(var(--hub-tint), .06), #ffffff) !important;
+}
+html[data-theme="light"] #korona .telegram-hub-card:hover {
+  background: linear-gradient(155deg, rgba(var(--hub-tint), .11), #ffffff) !important;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, .08) !important;
+}
+
+/* Выравнивание поля поиска и кнопки в библиотеке DLC Unlocker */
+#korona .dlc-library-tools :is(input, .dlc-button) {
+  height: max(40px, calc(40px * var(--hs-k, 1))) !important;
+  min-height: max(40px, calc(40px * var(--hs-k, 1))) !important;
+}
 
 /* ── Уведомления: справа сверху, иконка в круге и полоса времени снизу */
 #korona .toast-stack {
@@ -3715,8 +3768,56 @@ html[data-theme="light"] #korona .dock-btn.active { --dp-main: var(--accent); ba
   width: 210px !important;
 }
 
+/* ── Док резервного копирования: описание + формат сверху, равные кнопки снизу */
+#korona .save-archive-dock {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(16px * var(--sp-k, 1)) calc(20px * var(--sp-k, 1)) !important;
+  padding: calc(20px * var(--sp-k, 1)) calc(22px * var(--sp-k, 1)) !important;
+}
+#korona .save-archive-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+#korona .save-archive-copy p {
+  margin: 0;
+  max-width: 66ch;
+  line-height: 1.5;
+  color: var(--k-muted);
+}
+#korona .save-archive-dock .archive-format {
+  justify-self: end;
+  flex-shrink: 0;
+}
+#korona .save-archive-actions.equal-button-group:not(.hidden) {
+  grid-column: 1 / -1;
+  width: 100% !important;
+  padding-top: calc(14px * var(--sp-k, 1));
+  border-top: 1px solid var(--k-border);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+#korona .save-archive-actions.equal-button-group > button {
+  height: max(42px, calc(42px * var(--hs-k, 1))) !important;
+  min-height: max(42px, calc(42px * var(--hs-k, 1))) !important;
+  padding: 0 calc(14px * var(--sp-k, 1)) !important;
+  font-size: calc(var(--ku) * 13.5) !important;
+  font-weight: 650 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
 /* ── Несколько действий с архивом не сжимаются в один тесный ряд */
-@media (max-width: 1100px) {
+@media (max-width: 960px) {
+  #korona .save-archive-dock {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #korona .save-archive-dock .archive-format {
+    justify-self: start;
+  }
   #korona .save-archive-actions.equal-button-group:not(.hidden) {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3796,3 +3897,332 @@ html[data-theme="light"] #korona .dock-btn.active { --dp-main: var(--accent); ba
 #korona .main-area .steam-patch-note { color: var(--k-muted); border-top-color: var(--k-border); }
 #korona .main-area .steam-patch-panel[data-state="patched"] .steam-patch-note,
 #korona .main-area .steam-patch-panel[data-state="partial"] .steam-patch-note { color: var(--k-warn); }
+
+/* ── Eclipse Manifest: две вкладки, компактные 2-колоночные карточки и общий оверлей перетаскивания */
+#korona #view-lua [hidden] { display: none !important; }
+#korona #view-lua .saves-layout { gap: calc(16px * var(--sp-k, 1)); }
+#korona #view-lua .lua-module-tabs svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#korona #view-lua .lua-find-panel {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: calc(12px * var(--sp-k, 1)) !important;
+  padding: calc(20px * var(--sp-k, 1)) calc(24px * var(--sp-k, 1)) !important;
+  overflow: visible;
+  position: relative;
+  isolation: isolate;
+}
+#korona #view-lua .lua-find-panel .lua-search-wrap {
+  min-width: 0;
+  margin: 0;
+  z-index: 4;
+}
+#korona #view-lua .lua-find-panel .lua-search-entry {
+  margin: 0;
+  height: max(44px, calc(44px * var(--hs-k, 1)));
+}
+#korona #view-lua #lua-browse-button,
+#korona #view-lua #lua-restart-button[data-scale-skip] {
+  height: max(44px, calc(44px * var(--hs-k, 1))) !important;
+  min-height: max(44px, calc(44px * var(--hs-k, 1))) !important;
+  white-space: nowrap;
+}
+#korona #view-lua .lua-heading-tools {
+  grid-column: 1 / -1;
+  width: 100% !important;
+  max-width: none !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: calc(8px * var(--sp-k, 1)) calc(18px * var(--sp-k, 1)) !important;
+  margin: calc(2px * var(--sp-k, 1)) 0 0 !important;
+}
+#korona #view-lua .lua-autoupdate { margin: 0 !important; flex: none; }
+#korona #view-lua #hubcap-limit-badge { flex: none; }
+#korona #view-lua .lua-find-hint {
+  margin: 0 !important;
+  max-width: none !important;
+  color: var(--k-muted);
+  font-size: calc(var(--ku) * 12) !important;
+  line-height: 1.45 !important;
+}
+#korona #view-lua .lua-library-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(10px * var(--sp-k, 1));
+}
+#korona #view-lua .lua-library-tools .files-search.lua-library-search,
+#korona #view-lua #lua-refresh-button,
+#korona #view-lua .lua-view-toggle {
+  height: max(40px, calc(40px * var(--hs-k, 1))) !important;
+  min-height: max(40px, calc(40px * var(--hs-k, 1))) !important;
+}
+#korona #view-lua .lua-view-toggle {
+  display: inline-flex;
+  align-items: stretch !important;
+  flex: none;
+  padding: 3px !important;
+  box-sizing: border-box;
+}
+#korona #view-lua .lua-view-btn {
+  width: 34px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 9px !important;
+}
+#korona #view-lua .lua-library-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#korona #view-lua .lua-count-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--accent-rgb), .26);
+  background: rgba(var(--accent-rgb), .1);
+  color: var(--accent);
+  font-size: calc(var(--ku) * 12);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#korona #lua-games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: calc(13px * var(--sp-k, 1));
+  padding: calc(18px * var(--sp-k, 1)) calc(24px * var(--sp-k, 1)) calc(24px * var(--sp-k, 1));
+}
+#korona #lua-games .lua-game {
+  display: grid;
+  grid-template-columns: clamp(96px, 28%, 134px) minmax(0, 1fr);
+  min-height: 142px;
+  border-radius: var(--k-r-card);
+  border: 1px solid var(--k-border);
+  background: var(--k-panel);
+  overflow: hidden;
+}
+#korona #lua-games .lua-game-cover {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: 0;
+  mask-image: linear-gradient(to right, #000 78%, transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 78%, transparent);
+}
+#korona #lua-games .lua-game-cover img {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+#korona #lua-games .lua-game-cover:not(.loaded) img { opacity: 0; }
+#korona #lua-games .lua-game.disabled .lua-game-cover { filter: grayscale(.82); opacity: .65; }
+#korona #lua-games .lua-game-info {
+  padding: 12px 13px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+#korona #lua-games .lua-game-name {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+#korona #lua-games .lua-game-info strong {
+  font-size: calc(var(--ku) * 14);
+  font-weight: 700;
+  color: var(--k-text);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  min-height: 2.5em;
+}
+#korona .lua-power {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--k-border-2);
+  background: transparent;
+  color: var(--k-muted);
+  font-size: calc(var(--ku) * 11.5);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+#korona .lua-power[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), .42);
+  background: rgba(var(--accent-rgb), .12);
+}
+#korona .lua-power:hover:not(:disabled) {
+  border-color: rgba(var(--accent-rgb), .52);
+  background: rgba(var(--accent-rgb), .18);
+}
+#korona #lua-games .lua-game-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: calc(var(--ku) * 11.5);
+  color: var(--k-muted);
+}
+#korona #lua-games .lua-game-meta > span:is(.lua-game-dlc, .lua-game-manifests) {
+  padding-left: 10px;
+  border-left: 1px solid var(--k-border-2);
+}
+#korona #lua-games .lua-game-meta-sep {
+  color: var(--k-muted-2);
+}
+#korona #lua-games .lua-game-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 2px 0 0;
+  margin-top: auto;
+  width: 100%;
+}
+#korona #lua-games .lua-game-actions .ghost-button {
+  flex: 1 1 0;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 6px !important;
+  font-size: calc(var(--ku) * 11) !important;
+}
+
+/* ── Компактный табличный список игр по переключателю */
+#korona #lua-games.view-list {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: calc(7px * var(--sp-k, 1));
+}
+#korona #lua-games.view-list .lua-game {
+  grid-template-columns: 84px minmax(0, 1fr);
+  min-height: 0;
+  align-items: center;
+  padding: 6px 12px 6px 6px;
+  gap: 12px;
+}
+#korona #lua-games.view-list .lua-game-cover {
+  width: 84px;
+  height: 40px;
+  border-radius: 9px;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+#korona #lua-games.view-list .lua-game-info {
+  padding: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+#korona #lua-games.view-list .lua-game-name {
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 10px;
+}
+#korona #lua-games.view-list .lua-game-info strong {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 0;
+  font-size: calc(var(--ku) * 13.5);
+}
+#korona #lua-games.view-list .lua-game-meta {
+  flex: 0 1 auto;
+  gap: 4px 10px;
+}
+#korona #lua-games.view-list .lua-game-actions {
+  flex: none;
+  width: auto;
+  margin-top: 0;
+  margin-left: auto;
+  padding: 0;
+}
+#korona #lua-games.view-list .lua-game-actions .ghost-button {
+  flex: 0 0 auto;
+  padding: 0 11px !important;
+  font-size: calc(var(--ku) * 11.5) !important;
+}
+#korona .lua-drop-overlay {
+  display: none;
+  position: fixed;
+  z-index: 110;
+  inset: 14px;
+  place-items: center;
+  border-radius: 22px;
+  border: 2px dashed rgba(var(--accent-rgb), .7);
+  background: rgba(7, 10, 16, .84);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+#korona .lua-drop-overlay.dragover { display: grid; }
+#korona .lua-drop-overlay-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 28px 34px;
+}
+#korona .lua-drop-overlay-card svg {
+  width: 46px;
+  height: 46px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+#korona .lua-drop-overlay-card strong {
+  font-size: calc(var(--ku) * 18);
+  color: #ffffff;
+}
+#korona .lua-drop-overlay-card span {
+  font-size: calc(var(--ku) * 13);
+  color: var(--k-muted);
+}
+html[data-theme="light"] #korona #lua-games .lua-game {
+  background: #ffffff;
+  border-color: var(--k-border);
+}
+html[data-theme="light"] #korona .lua-drop-overlay {
+  background: rgba(244, 246, 250, .92);
+}
+html[data-theme="light"] #korona .lua-drop-overlay-card strong {
+  color: var(--k-text);
+}
+@media (max-width: 960px) {
+  #korona #view-lua .lua-find-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #korona #view-lua .lua-find-panel .lua-search-wrap { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  #korona #view-lua .lua-find-panel { grid-template-columns: 1fr; }
+  #korona #lua-games:not(.view-list) .lua-game { grid-template-columns: 1fr; }
+  #korona #lua-games:not(.view-list) .lua-game-cover { height: 145px; mask-image: none; -webkit-mask-image: none; }
+  #korona #lua-games:not(.view-list) .lua-game-info { padding: 14px; }
+}

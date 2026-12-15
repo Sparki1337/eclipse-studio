@@ -396,17 +396,24 @@
     return readText(paragraph);
   }
 
-  // Где находится элемент: раздел, вкладка гипервизора и вкладка настроек
+  // Где находится элемент: раздел, подвкладка манифестов, вкладка гипервизора и вкладка настроек
   function placeOf(node) {
     return {
       view: node?.closest("[data-view-panel]")?.dataset.viewPanel,
+      luaTab: node?.closest('#view-lua [role="tabpanel"]')?.getAttribute("aria-labelledby"),
       hvTab: node?.closest("[data-hv-tab-panel]")?.dataset.hvTabPanel,
       settingsTab: node?.closest("[data-tab-panel]")?.dataset.tabPanel,
     };
   }
   function placePath(go) {
     if (!go?.view) return [];
-    const tab = go.hvTab ? $(`[data-hv-tab="${go.hvTab}"]`) : go.settingsTab ? $(`.settings-tab-btn[data-settings-tab="${go.settingsTab}"]`) : null;
+    const tab = go.luaTab
+      ? $(`#${go.luaTab}`)
+      : go.hvTab
+        ? $(`[data-hv-tab="${go.hvTab}"]`)
+        : go.settingsTab
+          ? $(`.settings-tab-btn[data-settings-tab="${go.settingsTab}"]`)
+          : null;
     return [viewTitle(go.view), readText(tab)];
   }
 
@@ -525,12 +532,14 @@
       const key = fold(title);
       if (!title || seen.has(key)) return;
       seen.add(key);
-      const view = heading.closest("[data-view-panel]").dataset.viewPanel;
-      const hvTab = heading.closest("[data-hv-tab-panel]")?.dataset.hvTabPanel;
+      const place = placeOf(heading);
+      const view = place.view;
+      const luaTab = place.luaTab;
+      const hvTab = place.hvTab;
       const block = heading.closest(".utility-card, section, article, .premium-panel") || heading;
       const hint = $$("p, small, span", block).map(readText).find((text) => text && text !== title && text.length > 12) || "";
-      const tabTitle = hvTab ? readText($(`[data-hv-tab="${hvTab}"]`)) : "";
-      add({ kind: "block", id: `blk:${view}:${hvTab || ""}:${key}`, title, hint, path: [viewTitle(view), tabTitle], icon: navIcon(view), go: { view, hvTab }, target: block });
+      const tabTitle = hvTab ? readText($(`[data-hv-tab="${hvTab}"]`)) : luaTab ? readText($(`#${luaTab}`)) : "";
+      add({ kind: "block", id: `blk:${view}:${luaTab || hvTab || ""}:${key}`, title, hint, path: [viewTitle(view), tabTitle], icon: navIcon(view), go: { view, luaTab, hvTab }, target: block });
     });
 
     // Локальное облако: у заголовка есть id для aria-labelledby, поэтому общий обход его пропускает
@@ -538,11 +547,13 @@
     const cloudTitle = cloud && !cloud.closest(".hidden") ? readText($("#lc-title", cloud)) : "";
     if (cloudTitle && !seen.has(fold(cloudTitle))) {
       seen.add(fold(cloudTitle));
-      const view = cloud.closest("[data-view-panel]")?.dataset.viewPanel || "lua";
+      const place = placeOf(cloud);
+      const view = place.view || "lua";
+      const luaTab = place.luaTab;
       add({
         kind: "block", id: `blk:${view}::local-cloud`, title: cloudTitle, hint: readText($("#lc-summary", cloud)),
         keys: "локальное облако облачные синхронизация cloudredirect cloud redirect steam cloud local sync",
-        path: [viewTitle(view)], icon: $(".local-cloud-icon", cloud) || navIcon(view), go: { view }, target: cloud,
+        path: [viewTitle(view), luaTab ? readText($(`#${luaTab}`)) : ""], icon: $(".local-cloud-icon", cloud) || navIcon(view), go: { view, luaTab }, target: cloud,
       });
     }
 
@@ -1303,9 +1314,10 @@
   }
 
   function navigate(go = {}) {
-    const { view, hvTab, settingsTab } = go;
+    const { view, luaTab, hvTab, settingsTab } = go;
     const nav = view && $(`.navigation .nav-item[data-view="${view}"]`);
     if (nav && !nav.classList.contains("active")) nav.click();
+    if (luaTab) $(`#${luaTab}`)?.click();
     if (hvTab) $(`[data-hv-tab="${hvTab}"]`)?.click();
     if (settingsTab) $(`.settings-tab-btn[data-settings-tab="${settingsTab}"]`)?.click();
   }
@@ -1317,12 +1329,12 @@
 
   // Переход к разделу, вкладке или настройке с подсветкой
   async function goTo(item) {
-    const { view, hvTab, settingsTab } = item.go || {};
+    const { view, luaTab, hvTab, settingsTab } = item.go || {};
     navigate(item.go);
     const target = item.target;
     if (!target) {
       const main = $(".main-area");
-      if (main && view && !hvTab && !settingsTab) main.scrollTop = 0;
+      if (main && view && !luaTab && !hvTab && !settingsTab) main.scrollTop = 0;
       return;
     }
     // Раскрываем свёрнутые группы, в которых лежит найденный элемент

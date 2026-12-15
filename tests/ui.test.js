@@ -110,10 +110,10 @@ async function run() {
     assert(missing.length === 0, "Не зарегистрированы: " + missing.join(", "));
   });
 
-  await test("Запуск без ошибок JS, версия 10.5.0", async () => {
+  await test("Запуск без ошибок JS, версия 11.0.0", async () => {
     const { page, context, errors } = await open();
     const version = await page.textContent(".titlebar-version");
-    assert(version.trim() === "10.5.0", "версия " + version);
+    assert(version.trim() === "11.0.0", "версия " + version);
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });
@@ -154,7 +154,7 @@ async function run() {
     assert((await calls(page, "update_launch_ready")).length === 0, "старый экземпляр подтвердил чужой запуск");
   });
   await test("Админ-запуск: переданный и проверяемый после обновления процессы не перезапускаются", async () => {
-    for (const extra of [{ elevatedHandoff: true }, { launchOutcome: { success: true, message: "Обновление подтверждено", version: "10.5.0" } }]) {
+    for (const extra of [{ elevatedHandoff: true }, { launchOutcome: { success: true, message: "Обновление подтверждено", version: "11.0.0" } }]) {
       const { page, context } = await open({ mock: { admin: false, ...extra } });
       assert(await page.evaluate(() => window.__startupAdminAttempts || 0) === 0, "создан повторный процесс при передаче/проверке обновления");
       assert((await calls(page, "update_launch_ready")).length === 1, "не выполнен обычный handshake обновления");
@@ -746,6 +746,7 @@ async function run() {
 
   await test("Анимации: выбор загрузчика и закрытие выпадающего списка", async () => {
     const { page } = await open({ view: "lua" });
+    await page.click("#lua-tab-settings");
     await trackMotion(page);
     await page.locator('#view-lua .loader-option[data-loader-source="v2"]').click();
     await page.waitForFunction(() => window.__motionRecords.some(record => record.animation.id === "cgs-select" && record.element.closest(".loader-option")));
@@ -828,6 +829,7 @@ async function run() {
       await page.click('.nav-item[data-view="saves"]');
       await equal(".save-selection-actions.equal-button-group");
       await page.click('.nav-item[data-view="lua"]');
+      await page.click("#lua-tab-settings");
       await page.waitForTimeout(180);
       await equal(".manifest-loader-panel .manifest-loader-actions");
       await page.click('.nav-item[data-view="settings"]');
@@ -1043,6 +1045,7 @@ async function run() {
 
   await test("Логотип Steam: настоящий силуэт, заливка и квадратные размеры в разных темах", async () => {
     const { page, errors } = await open({ view: "lua" });
+    await page.click("#lua-tab-settings");
     for (const theme of ["graphite", "light", "oled"]) {
       await page.evaluate((theme) => window.cgsAppearance.applyTheme(theme), theme);
       const icon = await page.locator(".lua-steam-row .steam-logo").evaluate((svg) => {
@@ -2347,6 +2350,7 @@ async function run() {
   // Локальное облако (CloudRedirect) и обновление программы из Crocodile Gena Studio 5.6.3
   await test("Локальное облако: выбор папки, включение и откат при ошибке", async () => {
     const { page, errors } = await open({ view: "lua", mock: { localCloudPick: null } });
+    await page.click("#lua-tab-settings");
     await page.waitForFunction(() => document.querySelector("#lc-badge").textContent === "Выключено");
     assert(await page.isEnabled("#lc-enabled"), "переключатель недоступен");
     assert((await page.textContent("#lc-status")).includes("Выберите папку"), "нет подсказки выбрать папку");
@@ -2389,6 +2393,7 @@ async function run() {
 
   await test("Локальное облако: несовместимый загрузчик блокирует включение", async () => {
     const { page, errors } = await open({ view: "lua", mock: { localCloud: { loaderSupported: false } } });
+    await page.click("#lua-tab-settings");
     await page.waitForFunction(() => document.querySelector("#lc-badge").textContent === "Недоступно");
     assert(await page.isDisabled("#lc-enabled"), "включение доступно без поддержки загрузчика");
     assert(await page.getAttribute("#lc-status", "data-kind") === "warning", "нет предупреждения");
@@ -2418,6 +2423,7 @@ async function run() {
     assert((await calls(page, "local_cloud_update_component")).length === 0, "«Позже» вызвало обновление");
     // Ручная проверка снова показывает окно
     await page.click('.nav-item[data-view="lua"]');
+    await page.click("#lua-tab-settings");
     await page.waitForFunction(() => document.querySelector("#lc-badge").textContent === "Обновление");
     await page.click("#lc-refresh");
     await dialog.waitFor({ state: "visible" });
@@ -2444,6 +2450,7 @@ async function run() {
 
   await test("Патч appcache: статус, включение и возврат в стоковое состояние", async () => {
     const { page, errors } = await open({ view: "lua" });
+    await page.click("#lua-tab-settings");
     await page.waitForFunction(() => document.querySelector("#sp-badge")?.textContent === "Патч выключен");
     assert(await page.isEnabled("#sp-enabled"), "переключатель патча недоступен");
     assert((await page.textContent("#sp-status")) === "Патч не активен", "нет стокового статуса");
@@ -2481,6 +2488,7 @@ async function run() {
       view: "lua",
       mock: { steamPatch: { state: "patched" } },
     });
+    await page.click("#lua-tab-settings");
     await page.waitForFunction(() => document.querySelector("#sp-badge")?.textContent === "Патч выключен");
     assert((await calls(page, "steam_patch_restore")).length === 1, "активный патч не отключился автоматически после обновления");
     assert(!(await page.isChecked("#sp-enabled")), "переключатель остался включённым");
@@ -2490,6 +2498,7 @@ async function run() {
     await page.waitForFunction(() => document.querySelector("#sp-badge")?.textContent === "Патч активен");
     assert((await calls(page, "steam_patch_apply")).length === 1, "патч не удалось включить вручную");
     await reload(page);
+    await page.click("#lua-tab-settings");
     await page.waitForFunction(() => document.querySelector("#sp-badge")?.textContent === "Патч активен");
     assert(await page.isChecked("#sp-enabled"), "повторно включённый патч сбросился после перезапуска");
     assert((await calls(page, "steam_patch_restore")).length === 0, "повторный сброс сработал после ручного включения");
@@ -2501,6 +2510,7 @@ async function run() {
       view: "lua",
       mock: { steamPatch: { state: "partial" } },
     });
+    await page.click("#lua-tab-settings");
     await page.waitForFunction(() => document.querySelector("#sp-badge")?.textContent === "Патч выключен");
     assert((await calls(page, "steam_patch_restore")).length === 1, "частичный патч не отключился после обновления");
     assert(!(await page.isChecked("#sp-enabled")), "переключатель не выключился");
@@ -2546,7 +2556,7 @@ async function run() {
   });
 
   const UPDATE_RELEASE = {
-    available: true, currentVersion: "10.5.0", latestVersion: "9.1.0", title: "Eclipse Studio 9.1.0",
+    available: true, currentVersion: "11.0.0", latestVersion: "9.1.0", title: "Eclipse Studio 9.1.0",
     notes: "## Что нового\n- Локальное облако\n- Обновление с перезапуском",
     releaseUrl: "https://github.com/Sparki1337/eclipse-studio/releases/tag/v9.1.0",
     installerUrl: null, portableUrl: "https://github.com/Sparki1337/eclipse-studio/releases/download/v9.1.0/EclipseStudio.exe",
@@ -2657,9 +2667,9 @@ async function run() {
     const { page, errors } = await open({
       view: "settings",
       storage: { "cgs-update-snooze-launches": "5", "cgs-language": "en" },
-      mock: updateMock({ sessionId: "launch-2", launchOutcome: { success: true, message: "Eclipse Studio обновлён до версии 10.5.0.", version: "10.5.0" } }),
+      mock: updateMock({ sessionId: "launch-2", launchOutcome: { success: true, message: "Eclipse Studio обновлён до версии 11.0.0.", version: "11.0.0" } }),
     });
-    await page.waitForFunction(() => document.querySelector("#toast-stack").textContent.includes("Eclipse Studio has been updated to version 10.5.0."));
+    await page.waitForFunction(() => document.querySelector("#toast-stack").textContent.includes("Eclipse Studio has been updated to version 11.0.0."));
     // Успешная установка сбрасывает откладывание, поэтому новое окно показывается сразу
     await dialogOpen(page);
     assert(await page.evaluate(() => cgsStorage.getItem("cgs-update-snooze-launches")) === null, "откладывание не сброшено после успешной установки");
@@ -2874,16 +2884,13 @@ async function run() {
       luatools_headers: {},
     }}});
     await page.waitForSelector("#lua-restart-button");
-    const data = await page.evaluate(() => {
+    const buttonMetrics = await page.evaluate(() => {
       const button = document.querySelector("#lua-restart-button");
-      const apply = document.querySelector("#view-lua .manifest-loader-apply-btn");
       const rect = button.getBoundingClientRect();
-      const applyRect = apply.getBoundingClientRect();
       const style = getComputedStyle(button);
       const label = button.querySelector("span");
       return {
         height: Math.round(rect.height),
-        applyHeight: Math.round(applyRect.height),
         width: Math.round(rect.width),
         radius: style.borderRadius,
         gradient: style.backgroundImage !== "none",
@@ -2892,6 +2899,9 @@ async function run() {
         text: label.textContent.trim(),
       };
     });
+    await page.click("#lua-tab-settings");
+    const applyHeight = await page.evaluate(() => Math.round(document.querySelector("#view-lua .manifest-loader-apply-btn").getBoundingClientRect().height));
+    const data = { ...buttonMetrics, applyHeight };
     assert(data.text === "Перезапустить Steam", "подпись кнопки потерялась");
     assert(data.height === data.applyHeight, `высота ${data.height} не совпадает с ${data.applyHeight}`);
     assert(data.height >= 44, "кнопка слишком низкая: " + data.height);
@@ -2963,9 +2973,12 @@ async function run() {
     const sizes = await page.evaluate((expected) => [...document.querySelectorAll("#lua-games .lua-game")].map((card) => {
       const box = card.querySelector(".lua-game-name");
       const name = box.querySelector("strong");
+      const meta = card.querySelector(".lua-game-meta");
+      const dlc = card.querySelector(".lua-game-dlc");
       const status = card.querySelector(".lua-game-status");
       const bar = parseFloat(getComputedStyle(name).lineHeight) || 16;
       const statusRect = status.getBoundingClientRect();
+      const dlcRect = dlc.getBoundingClientRect();
       const badge = card.querySelector(".lua-external-badge");
       const badgeRect = badge ? badge.getBoundingClientRect() : null;
       return {
@@ -2976,31 +2989,37 @@ async function run() {
         nameHeight: Math.round(name.getBoundingClientRect().height),
         lines: Math.round(name.getBoundingClientRect().height / bar),
         clipped: Math.round(name.scrollWidth - name.clientWidth),
+        dlcWidth: Math.round(dlcRect.width),
+        dlcTop: Math.round(dlcRect.top),
+        statusHidden: status.hidden,
         statusWidth: Math.round(statusRect.width),
-        statusTop: Math.round(statusRect.top),
-        statusLeft: Math.round(statusRect.left),
+        metaTop: Math.round(meta.getBoundingClientRect().top),
+        metaBottom: Math.round(meta.getBoundingClientRect().bottom),
+        metaLeft: Math.round(meta.getBoundingClientRect().left),
         nameLeft: Math.round(box.getBoundingClientRect().left),
         hasExternal: Boolean(badgeRect),
         badgeTop: badgeRect ? Math.round(badgeRect.top) : null,
+        badgeBottom: badgeRect ? Math.round(badgeRect.bottom) : null,
         badgeLeft: badgeRect ? Math.round(badgeRect.left) : null,
         overflow: card.scrollWidth - card.clientWidth,
       };
     }), longName);
     for (const size of sizes) {
-      // Название занимает почти всю ширину карточки, а не пару букв
-      assert(size.boxWidth >= size.cardWidth - 40, "название сжалось: " + JSON.stringify(size));
+      // В компактной карточке справа от обложки название занимает широкую область без обрезания
+      assert(size.boxWidth >= size.cardWidth * 0.55, "название сжалось: " + JSON.stringify(size));
       assert(size.clipped <= 1, "название обрезано: " + JSON.stringify(size));
-      assert(size.statusWidth >= 40, "статус сжался: " + JSON.stringify(size));
+      assert(size.dlcWidth >= 24, "счётчик DLC сжался: " + JSON.stringify(size));
+      if (!size.statusHidden) assert(size.statusWidth >= 40, "статус сжался: " + JSON.stringify(size));
       assert(size.overflow <= 1, "карточка переполнена: " + JSON.stringify(size));
     }
     // Длинное название переносится, а не обрезается до одной строки
     const long = sizes.find((size) => size.isLong);
     assert(long.lines >= 2, "длинное название не переносится: " + JSON.stringify(long));
-    // Статус и метка стоят одной строкой под названием и прижаты влево
+    // Мета-строка и метка сторонней игры остаются внутри блока метаданных без выезда за край
     const tagged = sizes.find((size) => size.hasExternal);
-    assert(Math.abs(tagged.badgeTop - tagged.statusTop) <= 2, "метка не на строке статуса: " + JSON.stringify(tagged));
-    assert(tagged.badgeLeft > tagged.statusLeft, "метка стоит перед статусом: " + JSON.stringify(tagged));
-    assert(tagged.statusLeft - tagged.nameLeft <= 2, "статус съехал от левого края: " + JSON.stringify(tagged));
+    assert(tagged.badgeTop >= tagged.metaTop - 1 && tagged.badgeBottom <= tagged.metaBottom + 2, "метка вышла за пределы блока метаданных: " + JSON.stringify(tagged));
+    assert(tagged.badgeLeft >= tagged.metaLeft - 1, "метка уехала левее блока метаданных: " + JSON.stringify(tagged));
+    assert(tagged.metaLeft - tagged.nameLeft <= 2, "мета-строка съехала от левого края: " + JSON.stringify(tagged));
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });

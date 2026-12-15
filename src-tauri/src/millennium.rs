@@ -8,7 +8,7 @@ use std::{
 };
 
 const PLUGIN_FOLDER_NAME: &str = "eclipse-manifest";
-const BUNDLED_PLUGIN_VERSION: &str = "5.5.0";
+const BUNDLED_PLUGIN_VERSION: &str = "5.6.0";
 
 const EMBEDDED_MILLENNIUM_FILES: &[(&str, &[u8])] = &[
     ("wsock32.dll", include_bytes!("../../millenium/wsock32.dll")),

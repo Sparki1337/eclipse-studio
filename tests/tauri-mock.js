@@ -99,7 +99,7 @@
     files_pause_download: () => {window.__pendingDownload?.reject("Загрузка приостановлена; проверенные сегменты сохранены для докачки");return true;},
     files_cancel_download: () => {window.__pendingDownload?.reject("Загрузка отменена");return true;},
     files_reveal: () => null,
-    check_for_update: () => ({ available: false, current_version: "10.5.0", latest_version: "10.5.0", currentVersion: "10.5.0", latestVersion: "10.5.0" }),
+    check_for_update: () => ({ available: false, current_version: "11.0.0", latest_version: "11.0.0", currentVersion: "11.0.0", latestVersion: "11.0.0" }),
     platform_info: () => ({ os: "windows", windows: true, windowsOnlyModules: [], sessionId: config.sessionId || "test-session" }),
     update_launch_ready: () => config.launchOutcome ?? null,
     // Установка обновления: с installPending остаётся ожидающей, ход задаётся через __mockEmit
@@ -160,6 +160,7 @@
     }),
     luatools_names: () => ({}),
     luatools_headers: () => ({}),
+    steam_drm_info: (args = {}) => (args.appids || []).map(() => ({ kind: "steam", features: ["steam_drm"], dlcIds: [] })),
     luatools_get_loader_info: () => ({
       loaderSource: "v1",
       v1Name: "Версия 1 (Основная)",
@@ -217,6 +218,27 @@
       ]
     }),
     luatools_update_loader: () => ({ success: true, message: "Библиотеки OpenSteamTool успешно обновлены" }),
+    context_menu_status: () => ({ supported: true, enabled: false, exePath: null, matchesCurrentExe: true }),
+    context_menu_set_enabled: (args = {}) => ({ supported: true, enabled: Boolean(args.enabled), exePath: args.enabled ? "C:\\EclipseStudio.exe" : null, matchesCurrentExe: true }),
+    context_menu_config: () => ({
+      supported: true,
+      enabled: false,
+      matchesCurrentExe: true,
+      noFg: true,
+      withFg: true,
+      update: true,
+      uninstall: true,
+      hvAdd: true,
+      backupSaves: true,
+      openGameDir: true,
+      order: ["noFg", "withFg", "update", "uninstall", "hvAdd", "backupSaves", "openGameDir"],
+    }),
+    set_context_menu_config: (args = {}) => ({
+      supported: true,
+      matchesCurrentExe: true,
+      ...(args.config || {}),
+    }),
+    context_launch_info: () => null,
     game_artwork_store_url: () => null,
     optiscaler_releases: (args = {}) => ({
       channel: args.channel === "nightly" ? "nightly" : "stable",
@@ -293,8 +315,12 @@
       gameDir,
       installed: Boolean(window.__optiInstalledDirs?.has(gameDir)),
       version: window.__optiInstalledDirs?.has(gameDir) ? (window.__optiVersion || "v0.7.7") : null,
+      channel: window.__optiInstalledDirs?.has(gameDir) ? "nightly" : null,
       proxyDll: window.__optiInstalledDirs?.has(gameDir) ? (window.__optiProxy || "dxgi.dll") : null,
+      mfgVersion: null,
+      xefgVersion: null,
       upscalers: ["DLSS", "FSR"],
+      isVulkan: false,
     })),
     optiscaler_inspect: (args = {}) => {
       const gameDir = String(args.path || "D:\\Epic\\AlanWake2").replace(/\\[^\\]+\.exe$/i, "");
@@ -319,6 +345,7 @@
         ],
         selectedExe: exePath,
         detectedUpscalers: ["DLSS", "FSR"],
+        isVulkan: false,
         installed,
         managed: installed,
         installedVersion: installed ? (window.__optiVersion || "v0.7.7") : null,

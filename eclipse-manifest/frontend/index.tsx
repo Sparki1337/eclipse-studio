@@ -245,8 +245,50 @@ function openDiscordPage(service: ManifestService): void {
   openExternalPage(DISCORD_PAGES[service]);
 }
 
+const PAGE_SIZE = 5;
+
+const searchBoxStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 9,
+  padding: '0 10px',
+  height: 38,
+  borderRadius: 9,
+  border: '1px solid rgba(102,192,244,.32)',
+  background: 'rgba(0,0,0,.22)',
+  color: '#66c0f4',
+};
+
+const paginationBarStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  color: '#9eb4c6',
+  fontSize: 12,
+  fontVariantNumeric: 'tabular-nums',
+};
+
+const pageBtnStyle = (disabled: boolean): CSSProperties => ({
+  display: 'grid',
+  placeItems: 'center',
+  width: 32,
+  height: 32,
+  boxSizing: 'border-box',
+  borderRadius: 8,
+  background: 'rgba(102,192,244,.08)',
+  color: '#66c0f4',
+  border: '1px solid rgba(102,192,244,.28)',
+  lineHeight: 0,
+  padding: 0,
+  cursor: disabled ? 'default' : 'pointer',
+  opacity: disabled ? 0.4 : 1,
+});
+
 function PluginContent() {
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
   const [cardMode, setCardModeState] = useState<CardMode>('full');
+  const [savingMode, setSavingMode] = useState(false);
   const [currentTheme, setCurrentTheme] = useState<ThemeId>('midnight');
   const [service, setService] = useState<ManifestService>('ryuu');
   const [ryuuKey, setRyuuKey] = useState('');
@@ -297,6 +339,8 @@ function PluginContent() {
   };
 
   const changeCardMode = async (mode: CardMode) => {
+    if (savingMode || mode === cardMode) return;
+    setSavingMode(true);
     const previous = cardMode;
     setCardModeState(mode);
     try {
@@ -306,6 +350,8 @@ function PluginContent() {
     } catch (error) {
       setCardModeState(previous);
       setMessage(`Не удалось сохранить режим: ${String(error)}`);
+    } finally {
+      setSavingMode(false);
     }
   };
 
@@ -352,6 +398,28 @@ function PluginContent() {
     } finally {
       setBusyAppId('');
     }
+  };
+
+  const term = query.trim().toLowerCase();
+  const matches = installedGames.filter(
+    (game) =>
+      !term ||
+      String(game.appid).includes(term) ||
+      (game.name || '').toLowerCase().includes(term),
+  );
+  const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const start = current * PAGE_SIZE;
+  const visibleGames = matches.slice(start, start + PAGE_SIZE);
+
+  // Если удаление очистило последнюю страницу, возвращаемся к актуальной
+  useEffect(() => {
+    if (page !== current) setPage(current);
+  }, [page, current]);
+
+  const changePage = (next: number) => {
+    setConfirmingAppId('');
+    setPage(next);
   };
 
   const modes: Array<{ id: CardMode; icon: string; title: string; description: string }> = [
@@ -404,7 +472,7 @@ function PluginContent() {
               fontWeight: 700,
             }}
           >
-            v5.5.0
+            v5.6.0
           </span>
         </div>
       </section>
@@ -543,21 +611,81 @@ function PluginContent() {
           <div>
             <strong style={{ color: '#edf3f7', fontSize: 14 }}>Установленные манифесты</strong>
             <div style={{ marginTop: 4, color: '#8293a1', fontSize: 12 }}>
-              {installedGames.length
-                ? `${installedGames.length} игр можно удалить отдельно`
-                : 'Установленные через плагин игры появятся здесь'}
+              {loading ? 'Загрузка…' : `Всего игр: ${installedGames.length}`}
             </div>
           </div>
         </div>
 
         <div style={historyListStyle}>
-          {!loading && installedGames.length === 0 && (
-            <div style={{ padding: 20, color: '#758793', textAlign: 'center' }}>
-              Установленных манифестов пока нет
+          <label style={searchBoxStyle}>
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.5" />
+              <path d="M12 12l5 5" />
+            </svg>
+            <input
+              type="search"
+              aria-label="Поиск по названию или AppID"
+              placeholder="Поиск по названию или AppID"
+              autoComplete="off"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+                changePage(0);
+              }}
+              style={{
+                minWidth: 0,
+                flex: 1,
+                padding: 0,
+                background: 'none',
+                outline: 'none',
+                border: 'none',
+                color: '#ecf9ff',
+                font: 'inherit',
+                fontSize: 12,
+              }}
+            />
+          </label>
+
+          {matches.length > 0 && (
+            <nav style={paginationBarStyle} aria-label="Страницы манифестов">
+              <span style={{ flex: 1 }} aria-live="polite">
+                {start + 1}–{start + visibleGames.length} из {matches.length}
+              </span>
+              <button
+                type="button"
+                aria-label="Предыдущая страница"
+                style={pageBtnStyle(current === 0)}
+                disabled={current === 0}
+                onClick={() => changePage(current - 1)}
+              >
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M10.5 3 5.5 8l5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <b style={{ minWidth: 42, textAlign: 'center', color: '#daf5ff' }}>
+                {current + 1} / {pages}
+              </b>
+              <button
+                type="button"
+                aria-label="Следующая страница"
+                style={pageBtnStyle(current + 1 >= pages)}
+                disabled={current + 1 >= pages}
+                onClick={() => changePage(current + 1)}
+              >
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M5.5 3 10.5 8l-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </nav>
+          )}
+
+          {!loading && !matches.length && (
+            <div role="status" style={{ padding: 20, color: '#758793', textAlign: 'center' }}>
+              {installedGames.length ? 'Ничего не найдено' : 'Установленных манифестов пока нет'}
             </div>
           )}
 
-          {installedGames.map((game) => {
+          {visibleGames.map((game) => {
             const confirming = confirmingAppId === String(game.appid);
             const busy = busyAppId === String(game.appid);
             return (
@@ -621,7 +749,7 @@ function PluginContent() {
                     padding: '0 6px',
                     fontSize: 11,
                   }}
-                  disabled={busy}
+                  disabled={Boolean(busyAppId)}
                   onClick={() => void removeGame(String(game.appid))}
                 >
                   {busy ? 'Удаление…' : confirming ? 'Подтвердить' : 'Удалить'}
@@ -649,7 +777,7 @@ function PluginContent() {
                 key={mode.id}
                 type="button"
                 style={modeButtonStyle(isActive)}
-                disabled={loading}
+                disabled={loading || savingMode}
                 onClick={() => void changeCardMode(mode.id)}
               >
                 <span style={{ fontSize: mode.id === 'eclipse' || mode.id === 'crocodile' ? 24 : 21 }}>{mode.icon}</span>
@@ -695,7 +823,7 @@ function PluginContent() {
                 title={item.name}
                 aria-label={item.name}
                 style={themeColorCircleButtonStyle(isActive, item.color)}
-                disabled={loading}
+                disabled={loading || savingMode}
                 onClick={() => void changeTheme(item.id)}
               >
                 <span

@@ -125,7 +125,11 @@ pub(crate) fn pick_exe_file(title: &str, owner: isize) -> Result<Option<String>,
 
 /// Нативный системный выбор произвольного файла по фильтру расширений (Windows COM IFileOpenDialog)
 #[cfg(windows)]
-pub(crate) fn pick_file(title: &str, extensions: &[&str], owner: isize) -> Result<Option<String>, String> {
+pub(crate) fn pick_file(
+    title: &str,
+    extensions: &[&str],
+    owner: isize,
+) -> Result<Option<String>, String> {
     use windows::{
         core::{HRESULT, HSTRING, PCWSTR},
         Win32::{

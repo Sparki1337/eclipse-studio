@@ -20,7 +20,7 @@
   window.addEventListener("cgs:busy-changed", ({ detail }) => reportOperation(detail?.id, detail?.busy, "button"));
 
   const state = {
-    version: "10.5.0",
+    version: "11.0.0",
     gameDir: "",
     appid: null,
     gameName: "",
@@ -303,7 +303,7 @@
     applyManifestService, updateHubcapKeyStatus, hasRyuuKey, applyRyuuKeySource,
     updateRyuuKeyStatus, renderHubcapUsage, refreshHubcapUsage,
     luaOpenDetail, luaBrowseFiles, luaRestartSteam, luaToggle, luaRemove,
-    luaLibrarySearch, luaLibraryReset,
+    luaLibrarySearch, luaLibraryReset, applyLuaViewMode, setLuaViewMode,
     downloadMillenniumInstaller, offerMillenniumInstall, migrateCrocluaToEclipseManifest,
     installMillenniumPlugin, removeMillenniumPlugin, luaInstall, luaSearch,
     applyLoaderSource, applyLoaderToSteam, checkLoaderDllUpdates, testLoaderUpdate,
@@ -612,7 +612,7 @@
     // Версия без суффикса Portable x64 — других сборок нет
     const appVerEl = $("#about-app-version");
     if (appVerEl) {
-      const currentVer = state.version || $("#update-current-version")?.textContent?.trim() || $(".titlebar-version")?.textContent?.trim() || "10.5.0";
+      const currentVer = state.version || $("#update-current-version")?.textContent?.trim() || $(".titlebar-version")?.textContent?.trim() || "11.0.0";
       state.version = currentVer;
       appVerEl.textContent = currentVer;
     }
@@ -624,7 +624,7 @@
         try {
           const hvStatus = await call("eclipse_hv_status");
           if (hvStatus && hvStatus.installed) {
-            const rawVer = hvStatus.version || "10.5.0";
+            const rawVer = hvStatus.version || "11.0.0";
             hvVerEl.textContent = rawVer.replace(/^v/i, "");
           } else {
             hvVerEl.textContent = "Не установлен";
@@ -777,7 +777,29 @@
     $("#dlc-uninstall-button").addEventListener("click", uninstallDlcUnlocker);
 
     $("#lua-browse-button").addEventListener("click", luaBrowseFiles);
-    $("#lua-drop-zone").addEventListener("dblclick", luaBrowseFiles);
+    // Переключение подвкладок «Игры» / «Настройки Steam» внутри Eclipse Manifest
+    const selectLuaTab = (id) => {
+      $$("#view-lua [role=tab]").forEach((tab) => {
+        const active = tab.id === id;
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        const panel = document.getElementById(tab.getAttribute("aria-controls"));
+        if (panel) panel.hidden = !active;
+      });
+      $("#lua-search-dropdown")?.classList.add("hidden");
+    };
+    $$("#view-lua [role=tab]").forEach((tab, index, tabs) => {
+      tab.addEventListener("click", () => selectLuaTab(tab.id));
+      tab.addEventListener("keydown", (event) => {
+        const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        const target = tabs[(next + tabs.length) % tabs.length];
+        selectLuaTab(target.id);
+        target.focus();
+      });
+    });
     // Галочка «Сторонние добавления»: показывать игры, добавленные другими инструментами
     const luaExternalToggle = $("#lua-show-external");
     if (luaExternalToggle) {
@@ -789,6 +811,10 @@
       });
     }
     $("#lua-refresh-button").addEventListener("click", luaRefresh);
+    applyLuaViewMode();
+    $$(".lua-view-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setLuaViewMode(btn.dataset.luaMode));
+    });
     // Поиск по уже добавленным играм: фильтрует карточки по названию или AppID
     const luaLibraryInput = $("#lua-library-search");
     if (luaLibraryInput) {
@@ -828,13 +854,39 @@
       window.cgsStorage.setItem("luaSteamPath", state.lua.steamPath);
       luaRefresh();
     });
+    // Глобальная область перетаскивания для раздела Eclipse Manifest на весь экран окна
     const luaDrop = $("#lua-drop-zone");
-    ["dragenter", "dragover"].forEach((name) => luaDrop.addEventListener(name, (event) => { event.preventDefault(); luaDrop.classList.add("dragover"); }));
-    ["dragleave", "drop"].forEach((name) => luaDrop.addEventListener(name, (event) => { event.preventDefault(); luaDrop.classList.remove("dragover"); }));
-    luaDrop.addEventListener("drop", (event) => {
-      const files = [...(event.dataTransfer?.files || [])].map((file) => file.path).filter(Boolean);
-      if (files.length) luaInstall(files);
-    });
+    if (luaDrop) {
+      let luaDragDepth = 0;
+      const hasFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+      document.addEventListener("dragenter", (event) => {
+        if (!$("#view-lua")?.classList.contains("active") || !hasFiles(event)) return;
+        event.preventDefault();
+        luaDragDepth += 1;
+        luaDrop.classList.add("dragover");
+      });
+      document.addEventListener("dragover", (event) => {
+        if (!$("#view-lua")?.classList.contains("active") || !hasFiles(event)) return;
+        event.preventDefault();
+        luaDrop.classList.add("dragover");
+      });
+      document.addEventListener("dragleave", () => {
+        if (!luaDrop.classList.contains("dragover")) return;
+        luaDragDepth = Math.max(0, luaDragDepth - 1);
+        if (luaDragDepth === 0) luaDrop.classList.remove("dragover");
+      });
+      document.addEventListener("drop", (event) => {
+        luaDragDepth = 0;
+        const wasOpen = luaDrop.classList.contains("dragover");
+        luaDrop.classList.remove("dragover");
+        if (!$("#view-lua")?.classList.contains("active") && !wasOpen) return;
+        const files = [...(event.dataTransfer?.files || [])].map((file) => file.path).filter(Boolean);
+        if (files.length) {
+          event.preventDefault();
+          luaInstall(files);
+        }
+      });
+    }
     const luaDetail = $("#lua-detail-backdrop");
     const closeLuaDetail = () => {
       if (!luaDetail || luaDetail.classList.contains("hidden")) return;
@@ -1089,8 +1141,14 @@
       };
       tauri.event.listen("cgs-file-drop", (event) => onDropPaths(event.payload?.paths)).catch(() => {});
       tauri.event.listen("tauri://drag-drop", (event) => onDropPaths(event.payload?.paths)).catch(() => {});
-      tauri.event.listen("tauri://drag-enter", () => dropZone.classList.add("dragover")).catch(() => {});
-      tauri.event.listen("tauri://drag-leave", () => dropZone.classList.remove("dragover")).catch(() => {});
+      tauri.event.listen("tauri://drag-enter", () => {
+        if ($("#view-lua")?.classList.contains("active")) luaDrop?.classList.add("dragover");
+        else dropZone.classList.add("dragover");
+      }).catch(() => {});
+      tauri.event.listen("tauri://drag-leave", () => {
+        dropZone.classList.remove("dragover");
+        luaDrop?.classList.remove("dragover");
+      }).catch(() => {});
     }
   }
 
@@ -1133,7 +1191,7 @@
     updateRyuuKeyStatus();
     renderLoaderInfo();
     updateAboutInfo();
-    log("Eclipse Studio 10.5.0 инициализирован", "system");
+    log("Eclipse Studio 11.0.0 инициализирован", "system");
     log(invoke ? "Все компоненты готовы к работе" : "Запустите установленное приложение", invoke ? "success" : "error");
 
     // Страховочный показ окна, если заставка отключена

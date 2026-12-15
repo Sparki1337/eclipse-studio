@@ -19,6 +19,8 @@ use walkdir::WalkDir;
 static INSTALL_CANCELLED: AtomicBool = AtomicBool::new(false);
 const STREAMLINE_ARCHIVE_URL: &str =
     "https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/download/optiscaler-assets/streamline.zip";
+const LIBXESS_FG_ARCHIVE_URL: &str =
+    "https://github.com/LeoBanned/crocodile-gena-studio-releases/releases/download/optiscaler-assets/libxess_fg.zip";
 const EMBEDDED_OPTIPATCHER_ASI: &[u8] = include_bytes!("../resources/optiscaler/OptiPatcher.asi");
 const OPTIPATCHER_ASI_NAME: &str = "OptiPatcher.asi";
 const XEFG_DLL_NAME: &str = "dlssg_to_xefg_intel_is_better.dll";
@@ -32,10 +34,7 @@ const INI_FILE: &str = "OptiScaler.ini";
 const MAX_RELEASE_JSON_BYTES: usize = 2 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES: u64 = 160 * 1024 * 1024;
 
-pub(crate) const SUPPORTED_PROXIES: &[&str] = &[
-    "dxgi.dll",
-    "winmm.dll",
-];
+pub(crate) const SUPPORTED_PROXIES: &[&str] = &["dxgi.dll", "winmm.dll"];
 const EXTRA_PROXY_CANDIDATES: &[&str] = &[
     "version.dll",
     "dbghelp.dll",
@@ -212,6 +211,7 @@ pub(crate) struct OptiInspectResult {
     pub exes: Vec<OptiExeCandidate>,
     pub selected_exe: Option<String>,
     pub detected_upscalers: Vec<String>,
+    pub is_vulkan: bool,
     pub installed: bool,
     pub managed: bool,
     pub installed_version: Option<String>,
@@ -326,8 +326,12 @@ pub(crate) struct OptiGameBadge {
     pub game_dir: String,
     pub installed: bool,
     pub version: Option<String>,
+    pub channel: Option<String>,
     pub proxy_dll: Option<String>,
+    pub mfg_version: Option<String>,
+    pub xefg_version: Option<String>,
     pub upscalers: Vec<String>,
+    pub is_vulkan: bool,
 }
 
 #[derive(Deserialize)]
@@ -447,26 +451,23 @@ fn pick_best_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
     if candidates.is_empty() {
         return None;
     }
-    candidates
-        .iter()
-        .copied()
-        .max_by_key(|asset| {
-            let lower = asset.name.to_ascii_lowercase();
-            let mut score = 0i32;
-            if lower.contains("optiscaler") {
-                score += 40;
-            }
-            if lower.ends_with(".7z") {
-                score += 10;
-            }
-            if lower.ends_with(".zip") {
-                score += 5;
-            }
-            if lower.contains("debug") {
-                score -= 20;
-            }
-            score
-        })
+    candidates.iter().copied().max_by_key(|asset| {
+        let lower = asset.name.to_ascii_lowercase();
+        let mut score = 0i32;
+        if lower.contains("optiscaler") {
+            score += 40;
+        }
+        if lower.ends_with(".7z") {
+            score += 10;
+        }
+        if lower.ends_with(".zip") {
+            score += 5;
+        }
+        if lower.contains("debug") {
+            score -= 20;
+        }
+        score
+    })
 }
 
 fn http_client(timeout_secs: u64) -> Result<reqwest::blocking::Client, String> {
@@ -564,7 +565,11 @@ fn save_cached_releases(base_dir: &Path, channel: &str, releases: &[OptiRelease]
     }
 }
 
-pub(crate) fn load_releases_impl(base_dir: &Path, channel: &str, refresh: bool) -> OptiReleasesResponse {
+pub(crate) fn load_releases_impl(
+    base_dir: &Path,
+    channel: &str,
+    refresh: bool,
+) -> OptiReleasesResponse {
     let channel = normalize_channel(channel);
     if !refresh {
         if let Some((cached, fresh)) = load_cached_releases(base_dir, channel) {
@@ -695,13 +700,29 @@ fn detect_upscaler_tags(game_dir: &Path) -> Vec<String> {
     let mut has_xess = false;
 
     for entry in WalkDir::new(game_dir)
-        .max_depth(6)
+        .max_depth(9)
         .into_iter()
         .filter_entry(|e| {
             if !e.file_type().is_dir() {
                 return true;
             }
             let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            // Пропускаем тяжёлые папки с ресурсами и собственную папку OptiScaler, чтобы искать только родные апскейлеры игры
+            if matches!(
+                name.as_str(),
+                "content"
+                    | "paks"
+                    | "movies"
+                    | "saved"
+                    | "localization"
+                    | "audio"
+                    | "sound"
+                    | "textures"
+                    | "optiscaler"
+                    | ".cgs-optiscaler-backup"
+            ) {
+                return false;
+            }
             // Не пропускаем папку engine при поиске DLL апскейлеров: плагины UE могут лежать в Engine/Plugins
             name == "engine" || !is_skipped_dir(&name)
         })
@@ -714,13 +735,22 @@ fn detect_upscaler_tags(game_dir: &Path) -> Vec<String> {
         if !lower.ends_with(".dll") {
             continue;
         }
-        if lower.contains("nvngx_dlss") || lower == "sl.dlss.dll" || lower == "sl.dlss_g.dll" {
+        if lower.contains("nvngx_dlss")
+            || lower.starts_with("sl.dlss")
+            || lower == "sl.interposer.dll"
+        {
             has_dlss = true;
         }
-        if lower.contains("fidelityfx") || lower.contains("ffx_fsr") || lower.starts_with("fsr2") || lower.starts_with("fsr3") || lower.starts_with("fsr4") {
+        if lower.contains("fidelityfx")
+            || lower.contains("ffx_fsr")
+            || lower.contains("ffx_backend")
+            || lower.starts_with("fsr2")
+            || lower.starts_with("fsr3")
+            || lower.starts_with("fsr4")
+        {
             has_fsr = true;
         }
-        if lower.contains("libxess") || lower == "xess.dll" {
+        if lower.contains("libxess") || lower == "xess.dll" || lower.starts_with("xess_") {
             has_xess = true;
         }
         if has_dlss && has_fsr && has_xess {
@@ -741,8 +771,381 @@ fn detect_upscaler_tags(game_dir: &Path) -> Vec<String> {
     tags
 }
 
+fn infer_upscaler_scan_root(exe_path: &Path, initial_dir: &Path) -> PathBuf {
+    let mut cur = if initial_dir.is_file() {
+        initial_dir.parent().unwrap_or(initial_dir).to_path_buf()
+    } else {
+        initial_dir.to_path_buf()
+    };
+    if let Some(exe_parent) = exe_path.parent() {
+        if cur == exe_parent || cur.starts_with(exe_parent) {
+            cur = exe_parent.to_path_buf();
+        }
+    }
+    // Поднимаемся из подпапок бинарников (например, Game/Game/Binaries/Win64) до корня игры,
+    // чтобы не пропустить Engine/Plugins/... и <Project>/Plugins/DLSS/...
+    for _ in 0..3 {
+        let name = cur
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        let is_bin_leaf = matches!(
+            name.as_str(),
+            "win64" | "win32" | "win64_shipping" | "x64" | "x86" | "binaries" | "bin" | "retail"
+        );
+        if is_bin_leaf {
+            if let Some(parent) = cur.parent() {
+                cur = parent.to_path_buf();
+                continue;
+            }
+        }
+        if let Some(parent) = cur.parent() {
+            if parent.join("Engine").is_dir() && cur.join("Binaries").is_dir() {
+                cur = parent.to_path_buf();
+            }
+        }
+        break;
+    }
+    cur
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return false;
+    }
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// Потоково сканирует исполняемый файл по 1 МиБ на наличие статически слинкованных
+/// символов и ссылок SDK DLSS / FSR / XeSS (например, если FSR2/FSR3 вшит прямо в .exe).
+fn detect_upscalers_in_exe(exe_path: &Path) -> (bool, bool, bool) {
+    const DLSS_SIGS: &[&[u8]] = &[
+        b"NVSDK_NGX_D3D12_Init",
+        b"NVSDK_NGX_D3D11_Init",
+        b"NVSDK_NGX_VULKAN_Init",
+        b"NVSDK_NGX_Parameter_Set",
+        b"nvngx_dlss.dll",
+        b"sl.dlss.dll",
+        b"slGetFeatureFunction",
+    ];
+    const FSR_SIGS: &[&[u8]] = &[
+        b"ffxFsr2ContextCreate",
+        b"ffxFsr2ContextDispatch",
+        b"ffxFsr3ContextCreate",
+        b"ffxFsr3UpscalerContextCreate",
+        b"ffxCreateContext",
+        b"FfxFsr2",
+        b"FfxFsr3",
+        b"amd_fidelityfx_dx12",
+        b"amd_fidelityfx_vk",
+        b"ffx_fsr2",
+        b"ffx_fsr3",
+        b"FFX_FSR2_",
+        b"FFX_FSR3_",
+    ];
+    const XESS_SIGS: &[&[u8]] = &[
+        b"xessD3D12CreateContext",
+        b"xessD3D11CreateContext",
+        b"xessVKCreateContext",
+        b"xessExecute",
+        b"libxess.dll",
+        b"libxess_dx11.dll",
+    ];
+
+    let Ok(mut file) = fs::File::open(exe_path) else {
+        return (false, false, false);
+    };
+    const CHUNK: usize = 1024 * 1024;
+    const OVERLAP: usize = 128;
+    const MAX_SCAN: u64 = 512 * 1024 * 1024;
+
+    let mut buf = vec![0u8; OVERLAP + CHUNK];
+    let mut tail_len = 0usize;
+    let mut total_read = 0u64;
+    let mut has_dlss = false;
+    let mut has_fsr = false;
+    let mut has_xess = false;
+
+    while total_read < MAX_SCAN {
+        let Ok(n) = file.read(&mut buf[tail_len..tail_len + CHUNK]) else {
+            break;
+        };
+        if n == 0 {
+            break;
+        }
+        total_read += n as u64;
+        let slice_len = tail_len + n;
+        let slice = &buf[..slice_len];
+
+        if !has_dlss && DLSS_SIGS.iter().any(|sig| contains_bytes(slice, sig)) {
+            has_dlss = true;
+        }
+        if !has_fsr && FSR_SIGS.iter().any(|sig| contains_bytes(slice, sig)) {
+            has_fsr = true;
+        }
+        if !has_xess && XESS_SIGS.iter().any(|sig| contains_bytes(slice, sig)) {
+            has_xess = true;
+        }
+        if has_dlss && has_fsr && has_xess {
+            break;
+        }
+
+        let keep = OVERLAP.min(slice_len);
+        buf.copy_within(slice_len - keep..slice_len, 0);
+        tail_len = keep;
+    }
+
+    (has_dlss, has_fsr, has_xess)
+}
+
+/// Глубоко проверяет наличие встроенных апскейлеров (DLL в дереве игры + статические сигнатуры в .exe).
+pub(crate) fn detect_upscalers_deep(initial_dir: &Path, exe_path: &Path) -> Vec<String> {
+    let scan_root = infer_upscaler_scan_root(exe_path, initial_dir);
+    let mut tags = detect_upscaler_tags(&scan_root);
+    let mut has_dlss = tags.iter().any(|t| t == "DLSS");
+    let mut has_fsr = tags.iter().any(|t| t == "FSR");
+    let mut has_xess = tags.iter().any(|t| t == "XeSS");
+
+    if !(has_dlss && has_fsr && has_xess) {
+        let (exe_dlss, exe_fsr, exe_xess) = detect_upscalers_in_exe(exe_path);
+        has_dlss |= exe_dlss;
+        has_fsr |= exe_fsr;
+        has_xess |= exe_xess;
+    }
+
+    tags.clear();
+    if has_dlss {
+        tags.push("DLSS".to_string());
+    }
+    if has_fsr {
+        tags.push("FSR".to_string());
+    }
+    if has_xess {
+        tags.push("XeSS".to_string());
+    }
+    tags
+}
+
 fn detect_upscalers(game_dir: &Path) -> Vec<String> {
     detect_upscaler_tags(game_dir)
+}
+
+fn read_u16_le(buf: &[u8], off: usize) -> Option<u16> {
+    let b = buf.get(off..off + 2)?;
+    Some(u16::from_le_bytes([b[0], b[1]]))
+}
+
+fn read_u32_le(buf: &[u8], off: usize) -> Option<u32> {
+    let b = buf.get(off..off + 4)?;
+    Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// Читает таблицу импорта PE исполняемого файла и возвращает true, если игра
+/// импортирует `vulkan-1.dll`, но не импортирует `d3d12.dll` / `d3d11.dll` / `d3d9.dll`.
+fn pe_imports_vulkan_only(exe_path: &Path) -> bool {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut file) = fs::File::open(exe_path) else {
+        return false;
+    };
+    let mut header = vec![0u8; 4096];
+    let Ok(n) = file.read(&mut header) else {
+        return false;
+    };
+    header.truncate(n);
+    if header.len() < 0x40 || &header[0..2] != b"MZ" {
+        return false;
+    }
+    let Some(pe_off) = read_u32_le(&header, 0x3C).map(|v| v as usize) else {
+        return false;
+    };
+    if header.get(pe_off..pe_off + 4) != Some(b"PE\0\0") {
+        return false;
+    }
+    let Some(num_sections) = read_u16_le(&header, pe_off + 6).map(|v| v as usize) else {
+        return false;
+    };
+    let Some(opt_size) = read_u16_le(&header, pe_off + 20).map(|v| v as usize) else {
+        return false;
+    };
+    let opt_off = pe_off + 24;
+    let Some(magic) = read_u16_le(&header, opt_off) else {
+        return false;
+    };
+    // PE32 (0x10B): таблица директорий данных с opt_off + 96, PE32+ (0x20B): с opt_off + 112.
+    // Таблица импорта — это DataDirectory[1] (смещение + 8).
+    let dd_off = match magic {
+        0x10B => opt_off + 96,
+        0x20B => opt_off + 112,
+        _ => return false,
+    };
+    let Some(import_rva) = read_u32_le(&header, dd_off + 8) else {
+        return false;
+    };
+    if import_rva == 0 {
+        return false;
+    }
+
+    let sec_off = opt_off + opt_size;
+    let sec_end = sec_off.saturating_add(num_sections.saturating_mul(40));
+    if sec_end > header.len() {
+        if file.seek(SeekFrom::Start(0)).is_err() {
+            return false;
+        }
+        header.resize(sec_end.min(65536), 0);
+        if file.read(&mut header).is_err() {
+            return false;
+        }
+    }
+
+    let mut sections: Vec<(u32, u32, u32)> = Vec::with_capacity(num_sections);
+    for i in 0..num_sections {
+        let off = sec_off + i * 40;
+        let (Some(vsize), Some(vaddr), Some(rsize), Some(rptr)) = (
+            read_u32_le(&header, off + 8),
+            read_u32_le(&header, off + 12),
+            read_u32_le(&header, off + 16),
+            read_u32_le(&header, off + 20),
+        ) else {
+            break;
+        };
+        let span = vsize.max(rsize);
+        sections.push((vaddr, span, rptr));
+    }
+
+    let rva_to_offset = |rva: u32| -> Option<u64> {
+        for &(vaddr, span, rptr) in &sections {
+            if rva >= vaddr && rva < vaddr.saturating_add(span) {
+                return Some((rptr as u64) + (rva - vaddr) as u64);
+            }
+        }
+        None
+    };
+
+    let Some(import_file_off) = rva_to_offset(import_rva) else {
+        return false;
+    };
+    if file.seek(SeekFrom::Start(import_file_off)).is_err() {
+        return false;
+    }
+    let mut desc_buf = vec![0u8; 4096];
+    let Ok(dn) = file.read(&mut desc_buf) else {
+        return false;
+    };
+    desc_buf.truncate(dn);
+
+    let mut imports_vulkan = false;
+    let mut imports_dx = false;
+    let mut name_buf = [0u8; 64];
+
+    for idx in 0..(desc_buf.len() / 20) {
+        let base = idx * 20;
+        let Some(name_rva) = read_u32_le(&desc_buf, base + 12) else {
+            break;
+        };
+        let Some(first_thunk) = read_u32_le(&desc_buf, base + 16) else {
+            break;
+        };
+        if name_rva == 0 && first_thunk == 0 {
+            break;
+        }
+        if name_rva == 0 {
+            continue;
+        }
+        let Some(name_off) = rva_to_offset(name_rva) else {
+            continue;
+        };
+        if file.seek(SeekFrom::Start(name_off)).is_err() {
+            continue;
+        }
+        let Ok(rn) = file.read(&mut name_buf) else {
+            continue;
+        };
+        let nul = name_buf[..rn].iter().position(|&b| b == 0).unwrap_or(rn);
+        let dll = String::from_utf8_lossy(&name_buf[..nul]).to_ascii_lowercase();
+        if dll == "vulkan-1.dll" {
+            imports_vulkan = true;
+        } else if matches!(dll.as_str(), "d3d12.dll" | "d3d11.dll" | "d3d9.dll") {
+            imports_dx = true;
+        }
+    }
+
+    imports_vulkan && !imports_dx
+}
+
+/// Определяет, использует ли игра графический API Vulkan (по бинарным признакам и импортам PE).
+fn detect_vulkan_game(game_dir: &Path, selected_exe: Option<&Path>) -> bool {
+    if let Some(exe) = selected_exe {
+        if let Some(name) = exe.file_name().and_then(|n| n.to_str()) {
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("vulkan")
+                || lower.ends_with("_vk.exe")
+                || lower.ends_with("x64vk.exe")
+            {
+                return true;
+            }
+        }
+        if pe_imports_vulkan_only(exe) {
+            return true;
+        }
+    }
+
+    if !game_dir.is_dir() {
+        return false;
+    }
+    for entry in WalkDir::new(game_dir)
+        .max_depth(4)
+        .into_iter()
+        .filter_entry(|e| {
+            if !e.file_type().is_dir() {
+                return true;
+            }
+            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            name != "optiscaler"
+                && !is_skipped_dir(&name)
+                && !matches!(
+                    name.as_str(),
+                    "content"
+                        | "paks"
+                        | "movies"
+                        | "saved"
+                        | "localization"
+                        | "audio"
+                        | "sound"
+                        | "textures"
+                )
+        })
+        .flatten()
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let lower = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if lower == "vulkan-1.dll"
+            || lower == "sl.vk.dll"
+            || lower == "vk_swiftshader.dll"
+            || lower.starts_with("ffx_backend_vk")
+            || lower.starts_with("vklayer_")
+            || (lower.ends_with(".exe")
+                && (lower.contains("vulkan")
+                    || lower.ends_with("_vk.exe")
+                    || lower.ends_with("x64vk.exe")))
+        {
+            return true;
+        }
+        if lower.ends_with(".exe")
+            && !SKIP_EXE_PREFIXES.iter().any(|p| lower.starts_with(p))
+            && entry
+                .metadata()
+                .map(|m| m.len() >= 256 * 1024)
+                .unwrap_or(false)
+            && pe_imports_vulkan_only(entry.path())
+        {
+            return true;
+        }
+    }
+
+    false
 }
 
 /// Проверяет, содержит ли DLL-файл сигнатуру OptiScaler в UTF-8 или UTF-16LE
@@ -761,7 +1164,9 @@ fn is_optiscaler_dll(path: &Path) -> bool {
     const SIG_INI: &[u8] = b"optiscaler.ini";
     const SIG_UTF16: &[u8] = b"O\0p\0t\0i\0S\0c\0a\0l\0e\0r";
     bytes.windows(SIG_ASCII.len()).any(|w| w == SIG_ASCII)
-        || bytes.windows(SIG_INI.len()).any(|w| w.eq_ignore_ascii_case(SIG_INI))
+        || bytes
+            .windows(SIG_INI.len())
+            .any(|w| w.eq_ignore_ascii_case(SIG_INI))
         || bytes.windows(SIG_UTF16.len()).any(|w| w == SIG_UTF16)
 }
 
@@ -772,7 +1177,10 @@ fn detect_proxy_dll_in_dir(dir: &Path, manifest: Option<&OptiManifest>) -> Optio
             return Some(m.proxy_dll.clone());
         }
     }
-    for candidate in SUPPORTED_PROXIES.iter().chain(EXTRA_PROXY_CANDIDATES.iter()) {
+    for candidate in SUPPORTED_PROXIES
+        .iter()
+        .chain(EXTRA_PROXY_CANDIDATES.iter())
+    {
         let p = dir.join(candidate);
         if p.is_file() && is_optiscaler_dll(&p) {
             return Some((*candidate).to_string());
@@ -1002,12 +1410,7 @@ pub(crate) fn parse_optiscaler_ini(content: &str) -> OptiConfig {
             continue;
         };
         let key = k.trim().to_ascii_lowercase();
-        let value = v
-            .split([';', '#'])
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_string();
+        let value = v.split([';', '#']).next().unwrap_or("").trim().to_string();
         if value.is_empty() {
             continue;
         }
@@ -1248,7 +1651,9 @@ pub(crate) fn inspect_game_with_exe_impl(
     for entry in WalkDir::new(&game_dir)
         .max_depth(6)
         .into_iter()
-        .filter_entry(|e| !e.file_type().is_dir() || !is_skipped_dir(&e.file_name().to_string_lossy()))
+        .filter_entry(|e| {
+            !e.file_type().is_dir() || !is_skipped_dir(&e.file_name().to_string_lossy())
+        })
         .flatten()
     {
         if !entry.file_type().is_file() {
@@ -1295,7 +1700,7 @@ pub(crate) fn inspect_game_with_exe_impl(
         scored.push((s, candidate));
     }
 
-    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    scored.sort_by_key(|a| std::cmp::Reverse(a.0));
     let mut exes: Vec<OptiExeCandidate> = scored.into_iter().map(|(_, c)| c).collect();
 
     // Для игр на Unreal Engine с настоящим Win64/WinGDK Shipping EXE убираем корневые загрузчики,
@@ -1328,11 +1733,18 @@ pub(crate) fn inspect_game_with_exe_impl(
     let selected = selected_exe_override
         .and_then(|wanted| {
             let clean = wanted.trim();
-            exes.iter().find(|e| e.path.eq_ignore_ascii_case(clean)).cloned()
+            exes.iter()
+                .find(|e| e.path.eq_ignore_ascii_case(clean))
+                .cloned()
         })
         .or_else(|| exes.first().cloned());
     let engine = detect_engine(&game_dir, &exes);
-    let detected_upscalers = detect_upscalers(&game_dir);
+    let selected_exe_path = selected.as_ref().map(|e| PathBuf::from(&e.path));
+    let detected_upscalers = match selected_exe_path.as_deref() {
+        Some(exe) => detect_upscalers_deep(&game_dir, exe),
+        None => detect_upscalers(&game_dir),
+    };
+    let is_vulkan = detect_vulkan_game(&game_dir, selected_exe_path.as_deref());
 
     let active_dir = selected
         .as_ref()
@@ -1341,7 +1753,8 @@ pub(crate) fn inspect_game_with_exe_impl(
     let manifest = read_manifest(&active_dir);
     let detected_proxy = detect_proxy_dll_in_dir(&active_dir, manifest.as_ref());
     let ini_path = active_dir.join(INI_FILE);
-    let raw_ini = fs::read_to_string(&ini_path).unwrap_or_else(|_| DEFAULT_OPTISCALER_INI.to_string());
+    let raw_ini =
+        fs::read_to_string(&ini_path).unwrap_or_else(|_| DEFAULT_OPTISCALER_INI.to_string());
     let config = parse_optiscaler_ini(&raw_ini);
     let (mfg_unlocker_installed, mfg_unlocker_version) = detect_mfg_status(&active_dir);
     let (xefg_installed, xefg_version) = detect_xefg_status(&active_dir);
@@ -1384,6 +1797,7 @@ pub(crate) fn inspect_game_with_exe_impl(
         selected_exe: selected.map(|s| s.path),
         exes,
         detected_upscalers,
+        is_vulkan,
         installed,
         managed: manifest.is_some(),
         installed_version: manifest.as_ref().map(|m| m.version.clone()),
@@ -1399,18 +1813,26 @@ pub(crate) fn inspect_game_with_exe_impl(
     })
 }
 
+/// Читает версии установленных аддонов MFG Unlocker и dlssg-to-xefg в папке установки.
+fn read_addon_versions_in_dir(install_dir: &Path) -> (Option<String>, Option<String>) {
+    let (_, mfg_version) = detect_mfg_status(install_dir);
+    let (_, xefg_version) = detect_xefg_status(install_dir);
+    (mfg_version, xefg_version)
+}
+
 fn scan_badges_impl(game_dirs: &[String]) -> Vec<OptiGameBadge> {
     game_dirs
         .iter()
         .map(|dir_str| {
             let root = Path::new(dir_str);
-            let mut found_manifest: Option<OptiManifest> = None;
+            let mut found_manifest: Option<(OptiManifest, PathBuf)> = None;
             let mut found_unmanaged_dir: Option<PathBuf> = None;
             let upscalers = if root.is_dir() {
                 detect_upscaler_tags(root)
             } else {
                 Vec::new()
             };
+            let is_vulkan = detect_vulkan_game(root, None);
             if root.is_dir() {
                 for entry in WalkDir::new(root)
                     .max_depth(5)
@@ -1427,55 +1849,75 @@ fn scan_badges_impl(game_dirs: &[String]) -> Vec<OptiGameBadge> {
                     if name.eq_ignore_ascii_case(MANIFEST_FILE) {
                         if let Ok(text) = fs::read_to_string(entry.path()) {
                             if let Ok(m) = serde_json::from_str::<OptiManifest>(&text) {
-                                found_manifest = Some(m);
+                                let dir = entry.path().parent().unwrap_or(root).to_path_buf();
+                                found_manifest = Some((m, dir));
                                 break;
                             }
                         }
-                    } else if name.eq_ignore_ascii_case(INI_FILE)
+                    } else if (name.eq_ignore_ascii_case(INI_FILE)
                         || name.eq_ignore_ascii_case("OptiScaler.dll")
                         || name.eq_ignore_ascii_case(OPTIPATCHER_ASI_NAME)
-                        || name.eq_ignore_ascii_case("MFGUnlocker.asi")
+                        || name.eq_ignore_ascii_case("MFGUnlocker.asi"))
+                        && found_unmanaged_dir.is_none()
                     {
-                        if found_unmanaged_dir.is_none() {
-                            let mut dir = entry.path().parent().map(|p| p.to_path_buf());
-                            if (name.eq_ignore_ascii_case(OPTIPATCHER_ASI_NAME)
-                                || name.eq_ignore_ascii_case("MFGUnlocker.asi"))
-                                && entry
-                                    .path()
-                                    .to_string_lossy()
-                                    .to_ascii_lowercase()
-                                    .contains("optiscaler\\plugins")
-                            {
-                                dir = entry
-                                    .path()
-                                    .parent()
-                                    .and_then(|p| p.parent())
-                                    .and_then(|p| p.parent())
-                                    .map(|p| p.to_path_buf());
-                            }
-                            found_unmanaged_dir = dir;
+                        let mut dir = entry.path().parent().map(|p| p.to_path_buf());
+                        if (name.eq_ignore_ascii_case(OPTIPATCHER_ASI_NAME)
+                            || name.eq_ignore_ascii_case("MFGUnlocker.asi"))
+                            && entry
+                                .path()
+                                .to_string_lossy()
+                                .to_ascii_lowercase()
+                                .contains("optiscaler\\plugins")
+                        {
+                            dir = entry
+                                .path()
+                                .parent()
+                                .and_then(|p| p.parent())
+                                .and_then(|p| p.parent())
+                                .map(|p| p.to_path_buf());
                         }
+                        found_unmanaged_dir = dir;
                     }
                 }
             }
-            if let Some(m) = found_manifest {
+            if let Some((m, install_dir)) = found_manifest {
+                let (mfg_version, xefg_version) = read_addon_versions_in_dir(&install_dir);
                 OptiGameBadge {
                     game_dir: dir_str.clone(),
                     installed: true,
                     version: Some(m.version),
+                    channel: Some(m.channel),
                     proxy_dll: Some(m.proxy_dll),
+                    mfg_version,
+                    xefg_version,
                     upscalers,
+                    is_vulkan,
                 }
-            } else {
-                let detected_proxy = found_unmanaged_dir
-                    .as_deref()
-                    .and_then(|d| detect_proxy_dll_in_dir(d, None));
+            } else if let Some(install_dir) = found_unmanaged_dir {
+                let detected_proxy = detect_proxy_dll_in_dir(&install_dir, None);
+                let (mfg_version, xefg_version) = read_addon_versions_in_dir(&install_dir);
                 OptiGameBadge {
                     game_dir: dir_str.clone(),
-                    installed: found_unmanaged_dir.is_some(),
+                    installed: true,
                     version: None,
+                    channel: None,
                     proxy_dll: detected_proxy,
+                    mfg_version,
+                    xefg_version,
                     upscalers,
+                    is_vulkan,
+                }
+            } else {
+                OptiGameBadge {
+                    game_dir: dir_str.clone(),
+                    installed: false,
+                    version: None,
+                    channel: None,
+                    proxy_dll: None,
+                    mfg_version: None,
+                    xefg_version: None,
+                    upscalers,
+                    is_vulkan,
                 }
             }
         })
@@ -1584,7 +2026,12 @@ fn write_all_at_offset(file: &fs::File, mut offset: u64, mut data: &[u8]) -> Res
     Ok(())
 }
 
-fn download_archive(url: &str, dest: &Path, app: Option<&AppHandle>, label: &str) -> Result<(), String> {
+fn download_archive(
+    url: &str,
+    dest: &Path,
+    app: Option<&AppHandle>,
+    label: &str,
+) -> Result<(), String> {
     check_cancelled()?;
     if !is_allowed_download_url(url) {
         return Err("Недопустимый URL загрузки OptiScaler".into());
@@ -1592,7 +2039,14 @@ fn download_archive(url: &str, dest: &Path, app: Option<&AppHandle>, label: &str
     let parent = dest.parent().ok_or("Некорректный путь кэша архива")?;
     fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать папку кэша: {e}"))?;
 
-    emit_progress(app, "download", format!("Подключение к GitHub ({label})…"), 0, 0, 0.0);
+    emit_progress(
+        app,
+        "download",
+        format!("Подключение к GitHub ({label})…"),
+        0,
+        0,
+        0.0,
+    );
 
     let client = http_client(900)?;
 
@@ -1617,7 +2071,9 @@ fn download_archive(url: &str, dest: &Path, app: Option<&AppHandle>, label: &str
         _ => (String::new(), 0),
     };
 
-    if total_size < PARALLEL_MIN_BYTES || total_size > MAX_ARCHIVE_BYTES || !is_allowed_download_url(&resolved_url) {
+    if !(PARALLEL_MIN_BYTES..=MAX_ARCHIVE_BYTES).contains(&total_size)
+        || !is_allowed_download_url(&resolved_url)
+    {
         return download_archive_single(&client, url, dest, parent, app, label);
     }
 
@@ -1720,11 +2176,13 @@ fn download_archive(url: &str, dest: &Path, app: Option<&AppHandle>, label: &str
                                     write_all_at_offset(file_ref, write_pos, &buf[..read])?;
                                     write_pos += read as u64;
                                     got += read as u64;
-                                    let agg = downloaded_ref.fetch_add(read as u64, Ordering::Relaxed)
+                                    let agg = downloaded_ref
+                                        .fetch_add(read as u64, Ordering::Relaxed)
                                         + read as u64;
                                     if let Ok(mut guard) = progress_ref.try_lock() {
                                         let now = Instant::now();
-                                        if now.duration_since(guard.0) >= Duration::from_millis(120) {
+                                        if now.duration_since(guard.0) >= Duration::from_millis(120)
+                                        {
                                             let dt = now.duration_since(guard.1).as_secs_f64();
                                             let speed = if dt >= 0.45 {
                                                 let inst = agg.saturating_sub(guard.2) as f64 / dt;
@@ -1740,12 +2198,15 @@ fn download_archive(url: &str, dest: &Path, app: Option<&AppHandle>, label: &str
                                             } else if guard.3 > 0.0 {
                                                 guard.3
                                             } else {
-                                                agg as f64 / started.elapsed().as_secs_f64().max(0.05)
+                                                agg as f64
+                                                    / started.elapsed().as_secs_f64().max(0.05)
                                             };
                                             emit_progress(
                                                 app,
                                                 "download",
-                                                format!("Загрузка {label} ({worker_count} потоков)…"),
+                                                format!(
+                                                    "Загрузка {label} ({worker_count} потоков)…"
+                                                ),
                                                 agg.min(total_size),
                                                 total_size,
                                                 speed,
@@ -1765,7 +2226,10 @@ fn download_archive(url: &str, dest: &Path, app: Option<&AppHandle>, label: &str
                             chunk_ok = true;
                         } else if got > 0 {
                             // Откатываем счётчик скачанных байт при повторной попытке сегмента
-                            downloaded_ref.fetch_sub(got.min(downloaded_ref.load(Ordering::Relaxed)), Ordering::Relaxed);
+                            downloaded_ref.fetch_sub(
+                                got.min(downloaded_ref.load(Ordering::Relaxed)),
+                                Ordering::Relaxed,
+                            );
                         }
                     }
 
@@ -1778,7 +2242,10 @@ fn download_archive(url: &str, dest: &Path, app: Option<&AppHandle>, label: &str
         }
         handles
             .into_iter()
-            .map(|h| h.join().unwrap_or_else(|_| Err("Поток загрузки аварийно завершился".into())))
+            .map(|h| {
+                h.join()
+                    .unwrap_or_else(|_| Err("Поток загрузки аварийно завершился".into()))
+            })
             .collect()
     });
 
@@ -1808,7 +2275,10 @@ fn download_archive(url: &str, dest: &Path, app: Option<&AppHandle>, label: &str
     Ok(())
 }
 
-fn ensure_local_streamline_dir(base_dir: &Path, app: Option<&AppHandle>) -> Result<PathBuf, String> {
+fn ensure_local_streamline_dir(
+    base_dir: &Path,
+    app: Option<&AppHandle>,
+) -> Result<PathBuf, String> {
     let opti_root = base_dir.join("optiscaler");
     let streamline_dir = opti_root.join("streamline");
     if streamline_dir.join("sl.interposer.dll").is_file()
@@ -1826,7 +2296,14 @@ fn ensure_local_streamline_dir(base_dir: &Path, app: Option<&AppHandle>) -> Resu
     }
 
     check_cancelled()?;
-    emit_progress(app, "extract", "Распаковка архива streamline.zip…", 0, 0, 0.0);
+    emit_progress(
+        app,
+        "extract",
+        "Распаковка архива streamline.zip…",
+        0,
+        0,
+        0.0,
+    );
 
     let file = fs::File::open(&zip_path)
         .map_err(|e| format!("Не удалось открыть архив streamline.zip: {e}"))?;
@@ -1837,7 +2314,7 @@ fn ensure_local_streamline_dir(base_dir: &Path, app: Option<&AppHandle>) -> Resu
         let mut entry = archive
             .by_index(idx)
             .map_err(|e| format!("Ошибка чтения streamline.zip: {e}"))?;
-        let Some(rel) = entry.enclosed_name().map(PathBuf::from) else {
+        let Some(rel) = entry.enclosed_name() else {
             continue;
         };
         if !is_safe_relative_path(&rel) {
@@ -1869,6 +2346,77 @@ fn ensure_local_streamline_dir(base_dir: &Path, app: Option<&AppHandle>) -> Resu
     Ok(streamline_dir)
 }
 
+/// Скачивает (при отсутствии в кэше) и распаковывает библиотеку Intel XeSS Frame Generation (libxess_fg.dll).
+fn ensure_local_libxess_fg_file(
+    base_dir: &Path,
+    app: Option<&AppHandle>,
+) -> Result<PathBuf, String> {
+    let opti_root = base_dir.join("optiscaler");
+    let cache_dir = opti_root.join("libxess_fg");
+    let cached_dll = cache_dir.join("libxess_fg.dll");
+    if cached_dll.is_file() {
+        return Ok(cached_dll);
+    }
+
+    fs::create_dir_all(&cache_dir)
+        .map_err(|e| format!("Не удалось создать папку кэша libxess_fg: {e}"))?;
+
+    let zip_path = opti_root.join("libxess_fg.zip");
+    if !zip_path.is_file() {
+        download_archive(LIBXESS_FG_ARCHIVE_URL, &zip_path, app, "libxess_fg.zip")?;
+    }
+
+    check_cancelled()?;
+    emit_progress(
+        app,
+        "extract",
+        "Распаковка архива libxess_fg.zip…",
+        0,
+        0,
+        0.0,
+    );
+
+    let file = fs::File::open(&zip_path)
+        .map_err(|e| format!("Не удалось открыть архив libxess_fg.zip: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .map_err(|e| format!("Повреждённый архив libxess_fg.zip: {e}"))?;
+    let mut extracted = false;
+    for idx in 0..archive.len() {
+        check_cancelled()?;
+        let mut entry = archive
+            .by_index(idx)
+            .map_err(|e| format!("Ошибка чтения libxess_fg.zip: {e}"))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let Some(rel) = entry.enclosed_name() else {
+            continue;
+        };
+        if !is_safe_relative_path(&rel) {
+            continue;
+        }
+        let is_dll = rel
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"));
+        if !is_dll {
+            continue;
+        }
+        let mut out = Vec::new();
+        entry
+            .read_to_end(&mut out)
+            .map_err(|e| format!("Ошибка распаковки libxess_fg.zip: {e}"))?;
+        fs::write(&cached_dll, &out).map_err(|e| format!("Ошибка записи libxess_fg.dll: {e}"))?;
+        extracted = true;
+        break;
+    }
+
+    let _ = fs::remove_file(&zip_path);
+    if !extracted || !cached_dll.is_file() {
+        return Err("В архиве libxess_fg.zip не найден файл libxess_fg.dll".into());
+    }
+    Ok(cached_dll)
+}
+
 fn ensure_local_optipatcher_file(base_dir: &Path) -> Result<PathBuf, String> {
     let plugins_cache = base_dir.join("optiscaler").join("plugins");
     fs::create_dir_all(&plugins_cache)
@@ -1879,8 +2427,9 @@ fn ensure_local_optipatcher_file(base_dir: &Path) -> Result<PathBuf, String> {
         Err(_) => true,
     };
     if needs_write {
-        fs::write(&target, EMBEDDED_OPTIPATCHER_ASI)
-            .map_err(|e| format!("Не удалось распаковать встроенный {OPTIPATCHER_ASI_NAME}: {e}"))?;
+        fs::write(&target, EMBEDDED_OPTIPATCHER_ASI).map_err(|e| {
+            format!("Не удалось распаковать встроенный {OPTIPATCHER_ASI_NAME}: {e}")
+        })?;
     }
     Ok(target)
 }
@@ -1901,7 +2450,7 @@ fn extract_zip_safe(archive_path: &Path, dest: &Path) -> Result<(), String> {
         let mut entry = archive
             .by_index(idx)
             .map_err(|e| format!("Ошибка чтения записи ZIP: {e}"))?;
-        let Some(rel) = entry.enclosed_name().map(PathBuf::from) else {
+        let Some(rel) = entry.enclosed_name() else {
             continue;
         };
         if !is_safe_relative_path(&rel) {
@@ -1949,19 +2498,11 @@ fn find_optiscaler_root(staging: &Path) -> Result<(PathBuf, PathBuf), String> {
         }
         let name = entry.file_name().to_string_lossy();
         if name.eq_ignore_ascii_case("OptiScaler.dll") {
-            let root = entry
-                .path()
-                .parent()
-                .unwrap_or(staging)
-                .to_path_buf();
+            let root = entry.path().parent().unwrap_or(staging).to_path_buf();
             return Ok((root, entry.path().to_path_buf()));
         }
         if name.eq_ignore_ascii_case("nvngx.dll") && legacy_nvngx.is_none() {
-            let root = entry
-                .path()
-                .parent()
-                .unwrap_or(staging)
-                .to_path_buf();
+            let root = entry.path().parent().unwrap_or(staging).to_path_buf();
             legacy_nvngx = Some((root, entry.path().to_path_buf()));
         }
     }
@@ -2007,8 +2548,7 @@ fn uninstall_in_dir(
         }
         let target = install_dir.join(rel);
         if target.is_file() {
-            fs::remove_file(&target)
-                .map_err(|e| format!("Не удалось удалить {}: {e}", rel_str))?;
+            fs::remove_file(&target).map_err(|e| format!("Не удалось удалить {}: {e}", rel_str))?;
             logs.push(format!("Удалён файл {rel_str}"));
         }
     }
@@ -2085,7 +2625,10 @@ pub(crate) fn install_optiscaler_impl(
         if !path.is_file() {
             return Err("Указанный локальный архив не найден".into());
         }
-        logs.push(format!("Используется локальный архив: {}", display_path(&path)));
+        logs.push(format!(
+            "Используется локальный архив: {}",
+            display_path(&path)
+        ));
         path
     } else {
         let asset_name = request
@@ -2101,7 +2644,14 @@ pub(crate) fn install_optiscaler_impl(
         let cached = archive_cache_path(base_dir, &request.channel, asset_name);
         if cached.is_file() {
             logs.push(format!("Найден кэшированный архив: {asset_name}"));
-            emit_progress(app, "extract", format!("Используем кэш: {asset_name}"), 100, 100, 0.0);
+            emit_progress(
+                app,
+                "extract",
+                format!("Используем кэш: {asset_name}"),
+                100,
+                100,
+                0.0,
+            );
         } else {
             logs.push(format!("Загрузка {asset_name}…"));
             download_archive(url, &cached, app, asset_name)?;
@@ -2122,13 +2672,17 @@ pub(crate) fn install_optiscaler_impl(
     let (pkg_root, core_dll) = find_optiscaler_root(staging.path())?;
     logs.push(format!(
         "Найден основной модуль: {}",
-        core_dll
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
+        core_dll.file_name().unwrap_or_default().to_string_lossy()
     ));
 
-    emit_progress(app, "install", format!("Копирование файлов ({proxy_dll})…"), 0, 0, 0.0);
+    emit_progress(
+        app,
+        "install",
+        format!("Копирование файлов ({proxy_dll})…"),
+        0,
+        0,
+        0.0,
+    );
 
     // Сохраняем текущий OptiScaler.ini при обновлении уже установленной версии
     let existing_ini_before_uninstall = fs::read_to_string(install_dir.join(INI_FILE)).ok();
@@ -2230,14 +2784,15 @@ pub(crate) fn install_optiscaler_impl(
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Не удалось создать папку {}: {e}", parent.display()))?;
         }
-        fs::copy(src, &target)
-            .map_err(|e| format!("Не удалось скопировать {}: {e}", rel_norm))?;
+        fs::copy(src, &target).map_err(|e| format!("Не удалось скопировать {}: {e}", rel_norm))?;
         installed_files.push(rel_norm);
     }
 
     // 3. Устанавливаем встроенный плагин OptiPatcher.asi в optiscaler/plugins/
     let local_optipatcher = ensure_local_optipatcher_file(base_dir)?;
-    let patcher_rel = Path::new("optiscaler").join("plugins").join(OPTIPATCHER_ASI_NAME);
+    let patcher_rel = Path::new("optiscaler")
+        .join("plugins")
+        .join(OPTIPATCHER_ASI_NAME);
     let patcher_rel_norm = patcher_rel.to_string_lossy().replace('\\', "/");
     backup_if_exists(
         &install_dir,
@@ -2286,9 +2841,20 @@ pub(crate) fn install_optiscaler_impl(
     // 5. После установки OptiScaler один раз скачиваем (если нет в кэше) и копируем optiscaler/streamline/
     let local_streamline = ensure_local_streamline_dir(base_dir, app)?;
     if local_streamline.is_dir() {
-        emit_progress(app, "install", "Копирование папки optiscaler\\streamline…", 0, 0, 0.0);
+        emit_progress(
+            app,
+            "install",
+            "Копирование папки optiscaler\\streamline…",
+            0,
+            0,
+            0.0,
+        );
         let mut copied_streamline = 0usize;
-        for entry in WalkDir::new(&local_streamline).max_depth(3).into_iter().flatten() {
+        for entry in WalkDir::new(&local_streamline)
+            .max_depth(3)
+            .into_iter()
+            .flatten()
+        {
             check_cancelled()?;
             if !entry.file_type().is_file() {
                 continue;
@@ -2302,7 +2868,10 @@ pub(crate) fn install_optiscaler_impl(
                 continue;
             }
             let rel_norm = rel.to_string_lossy().replace('\\', "/");
-            if installed_files.iter().any(|f| f.eq_ignore_ascii_case(&rel_norm)) {
+            if installed_files
+                .iter()
+                .any(|f| f.eq_ignore_ascii_case(&rel_norm))
+            {
                 continue;
             }
             backup_if_exists(
@@ -2329,7 +2898,45 @@ pub(crate) fn install_optiscaler_impl(
         }
     }
 
-    // 6. Записываем манифест установленных файлов и резервных копий
+    // 6. Скачиваем (один раз в кэш) и копируем optiscaler/libxess_fg.dll
+    let local_libxess_fg = ensure_local_libxess_fg_file(base_dir, app)?;
+    if local_libxess_fg.is_file() {
+        emit_progress(
+            app,
+            "install",
+            "Установка libxess_fg.dll в optiscaler\\…",
+            0,
+            0,
+            0.0,
+        );
+        let rel = Path::new("optiscaler").join("libxess_fg.dll");
+        let rel_norm = "optiscaler/libxess_fg.dll".to_string();
+        let already_ours = installed_files
+            .iter()
+            .any(|f| f.eq_ignore_ascii_case(&rel_norm));
+        if !already_ours {
+            backup_if_exists(
+                &install_dir,
+                &backup_root,
+                &rel,
+                &mut backed_up_files,
+                &mut logs,
+            )?;
+        }
+        let target = install_dir.join(&rel);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Не удалось создать папку {}: {e}", parent.display()))?;
+        }
+        fs::copy(&local_libxess_fg, &target)
+            .map_err(|e| format!("Не удалось скопировать optiscaler\\libxess_fg.dll: {e}"))?;
+        if !already_ours {
+            installed_files.push(rel_norm);
+        }
+        logs.push("Установлен/обновлён файл optiscaler\\libxess_fg.dll".into());
+    }
+
+    // 7. Записываем манифест установленных файлов и резервных копий
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -2371,8 +2978,8 @@ fn save_config_impl(request: &OptiSaveConfigRequest) -> Result<OptiActionResult,
     let next_content = if let Some(raw) = &request.raw_ini {
         raw.clone()
     } else if let Some(config) = &request.config {
-        let base = fs::read_to_string(&ini_path)
-            .unwrap_or_else(|_| DEFAULT_OPTISCALER_INI.to_string());
+        let base =
+            fs::read_to_string(&ini_path).unwrap_or_else(|_| DEFAULT_OPTISCALER_INI.to_string());
         patch_optiscaler_ini(&base, config)
     } else {
         return Err("Не переданы настройки для сохранения".into());
@@ -2553,7 +3160,8 @@ fn scan_epic_games(out: &mut Vec<OptiLauncherGame>, seen: &mut HashSet<String>) 
             .get("MainGameAppName")
             .and_then(|v| v.as_str())
             .unwrap_or(app_name);
-        if !app_name.is_empty() && !main_app.is_empty() && !app_name.eq_ignore_ascii_case(main_app) {
+        if !app_name.is_empty() && !main_app.is_empty() && !app_name.eq_ignore_ascii_case(main_app)
+        {
             continue;
         }
         let Some(install_loc) = val.get("InstallLocation").and_then(|v| v.as_str()) else {
@@ -2597,7 +3205,11 @@ fn parse_xbox_display_name(dir: &Path) -> Option<String> {
     None
 }
 
-fn scan_xbox_games(drives: &[PathBuf], out: &mut Vec<OptiLauncherGame>, seen: &mut HashSet<String>) {
+fn scan_xbox_games(
+    drives: &[PathBuf],
+    out: &mut Vec<OptiLauncherGame>,
+    seen: &mut HashSet<String>,
+) {
     for drive in drives {
         let xbox_root = drive.join("XboxGames");
         let Ok(entries) = fs::read_dir(&xbox_root) else {
@@ -2619,7 +3231,15 @@ fn scan_xbox_games(drives: &[PathBuf], out: &mut Vec<OptiLauncherGame>, seen: &m
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
             let name = parse_xbox_display_name(&target_dir).unwrap_or(folder_name);
-            push_launcher_game(out, seen, "xbox", "Xbox / Game Pass", name, target_dir, None);
+            push_launcher_game(
+                out,
+                seen,
+                "xbox",
+                "Xbox / Game Pass",
+                name,
+                target_dir,
+                None,
+            );
         }
     }
 }
@@ -2698,7 +3318,15 @@ fn scan_registry_launchers(out: &mut Vec<OptiLauncherGame>, seen: &mut HashSet<S
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default();
-                push_launcher_game(out, seen, "ubisoft", "Ubisoft Connect", name, dir, Some(sub));
+                push_launcher_game(
+                    out,
+                    seen,
+                    "ubisoft",
+                    "Ubisoft Connect",
+                    name,
+                    dir,
+                    Some(sub),
+                );
             }
         }
     }
@@ -2775,9 +3403,21 @@ fn scan_launchers_impl(extra_library: Option<&str>) -> Vec<OptiLauncherGame> {
 
     // Поиск по типовым папкам лаунчеров на всех доступных дисках
     for drive in &drives {
-        scan_dir_children_as_launcher(&drive.join("GOG Games"), "gog", "GOG Galaxy", &mut out, &mut seen);
+        scan_dir_children_as_launcher(
+            &drive.join("GOG Games"),
+            "gog",
+            "GOG Galaxy",
+            &mut out,
+            &mut seen,
+        );
         scan_dir_children_as_launcher(&drive.join("EA Games"), "ea", "EA App", &mut out, &mut seen);
-        scan_dir_children_as_launcher(&drive.join("Origin Games"), "ea", "EA App", &mut out, &mut seen);
+        scan_dir_children_as_launcher(
+            &drive.join("Origin Games"),
+            "ea",
+            "EA App",
+            &mut out,
+            &mut seen,
+        );
         scan_dir_children_as_launcher(
             &drive.join("Program Files").join("EA Games"),
             "ea",
@@ -2808,14 +3448,22 @@ fn scan_launchers_impl(extra_library: Option<&str>) -> Vec<OptiLauncherGame> {
     if let Some(extra) = extra_library.map(str::trim).filter(|s| !s.is_empty()) {
         let extra_path = PathBuf::from(extra);
         if extra_path.is_dir() && !extra_path.join("steamapps").is_dir() {
-            scan_dir_children_as_launcher(&extra_path, "custom", "Папка пользователя", &mut out, &mut seen);
+            scan_dir_children_as_launcher(
+                &extra_path,
+                "custom",
+                "Папка пользователя",
+                &mut out,
+                &mut seen,
+            );
         }
     }
 
     out.sort_by(|a, b| {
-        a.launcher_name
-            .cmp(&b.launcher_name)
-            .then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()))
+        a.launcher_name.cmp(&b.launcher_name).then_with(|| {
+            a.name
+                .to_ascii_lowercase()
+                .cmp(&b.name.to_ascii_lowercase())
+        })
     });
     out
 }
@@ -2830,7 +3478,9 @@ pub(crate) async fn optiscaler_scan_launchers(
 }
 
 #[tauri::command]
-pub(crate) async fn optiscaler_scan_badges(game_dirs: Vec<String>) -> Result<Vec<OptiGameBadge>, String> {
+pub(crate) async fn optiscaler_scan_badges(
+    game_dirs: Vec<String>,
+) -> Result<Vec<OptiGameBadge>, String> {
     tauri::async_runtime::spawn_blocking(move || scan_badges_impl(&game_dirs))
         .await
         .map_err(|e| format!("Ошибка фоновой задачи: {e}"))
@@ -2894,7 +3544,11 @@ fn set_load_asi_plugins_in_ini(ini_path: &Path, enabled: bool) -> Result<(), Str
             output.push(line.to_string());
             continue;
         }
-        if in_plugins_section && !trimmed.is_empty() && !trimmed.starts_with(';') && !trimmed.starts_with('#') {
+        if in_plugins_section
+            && !trimmed.is_empty()
+            && !trimmed.starts_with(';')
+            && !trimmed.starts_with('#')
+        {
             if let Some((k, _)) = trimmed.split_once('=') {
                 if k.trim().eq_ignore_ascii_case("LoadAsiPlugins") {
                     output.push(format!("LoadAsiPlugins={target_val}"));
@@ -2928,7 +3582,9 @@ fn set_load_asi_plugins_in_ini(ini_path: &Path, enabled: bool) -> Result<(), Str
 }
 
 fn mfg_releases_cache_path(base_dir: &Path) -> PathBuf {
-    base_dir.join("optiscaler").join("releases-mfg-unlocker.json")
+    base_dir
+        .join("optiscaler")
+        .join("releases-mfg-unlocker.json")
 }
 
 fn fetch_mfg_github_releases(base_dir: &Path) -> Result<Vec<OptiRelease>, String> {
@@ -2950,8 +3606,8 @@ fn fetch_mfg_github_releases(base_dir: &Path) -> Result<Vec<OptiRelease>, String
         return Err("Ответ GitHub превышает допустимый размер".into());
     }
 
-    let raw: Vec<GitHubRelease> =
-        serde_json::from_slice(&bytes).map_err(|e| format!("Некорректный JSON MFG-Unlocker: {e}"))?;
+    let raw: Vec<GitHubRelease> = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Некорректный JSON MFG-Unlocker: {e}"))?;
     let plugins_cache = base_dir.join("optiscaler").join("plugins");
 
     let mut releases = Vec::new();
@@ -2998,7 +3654,9 @@ fn load_cached_mfg_releases(base_dir: &Path) -> Option<(Vec<OptiRelease>, bool)>
     let mut releases: Vec<OptiRelease> = serde_json::from_str(&content).ok()?;
     let plugins_cache = base_dir.join("optiscaler").join("plugins");
     for item in &mut releases {
-        item.cached = plugins_cache.join(sanitize_filename(&item.asset_name)).is_file();
+        item.cached = plugins_cache
+            .join(sanitize_filename(&item.asset_name))
+            .is_file();
     }
     Some((releases, fresh))
 }
@@ -3081,8 +3739,8 @@ fn fetch_latest_mfg_unlocker_asset() -> Result<(String, String, String), String>
         .take(MAX_RELEASE_JSON_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| format!("Ошибка чтения ответа GitHub: {e}"))?;
-    let releases: Vec<GitHubRelease> =
-        serde_json::from_slice(&bytes).map_err(|e| format!("Некорректный JSON MFG-Unlocker: {e}"))?;
+    let releases: Vec<GitHubRelease> = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Некорректный JSON MFG-Unlocker: {e}"))?;
     for rel in releases {
         if rel.draft {
             continue;
@@ -3113,7 +3771,11 @@ fn install_mfg_unlocker_from_archive(
     extract_archive(archive_path, staging.path())?;
 
     let mut dll_path: Option<PathBuf> = None;
-    for entry in WalkDir::new(staging.path()).max_depth(4).into_iter().flatten() {
+    for entry in WalkDir::new(staging.path())
+        .max_depth(4)
+        .into_iter()
+        .flatten()
+    {
         if !entry.file_type().is_file() {
             continue;
         }
@@ -3165,7 +3827,9 @@ fn install_mfg_unlocker_from_archive(
 
     Ok(OptiActionResult {
         success: true,
-        message: format!("MFG Unlocker {version_label} установлен как {asi_name} (LoadAsiPlugins=true)"),
+        message: format!(
+            "MFG Unlocker {version_label} установлен как {asi_name} (LoadAsiPlugins=true)"
+        ),
         logs: vec![
             format!("Установлен плагин: optiscaler\\plugins\\{asi_name}"),
             "Включён LoadAsiPlugins=true в OptiScaler.ini".into(),
@@ -3198,11 +3862,22 @@ pub(crate) fn install_mfg_unlocker_impl(
         .map_err(|e| format!("Не удалось создать папку кэша плагинов: {e}"))?;
 
     let (tag, asset_name, url) = match (asset_name_opt, download_url_opt) {
-        (Some(an), Some(u)) if !an.trim().is_empty() && is_allowed_download_url(&u) => {
-            (version.filter(|v| !v.trim().is_empty()).unwrap_or_else(|| an.clone()), an, u)
-        }
+        (Some(an), Some(u)) if !an.trim().is_empty() && is_allowed_download_url(&u) => (
+            version
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| an.clone()),
+            an,
+            u,
+        ),
         _ => {
-            emit_progress(app, "download", "Поиск последнего релиза MFG-Unlocker…", 0, 0, 0.0);
+            emit_progress(
+                app,
+                "download",
+                "Поиск последнего релиза MFG-Unlocker…",
+                0,
+                0,
+                0.0,
+            );
             match fetch_latest_mfg_unlocker_asset() {
                 Ok(res) => res,
                 Err(err) => {
@@ -3214,12 +3889,16 @@ pub(crate) fn install_mfg_unlocker_impl(
                         .map(|e| e.path())
                         .find(|p| {
                             p.is_file()
-                                && p.file_name()
-                                    .and_then(|n| n.to_str())
-                                    .is_some_and(|n| n.to_ascii_lowercase().starts_with("mfgunlocker"))
+                                && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                                    n.to_ascii_lowercase().starts_with("mfgunlocker")
+                                })
                         });
                     if let Some(local_zip) = cached {
-                        return install_mfg_unlocker_from_archive(&install_dir, &local_zip, "(кэш)");
+                        return install_mfg_unlocker_from_archive(
+                            &install_dir,
+                            &local_zip,
+                            "(кэш)",
+                        );
                     }
                     return Err(err);
                 }
@@ -3231,7 +3910,14 @@ pub(crate) fn install_mfg_unlocker_impl(
     if !cached_zip.is_file() {
         download_archive(&url, &cached_zip, app, &asset_name)?;
     }
-    emit_progress(app, "install", format!("Установка MFGUnlocker.asi ({tag})…"), 0, 0, 0.0);
+    emit_progress(
+        app,
+        "install",
+        format!("Установка MFGUnlocker.asi ({tag})…"),
+        0,
+        0,
+        0.0,
+    );
     install_mfg_unlocker_from_archive(&install_dir, &cached_zip, &tag)
 }
 
@@ -3250,8 +3936,7 @@ fn uninstall_mfg_unlocker_impl(exe_path: &str) -> Result<OptiActionResult, Strin
     let plugins_dir = install_dir.join("optiscaler").join("plugins");
     let target = plugins_dir.join("MFGUnlocker.asi");
     if target.is_file() {
-        fs::remove_file(&target)
-            .map_err(|e| format!("Не удалось удалить MFGUnlocker.asi: {e}"))?;
+        fs::remove_file(&target).map_err(|e| format!("Не удалось удалить MFGUnlocker.asi: {e}"))?;
     }
     let ver_file = plugins_dir.join(".mfg-unlocker-version");
     if ver_file.is_file() {
@@ -3318,7 +4003,14 @@ pub(crate) async fn optiscaler_install_mfg_unlocker(
         .map_err(|e| format!("Не удалось определить папку данных приложения: {e}"))?;
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        install_mfg_unlocker_impl(&base_dir, &exe_path, version, asset_name, download_url, Some(&app_handle))
+        install_mfg_unlocker_impl(
+            &base_dir,
+            &exe_path,
+            version,
+            asset_name,
+            download_url,
+            Some(&app_handle),
+        )
     })
     .await
     .map_err(|e| format!("Ошибка фоновой задачи: {e}"))?
@@ -3334,7 +4026,9 @@ pub(crate) async fn optiscaler_uninstall_mfg_unlocker(
 }
 
 fn xefg_releases_cache_path(base_dir: &Path) -> PathBuf {
-    base_dir.join("optiscaler").join("releases-dlssg-to-xefg.json")
+    base_dir
+        .join("optiscaler")
+        .join("releases-dlssg-to-xefg.json")
 }
 
 fn fetch_xefg_github_releases(base_dir: &Path) -> Result<Vec<OptiRelease>, String> {
@@ -3356,8 +4050,8 @@ fn fetch_xefg_github_releases(base_dir: &Path) -> Result<Vec<OptiRelease>, Strin
         return Err("Ответ GitHub превышает допустимый размер".into());
     }
 
-    let raw: Vec<GitHubRelease> =
-        serde_json::from_slice(&bytes).map_err(|e| format!("Некорректный JSON dlssg-to-xefg: {e}"))?;
+    let raw: Vec<GitHubRelease> = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Некорректный JSON dlssg-to-xefg: {e}"))?;
     let xefg_cache = base_dir.join("optiscaler").join("xefg");
 
     let mut releases = Vec::new();
@@ -3404,7 +4098,9 @@ fn load_cached_xefg_releases(base_dir: &Path) -> Option<(Vec<OptiRelease>, bool)
     let mut releases: Vec<OptiRelease> = serde_json::from_str(&content).ok()?;
     let xefg_cache = base_dir.join("optiscaler").join("xefg");
     for item in &mut releases {
-        item.cached = xefg_cache.join(sanitize_filename(&item.asset_name)).is_file();
+        item.cached = xefg_cache
+            .join(sanitize_filename(&item.asset_name))
+            .is_file();
     }
     Some((releases, fresh))
 }
@@ -3487,8 +4183,8 @@ fn fetch_latest_xefg_asset() -> Result<(String, String, String), String> {
         .take(MAX_RELEASE_JSON_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| format!("Ошибка чтения ответа GitHub: {e}"))?;
-    let releases: Vec<GitHubRelease> =
-        serde_json::from_slice(&bytes).map_err(|e| format!("Некорректный JSON dlssg-to-xefg: {e}"))?;
+    let releases: Vec<GitHubRelease> = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Некорректный JSON dlssg-to-xefg: {e}"))?;
     for rel in releases {
         if rel.draft {
             continue;
@@ -3520,7 +4216,11 @@ fn install_xefg_from_archive(
 
     let mut dll_path: Option<PathBuf> = None;
     let mut license_path: Option<PathBuf> = None;
-    for entry in WalkDir::new(staging.path()).max_depth(5).into_iter().flatten() {
+    for entry in WalkDir::new(staging.path())
+        .max_depth(5)
+        .into_iter()
+        .flatten()
+    {
         if !entry.file_type().is_file() {
             continue;
         }
@@ -3528,7 +4228,9 @@ fn install_xefg_from_archive(
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         if name.eq_ignore_ascii_case(XEFG_DLL_NAME)
             || (dll_path.is_none()
-                && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")))
+                && path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("dll")))
         {
             dll_path = Some(path.to_path_buf());
         } else if name.eq_ignore_ascii_case("LICENSE") || name.eq_ignore_ascii_case("LICENSE.txt") {
@@ -3542,8 +4244,9 @@ fn install_xefg_from_archive(
         .join("custom")
         .join("FakeMichau")
         .join("dlssg");
-    fs::create_dir_all(&custom_dir)
-        .map_err(|e| format!("Не удалось создать папку optiscaler\\custom\\FakeMichau\\dlssg: {e}"))?;
+    fs::create_dir_all(&custom_dir).map_err(|e| {
+        format!("Не удалось создать папку optiscaler\\custom\\FakeMichau\\dlssg: {e}")
+    })?;
 
     let root_dest = install_dir.join(XEFG_DLL_NAME);
     let custom_dest = custom_dir.join(XEFG_DLL_NAME);
@@ -3613,12 +4316,21 @@ pub(crate) fn install_xefg_impl(
 
     let (tag, asset_name, url) = match (asset_name_opt, download_url_opt) {
         (Some(an), Some(u)) if !an.trim().is_empty() && is_allowed_download_url(&u) => (
-            version.filter(|v| !v.trim().is_empty()).unwrap_or_else(|| an.clone()),
+            version
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| an.clone()),
             an,
             u,
         ),
         _ => {
-            emit_progress(app, "download", "Поиск последнего релиза dlssg-to-xefg…", 0, 0, 0.0);
+            emit_progress(
+                app,
+                "download",
+                "Поиск последнего релиза dlssg-to-xefg…",
+                0,
+                0,
+                0.0,
+            );
             match fetch_latest_xefg_asset() {
                 Ok(res) => res,
                 Err(err) => {
@@ -3642,7 +4354,14 @@ pub(crate) fn install_xefg_impl(
     if !cached_zip.is_file() {
         download_archive(&url, &cached_zip, app, &asset_name)?;
     }
-    emit_progress(app, "install", format!("Установка {XEFG_DLL_NAME} ({tag})…"), 0, 0, 0.0);
+    emit_progress(
+        app,
+        "install",
+        format!("Установка {XEFG_DLL_NAME} ({tag})…"),
+        0,
+        0,
+        0.0,
+    );
     install_xefg_from_archive(&install_dir, &cached_zip, &tag)
 }
 
@@ -3668,9 +4387,22 @@ pub(crate) fn uninstall_fg_modules_impl(exe_path: &str) -> Result<OptiActionResu
     }
     // Удаляем все возможные каталоги установки dlssg-to-xefg (актуальный FakeMichau и устаревшие)
     let custom_variants = [
-        install_dir.join("optiscaler").join("custom").join("FakeMichau").join("dlssg"),
-        install_dir.join("optiscaler").join("custom").join("dlssg-to-xefg").join("dlssg"),
-        install_dir.join("optiscaler").join("custom").join("fake").join("michau").join("dlssg"),
+        install_dir
+            .join("optiscaler")
+            .join("custom")
+            .join("FakeMichau")
+            .join("dlssg"),
+        install_dir
+            .join("optiscaler")
+            .join("custom")
+            .join("dlssg-to-xefg")
+            .join("dlssg"),
+        install_dir
+            .join("optiscaler")
+            .join("custom")
+            .join("fake")
+            .join("michau")
+            .join("dlssg"),
     ];
     for dir in &custom_variants {
         if dir.is_dir() {
@@ -3764,7 +4496,14 @@ pub(crate) async fn optiscaler_install_xefg(
         .map_err(|e| format!("Не удалось определить папку данных приложения: {e}"))?;
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        install_xefg_impl(&base_dir, &exe_path, version, asset_name, download_url, Some(&app_handle))
+        install_xefg_impl(
+            &base_dir,
+            &exe_path,
+            version,
+            asset_name,
+            download_url,
+            Some(&app_handle),
+        )
     })
     .await
     .map_err(|e| format!("Ошибка фоновой задачи: {e}"))?
@@ -3802,7 +4541,9 @@ pub(crate) async fn optiscaler_clear_cache(app: AppHandle) -> Result<OptiCacheIn
 }
 
 #[tauri::command]
-pub(crate) async fn optiscaler_pick_archive(window: WebviewWindow) -> Result<Option<String>, String> {
+pub(crate) async fn optiscaler_pick_archive(
+    window: WebviewWindow,
+) -> Result<Option<String>, String> {
     #[cfg(windows)]
     let owner = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
     #[cfg(not(windows))]
@@ -3810,7 +4551,11 @@ pub(crate) async fn optiscaler_pick_archive(window: WebviewWindow) -> Result<Opt
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
         {
-            crate::native_dialog::pick_file("Выберите архив OptiScaler (.7z / .zip)", &["7z", "zip"], owner)
+            crate::native_dialog::pick_file(
+                "Выберите архив OptiScaler (.7z / .zip)",
+                &["7z", "zip"],
+                owner,
+            )
         }
         #[cfg(not(windows))]
         {
@@ -3854,8 +4599,12 @@ mod tests {
         assert!(is_allowed_download_url(
             "https://github.com/optiscaler/OptiScaler/releases/download/v0.7.7/OptiScaler_0.7.7.7z"
         ));
-        assert!(!is_allowed_download_url("http://github.com/optiscaler/OptiScaler/file.7z"));
-        assert!(!is_allowed_download_url("https://evil.example/OptiScaler.7z"));
+        assert!(!is_allowed_download_url(
+            "http://github.com/optiscaler/OptiScaler/file.7z"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://evil.example/OptiScaler.7z"
+        ));
     }
 
     #[test]
@@ -3930,19 +4679,30 @@ mod tests {
         let archive_path = temp.path().join("OptiScaler_0.7.7.zip");
         make_test_zip(&archive_path, b"optiscaler-v077", DEFAULT_OPTISCALER_INI);
 
-        // Предварительно создаём локальный кэш streamline, чтобы тест проверял копирование и удаление в офлайне
+        // Предварительно создаём локальный кэш streamline и libxess_fg, чтобы тест проверял копирование и удаление в офлайне
         let cached_sl = temp.path().join("optiscaler").join("streamline");
         fs::create_dir_all(&cached_sl).unwrap();
         fs::write(cached_sl.join("sl.interposer.dll"), b"sl-interposer").unwrap();
         fs::write(cached_sl.join("nvngx_dlss.dll"), b"sl-dlss").unwrap();
+        let cached_xefg = temp.path().join("optiscaler").join("libxess_fg");
+        fs::create_dir_all(&cached_xefg).unwrap();
+        fs::write(cached_xefg.join("libxess_fg.dll"), b"custom-libxess-fg").unwrap();
 
         let inspected = inspect_game_impl(&game_dir.to_string_lossy()).unwrap();
         assert_eq!(inspected.engine, "Unreal Engine");
         assert_eq!(inspected.exes.len(), 1);
-        assert_eq!(inspected.selected_exe.as_deref(), Some(display_path(&exe_path).as_str()));
-        assert_eq!(inspected.detected_upscalers, vec!["DLSS".to_string(), "FSR".to_string()]);
+        assert_eq!(
+            inspected.selected_exe.as_deref(),
+            Some(display_path(&exe_path).as_str())
+        );
+        assert_eq!(
+            inspected.detected_upscalers,
+            vec!["DLSS".to_string(), "FSR".to_string()]
+        );
         assert!(!inspected.installed);
-        assert!(inspected.exes[0].existing_proxies.contains(&"dxgi.dll".to_string()));
+        assert!(inspected.exes[0]
+            .existing_proxies
+            .contains(&"dxgi.dll".to_string()));
 
         // Устанавливаем как dxgi.dll с резервным копированием существующего dxgi.dll
         let res = install_optiscaler_impl(
@@ -3967,12 +4727,34 @@ mod tests {
         )
         .unwrap();
         assert!(res.success);
-        assert_eq!(fs::read(bin_dir.join("dxgi.dll")).unwrap(), b"optiscaler-v077");
+        assert_eq!(
+            fs::read(bin_dir.join("dxgi.dll")).unwrap(),
+            b"optiscaler-v077"
+        );
         assert!(bin_dir.join("libxess.dll").is_file());
-        assert!(bin_dir.join("optiscaler").join("streamline").join("sl.interposer.dll").is_file());
-        assert!(temp.path().join("optiscaler").join("streamline").join("sl.interposer.dll").is_file());
-        assert!(bin_dir.join("optiscaler").join("plugins").join("OptiPatcher.asi").is_file());
-        assert!(fs::read_to_string(bin_dir.join(INI_FILE)).unwrap().contains("LoadAsiPlugins=true"));
+        assert!(bin_dir
+            .join("optiscaler")
+            .join("streamline")
+            .join("sl.interposer.dll")
+            .is_file());
+        assert_eq!(
+            fs::read(bin_dir.join("optiscaler").join("libxess_fg.dll")).unwrap(),
+            b"custom-libxess-fg"
+        );
+        assert!(temp
+            .path()
+            .join("optiscaler")
+            .join("streamline")
+            .join("sl.interposer.dll")
+            .is_file());
+        assert!(bin_dir
+            .join("optiscaler")
+            .join("plugins")
+            .join("OptiPatcher.asi")
+            .is_file());
+        assert!(fs::read_to_string(bin_dir.join(INI_FILE))
+            .unwrap()
+            .contains("LoadAsiPlugins=true"));
         let post_install = inspect_game_impl(&game_dir.to_string_lossy()).unwrap();
         assert!(!post_install.fg_plugins_installed);
         assert!(!post_install.mfg_unlocker_installed);
@@ -3995,19 +4777,33 @@ mod tests {
         )
         .unwrap();
         assert!(res2.success);
-        assert_eq!(fs::read(bin_dir.join("dxgi.dll")).unwrap(), b"original-reshade-dll");
-        assert_eq!(fs::read(bin_dir.join("winmm.dll")).unwrap(), b"optiscaler-v077");
+        assert_eq!(
+            fs::read(bin_dir.join("dxgi.dll")).unwrap(),
+            b"original-reshade-dll"
+        );
+        assert_eq!(
+            fs::read(bin_dir.join("winmm.dll")).unwrap(),
+            b"optiscaler-v077"
+        );
 
         // Удаление убирает winmm.dll, libxess.dll, OptiScaler.ini и манифест
         let unres = uninstall_optiscaler_impl(&exe_path.to_string_lossy()).unwrap();
         assert!(unres.success);
         assert!(!bin_dir.join("winmm.dll").exists());
         assert!(!bin_dir.join("libxess.dll").exists());
-        assert!(!bin_dir.join("optiscaler").join("streamline").join("sl.interposer.dll").exists());
+        assert!(!bin_dir
+            .join("optiscaler")
+            .join("streamline")
+            .join("sl.interposer.dll")
+            .exists());
+        assert!(!bin_dir.join("optiscaler").join("libxess_fg.dll").exists());
         assert!(!bin_dir.join("optiscaler").exists());
         assert!(!bin_dir.join(INI_FILE).exists());
         assert!(!bin_dir.join(MANIFEST_FILE).exists());
-        assert_eq!(fs::read(bin_dir.join("dxgi.dll")).unwrap(), b"original-reshade-dll");
+        assert_eq!(
+            fs::read(bin_dir.join("dxgi.dll")).unwrap(),
+            b"original-reshade-dll"
+        );
     }
 
     #[test]
@@ -4017,20 +4813,28 @@ mod tests {
         fs::create_dir_all(&game_dir).unwrap();
         let exe_path = game_dir.join("Game.exe");
         fs::write(&exe_path, vec![0u8; 2048]).unwrap();
-        fs::write(game_dir.join(INI_FILE), "[Plugins]\r\nLoadAsiPlugins=auto\r\n").unwrap();
+        fs::write(
+            game_dir.join(INI_FILE),
+            "[Plugins]\r\nLoadAsiPlugins=auto\r\n",
+        )
+        .unwrap();
 
         let zip_path = temp.path().join("MFGUnlocker-v1.7.3.zip");
         {
             let file = fs::File::create(&zip_path).unwrap();
             let mut zip = zip::ZipWriter::new(file);
-            zip.start_file("MFGUnlocker.dll", SimpleFileOptions::default()).unwrap();
+            zip.start_file("MFGUnlocker.dll", SimpleFileOptions::default())
+                .unwrap();
             zip.write_all(b"mfg-unlocker-binary").unwrap();
             zip.finish().unwrap();
         }
 
         let res = install_mfg_unlocker_from_archive(&game_dir, &zip_path, "v1.7.3").unwrap();
         assert!(res.success);
-        let asi = game_dir.join("optiscaler").join("plugins").join("MFGUnlocker.asi");
+        let asi = game_dir
+            .join("optiscaler")
+            .join("plugins")
+            .join("MFGUnlocker.asi");
         assert_eq!(fs::read(&asi).unwrap(), b"mfg-unlocker-binary");
         let ini = fs::read_to_string(game_dir.join(INI_FILE)).unwrap();
         assert!(ini.contains("LoadAsiPlugins=true"));
@@ -4044,7 +4848,11 @@ mod tests {
         let unres = uninstall_mfg_unlocker_impl(&exe_path.to_string_lossy()).unwrap();
         assert!(unres.success);
         assert!(!asi.exists());
-        assert!(!game_dir.join("optiscaler").join("plugins").join(".mfg-unlocker-version").exists());
+        assert!(!game_dir
+            .join("optiscaler")
+            .join("plugins")
+            .join(".mfg-unlocker-version")
+            .exists());
         let ini_after = fs::read_to_string(game_dir.join(INI_FILE)).unwrap();
         assert!(ini_after.contains("LoadAsiPlugins=auto"));
     }
@@ -4076,5 +4884,48 @@ mod tests {
         assert!(inspected.xefg_installed);
         assert_eq!(inspected.xefg_version.as_deref(), Some("build-17"));
         assert!(inspected.fg_plugins_installed);
+    }
+
+    #[test]
+    fn deep_upscaler_detection_finds_static_exe_and_blocks_none() {
+        let temp = tempfile::tempdir().unwrap();
+
+        // 1. Игра без апскейлеров (папка optiscaler/ не должна учитываться)
+        let plain = temp.path().join("PlainGame");
+        fs::create_dir_all(plain.join("optiscaler")).unwrap();
+        let plain_exe = plain.join("PlainGame.exe");
+        fs::write(&plain_exe, b"MZ plain game binary without upscalers").unwrap();
+        fs::write(plain.join("optiscaler").join("libxess.dll"), b"bundled").unwrap();
+        assert!(detect_upscalers_deep(&plain, &plain_exe).is_empty());
+
+        // 2. Статически слинкованный FSR 2 внутри .exe (без отдельной DLL)
+        let static_fsr = temp.path().join("StaticFsrGame");
+        fs::create_dir_all(&static_fsr).unwrap();
+        let fsr_exe = static_fsr.join("FsrGame.exe");
+        fs::write(&fsr_exe, b"MZ ... ffxFsr2ContextCreate ... shader").unwrap();
+        assert_eq!(
+            detect_upscalers_deep(&static_fsr, &fsr_exe),
+            vec!["FSR".to_string()]
+        );
+
+        // 3. UE-игра с ярлыком в Binaries/Win64 и DLSS в Plugins/DLSS
+        let ue_root = temp.path().join("UnrealGame");
+        let ue_bin = ue_root.join("UnrealGame").join("Binaries").join("Win64");
+        let ue_dlss = ue_root
+            .join("UnrealGame")
+            .join("Plugins")
+            .join("DLSS")
+            .join("Binaries")
+            .join("Win64");
+        fs::create_dir_all(ue_root.join("Engine")).unwrap();
+        fs::create_dir_all(&ue_bin).unwrap();
+        fs::create_dir_all(&ue_dlss).unwrap();
+        let ue_exe = ue_bin.join("UnrealGame-Win64-Shipping.exe");
+        fs::write(&ue_exe, b"MZ ue shipping binary").unwrap();
+        fs::write(ue_dlss.join("nvngx_dlss.dll"), b"dlss").unwrap();
+        assert_eq!(
+            detect_upscalers_deep(&ue_exe, &ue_exe),
+            vec!["DLSS".to_string()]
+        );
     }
 }

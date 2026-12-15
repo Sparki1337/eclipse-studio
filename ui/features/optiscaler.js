@@ -53,7 +53,7 @@
     detail: false,
     inspecting: false,
     operating: false,
-    channel: readStorage("optiChannel", "stable") === "nightly" ? "nightly" : "stable",
+    channel: readStorage("optiChannel", "nightly") === "stable" ? "stable" : "nightly",
     releases: { stable: [], nightly: [] },
     releasesLoaded: { stable: false, nightly: false },
     releasesLoading: { stable: false, nightly: false },
@@ -70,6 +70,9 @@
     xefgReleasesError: "",
     selectedXefgTag: "",
     cache: { sizeBytes: 0, fileCount: 0, loaded: false },
+    batchUpdating: false,
+    batchCancelled: false,
+    batchPrefix: "",
     localArchivePath: "",
     game: null,
     selectedExe: "",
@@ -240,6 +243,273 @@
     custom: "DIR",
   };
 
+  function getBadgeUpdates(badge) {
+    if (!badge?.installed) return [];
+    const updates = [];
+    if (badge.version) {
+      const ch = badge.channel === "stable" ? "stable" : "nightly";
+      const latest = state.releases[ch]?.[0]?.tag;
+      if (latest && badge.version.trim().toLowerCase() !== latest.toLowerCase()) {
+        updates.push({ label: "OptiScaler", channel: ch, from: badge.version, to: latest });
+      }
+    }
+    if (badge.mfgVersion) {
+      const latestMfg = state.mfgReleases?.[0]?.tag;
+      if (latestMfg && badge.mfgVersion.trim().toLowerCase() !== latestMfg.toLowerCase()) {
+        updates.push({ label: "MFG", from: badge.mfgVersion, to: latestMfg });
+      }
+    }
+    if (badge.xefgVersion) {
+      const latestXefg = state.xefgReleases?.[0]?.tag;
+      if (latestXefg && badge.xefgVersion.trim().toLowerCase() !== latestXefg.toLowerCase()) {
+        updates.push({ label: "dlssg-to-xefg", from: badge.xefgVersion, to: latestXefg });
+      }
+    }
+    return updates;
+  }
+
+  function getOutdatedGames() {
+    return state.games.filter((g) => getBadgeUpdates(state.badges.get(g.gameDir)).length > 0);
+  }
+
+  function batchBlocked() {
+    return state.operating || state.libraryScanning || state.inspecting || state.batchUpdating ||
+      state.releasesLoading.nightly || state.releasesLoading.stable || state.mfgReleasesLoading || state.xefgReleasesLoading;
+  }
+
+  function renderUpdateAllButton() {
+    const btn = $("opti-update-all-btn");
+    const label = $("opti-update-all-label");
+    if (!btn) return;
+    const count = getOutdatedGames().length;
+    btn.classList.toggle("hidden", count === 0);
+    btn.disabled = !count || batchBlocked();
+    for (const id of ["opti-library-scan", "opti-library-folder"]) {
+      const control = $(id);
+      if (control) control.disabled = state.libraryScanning || state.batchUpdating;
+    }
+    if (label) {
+      label.textContent = state.batchUpdating
+        ? t("Обновление…", "Updating…")
+        : t(`Обновить все (${count})`, `Update all (${count})`);
+    }
+  }
+
+  function setBatchProgress(visible, text = "", meta = "", percent = null) {
+    const wrap = $("opti-batch-progress");
+    const textEl = $("opti-batch-text");
+    const metaEl = $("opti-batch-meta");
+    const bar = $("opti-batch-bar");
+    if (!wrap) return;
+    wrap.classList.toggle("hidden", !visible);
+    if (!visible) return;
+    if (textEl) textEl.textContent = text;
+    if (metaEl) metaEl.textContent = meta;
+    if (bar) {
+      if (percent === null || percent === undefined) bar.removeAttribute("value");
+      else bar.value = Math.max(0, Math.min(100, percent));
+    }
+  }
+
+  async function updateAllOutdatedGames() {
+    if (!invoke || batchBlocked()) return;
+    const targets = getOutdatedGames();
+    if (!targets.length) return;
+
+    state.batchUpdating = true;
+    state.batchCancelled = false;
+    state.operating = true;
+    reportBusy("opti-batch-update", true);
+    renderLibrary();
+    renderCacheInfo();
+
+    const cancelBtn = $("opti-batch-cancel");
+    if (cancelBtn) {
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = t("Отменить", "Cancel");
+    }
+
+    const latestMfg = state.mfgReleases?.[0] || null;
+    const latestXefg = state.xefgReleases?.[0] || null;
+
+    let updatedCount = 0;
+    const failedNames = [];
+
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        if (state.batchCancelled) break;
+        const game = targets[i];
+        const badge = state.badges.get(game.gameDir);
+        const updates = getBadgeUpdates(badge);
+        if (!updates.length) continue;
+
+        const prefix = `[${i + 1}/${targets.length}] ${game.name}`;
+        state.batchPrefix = prefix;
+        const basePct = Math.round((i / targets.length) * 100);
+        setBatchProgress(
+          true,
+          t(`${prefix}: чтение настроек…`, `${prefix}: reading config…`),
+          `${i + 1}/${targets.length}`,
+          basePct
+        );
+
+        try {
+          const inspected = await invoke("optiscaler_inspect", { path: game.gameDir });
+          if (state.batchCancelled) break;
+          const exePath = inspected?.selectedExe || inspected?.exes?.[0]?.path;
+          if (!exePath || !inspected.installed) {
+            failedNames.push(game.name);
+            continue;
+          }
+
+          const preservedConfig = {
+            gpuPreset: "auto",
+            upscaler: "auto",
+            spoofing: inspected.config?.spoofing || "auto",
+            shortcutKey: normalizeShortcutKey(inspected.config?.shortcutKey || "0x2D"),
+            overlayMenu: inspected.config?.overlayMenu !== false,
+            showFps: Boolean(inspected.config?.showFps),
+            fgEnabled: inspected.config?.fgEnabled || "auto",
+            fgInput: inspected.config?.fgInput || "auto",
+            fgOutput: inspected.config?.fgOutput || "auto",
+            fgNvgx: inspected.config?.fgNvgx || "auto",
+            loadAsiPlugins: true,
+            logToFile: Boolean(inspected.config?.logToFile),
+          };
+          const proxyDll = PROXIES.includes((inspected.installedProxy || "").toLowerCase())
+            ? inspected.installedProxy.toLowerCase()
+            : inspected.isVulkan
+              ? "winmm.dll"
+              : "dxgi.dll";
+
+          const currentChannel = inspected.installedChannel === "stable" ? "stable" : "nightly";
+          const current = getBadgeUpdates({
+            installed: inspected.installed,
+            version: inspected.installedVersion,
+            channel: currentChannel,
+            mfgVersion: inspected.mfgUnlockerVersion,
+            xefgVersion: inspected.xefgVersion,
+          });
+          const pending = updates.filter((u) => current.some((c) => c.label === u.label && c.from === u.from));
+          if (!pending.length) continue;
+          const needOpti = pending.some((u) => u.label === "OptiScaler");
+          const needMfg = pending.some((u) => u.label === "MFG");
+          const needXefg = pending.some((u) => u.label === "dlssg-to-xefg");
+          const latestOpti = state.releases[currentChannel]?.[0] || null;
+
+          if (needOpti && latestOpti) {
+            setBatchProgress(
+              true,
+              `${prefix}: OptiScaler ${latestOpti.tag}…`,
+              `${i + 1}/${targets.length}`,
+              null
+            );
+            await invoke("optiscaler_install", {
+              request: {
+                exePath,
+                channel: currentChannel,
+                version: latestOpti.tag,
+                assetName: latestOpti.assetName,
+                downloadUrl: latestOpti.downloadUrl,
+                localArchivePath: null,
+                proxyDll,
+                config: preservedConfig,
+              },
+            });
+            latestOpti.cached = true;
+          }
+          if (state.batchCancelled) break;
+
+          if (needMfg && latestMfg) {
+            setBatchProgress(
+              true,
+              `${prefix}: MFG Unlocker ${latestMfg.tag}…`,
+              `${i + 1}/${targets.length}`,
+              null
+            );
+            await invoke("optiscaler_install_mfg_unlocker", {
+              exePath,
+              version: latestMfg.tag,
+              assetName: latestMfg.assetName,
+              downloadUrl: latestMfg.downloadUrl,
+            });
+            latestMfg.cached = true;
+          }
+          if (state.batchCancelled) break;
+
+          if (needXefg && latestXefg) {
+            setBatchProgress(
+              true,
+              `${prefix}: dlssg-to-xefg ${latestXefg.tag}…`,
+              `${i + 1}/${targets.length}`,
+              null
+            );
+            await invoke("optiscaler_install_xefg", {
+              exePath,
+              version: latestXefg.tag,
+              assetName: latestXefg.assetName,
+              downloadUrl: latestXefg.downloadUrl,
+            });
+            latestXefg.cached = true;
+          }
+
+          if (needMfg || needXefg) {
+            await invoke("optiscaler_save_config", {
+              request: { exePath, config: preservedConfig },
+            });
+          }
+
+          updatedCount += 1;
+        } catch (err) {
+          const msg = errorText(err);
+          if (msg.includes("отменена") || state.batchCancelled) {
+            state.batchCancelled = true;
+            break;
+          }
+          failedNames.push(game.name);
+        }
+      }
+
+      if (state.batchCancelled) {
+        toast(
+          updatedCount > 0
+            ? t(`Массовое обновление отменено (успело обновиться: ${updatedCount})`, `Batch update cancelled (updated: ${updatedCount})`)
+            : t("Массовое обновление отменено", "Batch update cancelled"),
+          "warning"
+        );
+      } else if (failedNames.length) {
+        toast(
+          t(
+            `Обновлено игр: ${updatedCount}. Ошибки: ${failedNames.join(", ")}`,
+            `Updated games: ${updatedCount}. Errors: ${failedNames.join(", ")}`
+          ),
+          "warning"
+        );
+      } else if (updatedCount > 0) {
+        toast(
+          t(`Обновлено игр: ${updatedCount} (настройки FG и Proxy сохранены)`, `Updated games: ${updatedCount} (FG settings & Proxy preserved)`),
+          "success"
+        );
+      }
+    } finally {
+      // Держим блокировку массового обновления до перечитывания бейджей, включая отмену
+      try {
+        const badges = await invoke("optiscaler_scan_badges", { gameDirs: state.games.map((g) => g.gameDir) });
+        state.badges.clear();
+        (badges || []).forEach((b) => state.badges.set(b.gameDir, b));
+      } catch (_) {}
+      state.batchUpdating = false;
+      state.batchCancelled = false;
+      state.batchPrefix = "";
+      state.operating = false;
+      setBatchProgress(false);
+      reportBusy("opti-batch-update", false);
+      refreshCacheInfo();
+      renderLibrary();
+      renderCacheInfo();
+    }
+  }
+
   function launcherLabel(launcher, fallback) {
     if (launcher === "custom") return t("Папка пользователя", "Custom Folder");
     return fallback || launcher;
@@ -264,6 +534,7 @@
 
     clearCovers();
     list.replaceChildren();
+    renderUpdateAllButton();
 
     if (!state.libraryScanned) {
       list.classList.add("hidden");
@@ -335,7 +606,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "dlc-library-game";
-        btn.disabled = state.inspecting;
+        btn.disabled = state.inspecting || state.batchUpdating;
 
         const cover = document.createElement("div");
         cover.className = "dlc-library-cover";
@@ -396,6 +667,12 @@
           techPill.textContent = tech;
           badgeRow.appendChild(techPill);
         }
+        if (badge?.isVulkan) {
+          const vkPill = document.createElement("span");
+          vkPill.className = "opti-tech-badge vulkan";
+          vkPill.textContent = "Vulkan";
+          badgeRow.appendChild(vkPill);
+        }
         if (badge?.installed) {
           const chip = document.createElement("span");
           chip.className = "opti-library-badge";
@@ -403,6 +680,16 @@
             ? `OptiScaler ${badge.version}${badge.proxyDll ? ` · ${badge.proxyDll}` : ""}`
             : t("OptiScaler установлен", "OptiScaler installed");
           badgeRow.appendChild(chip);
+
+          const updates = getBadgeUpdates(badge);
+          if (updates.length) {
+            const updChip = document.createElement("span");
+            updChip.className = "opti-update-badge";
+            const names = updates.map((u) => u.label).join(", ");
+            updChip.textContent = t(`↑ Обновление: ${names}`, `↑ Update: ${names}`);
+            updChip.title = updates.map((u) => `${u.label}: ${u.from} → ${u.to}`).join("\n");
+            badgeRow.appendChild(updChip);
+          }
         }
         if (badgeRow.children.length) copy.appendChild(badgeRow);
 
@@ -421,11 +708,10 @@
   }
 
   async function scanSteamLibrary() {
-    if (!invoke || state.libraryScanning) return;
+    if (!invoke || state.libraryScanning || state.batchUpdating) return;
     state.libraryScanning = true;
     reportBusy("opti-library-scan", true);
-    const btn = $("opti-library-scan");
-    if (btn) btn.disabled = true;
+    renderUpdateAllButton();
     const status = $("opti-library-status");
     if (status) {
       status.textContent = t(
@@ -489,7 +775,7 @@
     } finally {
       state.libraryScanning = false;
       reportBusy("opti-library-scan", false);
-      if (btn) btn.disabled = false;
+      renderUpdateAllButton();
     }
   }
 
@@ -868,6 +1154,7 @@
     } finally {
       state.mfgReleasesLoading = false;
       renderMfgReleases();
+      if (state.libraryScanned) renderLibrary();
     }
   }
 
@@ -886,6 +1173,7 @@
     } finally {
       state.xefgReleasesLoading = false;
       renderXefgReleases();
+      if (state.libraryScanned) renderLibrary();
     }
   }
 
@@ -904,6 +1192,7 @@
     } finally {
       state.releasesLoading[channel] = false;
       renderReleases();
+      if (state.libraryScanned) renderLibrary();
     }
   }
 
@@ -938,10 +1227,23 @@
       dest.textContent = exe?.installDir ? `${exe.installDir}\\${state.proxy}` : "—";
     }
     if (note) {
+      const isVulkan = Boolean(state.game?.isVulkan);
       if (conflicts.has(state.proxy.toLowerCase())) {
         note.textContent = t(
           `В папке уже есть сторонний ${state.proxy}. Перед заменой будет создана резервная копия в .cgs-optiscaler-backup, либо выберите другой proxy DLL.`,
           `A foreign ${state.proxy} already exists in this folder. A backup will be saved in .cgs-optiscaler-backup before replacing, or choose another proxy DLL.`
+        );
+        note.className = "opti-note warning";
+      } else if (isVulkan && state.proxy.toLowerCase() === "winmm.dll") {
+        note.textContent = t(
+          "Обнаружена игра на Vulkan — автоматически выбран winmm.dll для корректной работы OptiScaler и всех функций плагинов.",
+          "Vulkan game detected — winmm.dll selected automatically so OptiScaler and all plugin features work properly."
+        );
+        note.className = "opti-note opti-note-info";
+      } else if (isVulkan) {
+        note.textContent = t(
+          "Обнаружена игра на Vulkan — с dxgi.dll OptiScaler и плагины могут не работать. Рекомендуется выбрать winmm.dll.",
+          "Vulkan game detected — OptiScaler and plugins may not work with dxgi.dll. Selecting winmm.dll is recommended."
         );
         note.className = "opti-note warning";
       } else {
@@ -1052,7 +1354,7 @@
     if (tags) {
       tags.replaceChildren();
       const list = game.detectedUpscalers || [];
-      if (!list.length) {
+      if (!list.length && !game.isVulkan) {
         const span = document.createElement("span");
         span.className = "opti-upscaler-tag";
         span.textContent = t("Встроенные апскейлеры не обнаружены", "No built-in upscalers detected");
@@ -1064,6 +1366,12 @@
           span.textContent = label;
           tags.appendChild(span);
         });
+        if (game.isVulkan) {
+          const vk = document.createElement("span");
+          vk.className = "opti-tech-badge vulkan";
+          vk.textContent = "Vulkan";
+          tags.appendChild(vk);
+        }
       }
     }
 
@@ -1116,6 +1424,7 @@
   async function inspectGame(path, displayName = "", selectedExe = null) {
     if (!invoke || !path || state.inspecting) return;
     state.inspecting = true;
+    renderUpdateAllButton();
     reportBusy("opti-inspect", true);
     try {
       const result = await invoke("optiscaler_inspect", { path, selectedExe });
@@ -1123,7 +1432,11 @@
       state.game = result;
       state.selectedExe = result.selectedExe || result.exes?.[0]?.path || "";
       const detectedProxy = (result.installedProxy || "").toLowerCase();
-      state.proxy = PROXIES.includes(detectedProxy) ? detectedProxy : "dxgi.dll";
+      state.proxy = PROXIES.includes(detectedProxy)
+        ? detectedProxy
+        : result.isVulkan
+          ? "winmm.dll"
+          : "dxgi.dll";
       if (result.config) {
         state.config = {
           gpuPreset: "auto",
@@ -1150,6 +1463,7 @@
       toast(errorText(err), "error");
     } finally {
       state.inspecting = false;
+      renderUpdateAllButton();
       reportBusy("opti-inspect", false);
     }
   }
@@ -1188,6 +1502,7 @@
     renderPresetButtons();
     renderFgModulesControls();
     renderCacheInfo();
+    renderUpdateAllButton();
   }
 
   function refreshBadgesAsync() {
@@ -1582,6 +1897,19 @@
     $("opti-library-scan")?.addEventListener("click", scanSteamLibrary);
     $("opti-cache-clear")?.addEventListener("click", clearCache);
     $("opti-library-search")?.addEventListener("input", renderLibrary);
+    $("opti-update-all-btn")?.addEventListener("click", updateAllOutdatedGames);
+    $("opti-batch-cancel")?.addEventListener("click", async () => {
+      if (!state.batchUpdating) return;
+      state.batchCancelled = true;
+      const btn = $("opti-batch-cancel");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = t("Отменяем…", "Cancelling…");
+      }
+      try {
+        await invoke?.("optiscaler_cancel_install");
+      } catch (_) {}
+    });
     $("opti-library-folder")?.addEventListener("click", async () => {
       if (!invoke) return;
       try {
@@ -1788,6 +2116,16 @@
       listen("optiscaler:progress", ({ payload }) => {
         if (!state.operating || !payload) return;
         const { phase, message, downloaded, total, percent, speedBps } = payload;
+        if (state.batchUpdating) {
+          const prefix = state.batchPrefix ? `${state.batchPrefix}: ` : "";
+          if (phase === "download" && total > 0) {
+            const speedMb = speedBps > 0 ? ` · ${(speedBps / (1024 * 1024)).toFixed(1)} MB/s` : "";
+            setBatchProgress(true, `${prefix}${message || t("Загрузка…", "Downloading…")}`, `${Math.round(percent)}%${speedMb}`, percent);
+          } else if (message) {
+            setBatchProgress(true, `${prefix}${message}`, "", null);
+          }
+          return;
+        }
         if (phase === "download" && total > 0) {
           const speedMb = speedBps > 0 ? ` · ${(speedBps / (1024 * 1024)).toFixed(1)} MB/s` : "";
           const meta = `${formatSize(downloaded)} / ${formatSize(total)} (${Math.round(percent)}%)${speedMb}`;
@@ -1805,6 +2143,7 @@
       if (detail === "optiscaler") {
         refreshCacheInfo();
         if (!state.releasesLoaded[state.channel]) loadReleases(state.channel, false);
+        if (!state.releasesLoaded.nightly) loadReleases("nightly", false);
         if (!state.mfgReleasesLoaded) loadMfgReleases(false);
         if (!state.xefgReleasesLoaded) loadXefgReleases(false);
         if (!state.libraryScanned) scanSteamLibrary();

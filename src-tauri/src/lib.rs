@@ -378,6 +378,11 @@ pub fn run_update_helper() -> Option<i32> {
     updates::helper_main()
 }
 
+/// Мгновенное открытие папки игры из контекстного меню без инициализации WebView2
+pub fn handle_instant_cli_action() -> bool {
+    context_menu::try_handle_instant_cli_action()
+}
+
 pub fn run() {
     updates::init_launch_context();
     let context_payload = context_menu::parse_context_launch_args();
@@ -552,6 +557,8 @@ pub fn run() {
             optiscaler::optiscaler_pick_archive,
             context_menu::context_menu_status,
             context_menu::context_menu_set_enabled,
+            context_menu::context_menu_config,
+            context_menu::set_context_menu_config,
             context_menu::context_launch_info,
             context_menu::context_launch_run,
         ])
@@ -563,7 +570,7 @@ pub fn run() {
                     key_menu::install(&window);
                     let _ = window.set_title(&format!("Eclipse Studio · {badge}"));
                     let _ = window.set_min_size(Some(tauri::LogicalSize::new(460.0, 300.0)));
-                    let _ = window.set_size(tauri::LogicalSize::new(520.0, 360.0));
+                    let _ = window.set_size(tauri::LogicalSize::new(520.0, 390.0));
                     let _ = window.set_resizable(false);
                     let _ = window.center();
                     let win = window.clone();

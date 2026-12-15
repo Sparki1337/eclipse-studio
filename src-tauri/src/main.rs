@@ -7,5 +7,9 @@ fn main() {
     if let Some(code) = eclipse_studio_lib::run_update_helper() {
         std::process::exit(code);
     }
+    // Мгновенные CLI-действия контекстного меню (открытие папки игры) до запуска WebView2
+    if eclipse_studio_lib::handle_instant_cli_action() {
+        std::process::exit(0);
+    }
     eclipse_studio_lib::run();
 }

@@ -175,7 +175,7 @@
       <div class="titlebar-brand" data-tauri-drag-region>
         <div class="mini-mark" data-tauri-drag-region><span class="eclipse-mark" aria-hidden="true" data-tauri-drag-region></span></div>
         <span data-tauri-drag-region>Eclipse Studio</span>
-        <span class="titlebar-version" data-tauri-drag-region>10.5.0</span>
+        <span class="titlebar-version" data-tauri-drag-region>11.0.0</span>
       </div>
       <button class="titlebar-search" id="titlebar-search" type="button" aria-label="Быстрый поиск" aria-keyshortcuts="Control+K">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -268,7 +268,7 @@
           <div class="home-hero premium-panel">
             <div class="home-glow"></div>
             <div class="hero-copy">
-              <span class="hero-kicker">ECLIPSE STUDIO 10.5.0</span>
+              <span class="hero-kicker">ECLIPSE STUDIO 11.0.0</span>
               <h2>Ваша игровая<br/><span>лаборатория.</span></h2>
               <p>Единое пространство для настройки игр, управления сетевыми компонентами и будущих инструментов.</p>
             </div>
@@ -405,7 +405,7 @@
           <section class="premium-panel dlc-library-panel" id="dlc-library-panel">
             <div class="dlc-panel-heading"><div><span class="coming-label">БИБЛИОТЕКА STEAM</span><h3>Установленные игры</h3><p id="dlc-library-status">Нажмите «Сканировать», чтобы найти игры во всех библиотеках Steam.</p></div><span class="dlc-config-chip" id="dlc-library-count">0</span></div>
             <div class="dlc-library-tools"><input id="dlc-library-search" placeholder="Поиск установленной игры…" type="search"/><button class="dlc-button" id="dlc-library-folder"><svg viewBox="0 0 20 20"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.5l1.8 2H16A1.5 1.5 0 0 1 17.5 7.5v8a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M10 9v5m-2.5-2.5h5"/></svg><span>Добавить библиотеку</span></button></div>
-            <div class="dlc-library-empty" id="dlc-library-empty"><span><svg viewBox="0 0 24 24" style="width:40px;height:40px;color:var(--accent);stroke-width:1.6"><line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="6"/></svg></span><h3>Ваша библиотека игр</h3></div>
+            <div class="dlc-library-empty" id="dlc-library-empty"><span><svg viewBox="0 0 24 24" style="width:28px;height:28px;color:var(--accent);stroke-width:1.6"><line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="6"/></svg></span><h3>Ваша библиотека игр</h3></div>
             <div class="dlc-game-list hidden" id="dlc-game-list"></div>
           </section>
 
@@ -543,27 +543,94 @@
       </section>
 
       <section class="view" id="view-lua" data-view-panel="lua">
-        <div class="saves-layout">
-          <section class="premium-panel saves-hero">
-            <div>
-              <h2>Eclipse Manifest</h2>
-              <p>Добавляйте игры прямо в библиотеку Steam. Перетащите файлы <code>.lua</code>, <code>.manifest</code> или <code>.zip</code> — программа сама разложит их по нужным папкам Steam. Затем перезапустите Steam, и игра появится в клиенте.</p>
+        <div class="hv-module-tabs lua-module-tabs" role="tablist" aria-label="Eclipse Manifest">
+          <button type="button" class="active" role="tab" id="lua-tab-games" aria-selected="true" aria-controls="lua-library">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="6"/></svg>
+            <span>Игры</span>
+          </button>
+          <button type="button" role="tab" id="lua-tab-settings" aria-selected="false" tabindex="-1" aria-controls="lua-settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Настройки Steam</span>
+          </button>
+        </div>
+
+        <div id="lua-library" role="tabpanel" aria-labelledby="lua-tab-games" class="saves-layout">
+          <section class="premium-panel saves-hero lua-find-panel">
+            <div class="lua-search-wrap">
+              <div class="path-entry lua-search-entry">
+                <svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 4 4"/></svg>
+                <input id="lua-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="Введите название игры или AppID…" />
+                <span class="lua-search-spin hidden" id="lua-search-spin"></span>
+              </div>
+              <div class="lua-search-dropdown hidden" id="lua-search-dropdown"></div>
             </div>
+            <button class="secondary-button" id="lua-browse-button" type="button"><svg viewBox="0 0 20 20"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.5l1.8 2H16A1.5 1.5 0 0 1 17.5 7.5v8a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z"/></svg><span>Добавить .lua / .zip</span></button>
             <button class="install-button" id="lua-restart-button" data-scale-skip><span>Перезапустить Steam</span><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
+            <div class="lua-heading-tools">
+              <label class="lua-autoupdate"><span class="switch"><input type="checkbox" id="lua-auto-update" checked /><i></i></span><small>Автообновление игр</small></label>
+              <span class="hubcap-limit-badge hidden" id="hubcap-limit-badge">HubCap: 0/25 · осталось 25</span>
+              <p class="lua-find-hint">Для добавления перетащите файлы <code>.lua</code>, <code>.manifest</code> или <code>.zip</code> в окно. После изменений перезапустите Steam.</p>
+            </div>
           </section>
 
-          <div class="lua-status-grid">
-            <article class="premium-panel save-stat"><small>LUA НА БОРТУ</small><strong id="lua-count">0</strong><span>добавлено через программу</span></article>
-            <article class="premium-panel lua-steam-card">
-              <small>РАСПОЛОЖЕНИЕ STEAM</small>
-              <div class="lua-steam-row">
-                <svg class="steam-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/></svg>
-                <input id="lua-steam-path" type="text" spellcheck="false" placeholder="Steam не найден" />
-                <button class="ghost-button" id="lua-steam-browse">Изменить</button>
+          <section class="premium-panel save-browser">
+            <div class="save-browser-header">
+              <div>
+                <span class="coming-label">БИБЛИОТЕКА ЗАГРУЗЧИКА</span>
+                <h3 class="lua-library-title">Добавленные игры <span class="lua-count-chip" id="lua-count">0</span></h3>
+                <p>Отключайте, обновляйте или удаляйте игры. После изменений перезапустите Steam.</p>
               </div>
-              <span id="lua-steam-hint">Определяется автоматически из реестра</span>
-            </article>
-          </div>
+              <div class="save-selection-actions lua-library-tools">
+                <!-- Поиск только по уже добавленным играм: фильтрует карточки без запросов к сервисам -->
+                <div class="files-search lua-library-search" role="search">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 4 4"/></svg>
+                  <input id="lua-library-search" type="text" autocomplete="off" spellcheck="false" placeholder="Поиск по играм…" title="Поиск по названию или AppID" aria-label="Поиск по добавленным играм" aria-controls="lua-games" />
+                  <button type="button" class="lua-library-search-clear hidden" id="lua-library-search-clear" aria-label="Очистить поиск" title="Очистить поиск"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+                </div>
+                <span class="lua-library-found hidden" id="lua-library-found" aria-live="polite"></span>
+                <label class="lua-external-toggle" title="Показывать игры, добавленные другими инструментами: LuaTools, SteamTools и прочими">
+                  <span class="switch"><input type="checkbox" id="lua-show-external" checked /><i></i></span>
+                  <small>Сторонние добавления</small>
+                  <b class="lua-external-count hidden" id="lua-external-count">0</b>
+                </label>
+                <div class="files-view-toggle lua-view-toggle" role="group" aria-label="Режим отображения игр">
+                  <button type="button" class="files-view-btn lua-view-btn active" id="lua-view-grid" data-lua-mode="grid" title="Плитка (сетка)" aria-pressed="true">
+                    <svg viewBox="0 0 16 16"><rect width="5" height="5" x="2" y="2" rx="1.5"/><rect width="5" height="5" x="9" y="2" rx="1.5"/><rect width="5" height="5" x="2" y="9" rx="1.5"/><rect width="5" height="5" x="9" y="9" rx="1.5"/></svg>
+                  </button>
+                  <button type="button" class="files-view-btn lua-view-btn" id="lua-view-list" data-lua-mode="list" title="Компактный список" aria-pressed="false">
+                    <svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg>
+                  </button>
+                </div>
+                <button class="ghost-button" id="lua-refresh-button">Обновить</button>
+              </div>
+            </div>
+            <div class="save-empty" id="lua-empty">
+              <span><svg viewBox="0 0 32 32"><path d="m23 20 5-4-5-4M9 12l-5 4 5 4M19 6l-6 20"/></svg></span>
+              <h3>Пока ничего не добавлено</h3>
+              <p>Перетащите файлы игры в окно или выберите игру через поиск выше, чтобы добавить её в Steam.</p>
+              <p class="lua-external-hint hidden" id="lua-empty-external">Сторонние добавления скрыты. Включите галочку выше, чтобы увидеть игры из LuaTools и других инструментов.</p>
+            </div>
+            <!-- Фильтр не нашёл совпадений: список скрыт, но игры никуда не делись -->
+            <div class="save-empty lua-filter-empty hidden" id="lua-filter-empty">
+              <span><svg viewBox="0 0 32 32"><circle cx="14" cy="14" r="9"/><path d="m21 21 7 7"/></svg></span>
+              <h3>Ничего не найдено</h3>
+              <p>Среди добавленных игр нет совпадений с запросом. Попробуйте другое название или AppID.</p>
+              <button class="ghost-button" id="lua-filter-reset">Очистить поиск</button>
+            </div>
+            <div class="lua-games hidden" id="lua-games" data-i18n-skip></div>
+          </section>
+        </div>
+
+        <div id="lua-settings" class="saves-layout" role="tabpanel" aria-labelledby="lua-tab-settings" hidden>
+          <article class="premium-panel lua-steam-card">
+            <small>РАСПОЛОЖЕНИЕ STEAM</small>
+            <div class="lua-steam-row">
+              <svg class="steam-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/></svg>
+              <input id="lua-steam-path" type="text" spellcheck="false" placeholder="Steam не найден" />
+              <button class="ghost-button" id="lua-steam-browse">Изменить</button>
+            </div>
+            <span id="lua-steam-hint">Определяется автоматически из реестра</span>
+          </article>
 
           <section class="premium-panel millennium-panel">
             <div class="millennium-plugin-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:24px;height:24px;color:var(--accent)"><path d="M19.439 7.85c0-1.57.8-2.32 1.48-2.96A1 1 0 0 0 20 3.22a5 5 0 0 0-5.88.58c-.64.68-1.39 1.48-2.96 1.48s-2.32-.8-2.96-1.48A5 5 0 0 0 2.32 9.68c.68.64 1.48 1.39 1.48 2.96s-.8 2.32-1.48 2.96A5 5 0 0 0 8.2 21.48c.64-.68 1.39-1.48 2.96-1.48s2.32.8 2.96 1.48A5 5 0 0 0 20 15.68c-.68-.64-1.48-1.39-1.48-2.96s.8-2.32 1.48-2.96A1 1 0 0 0 19.439 7.85z"/></svg></div>
@@ -680,72 +747,6 @@
             </div>
           </section>
 
-          <section class="premium-panel path-panel lua-find-panel">
-            <div class="section-heading">
-              <span class="step-index">01</span>
-              <div><h3>Найдите и получите игру</h3><p>Введите название или AppID — выберите игру, и манифесты автоматически попадут в нужные папки Steam.</p></div>
-              <div class="lua-heading-tools">
-                <span class="hubcap-limit-badge hidden" id="hubcap-limit-badge">HubCap: 0/25 · осталось 25</span>
-                <label class="lua-autoupdate"><span class="switch"><input type="checkbox" id="lua-auto-update" checked /><i></i></span><small>Автообновление игр</small></label>
-              </div>
-            </div>
-            <div class="lua-search-wrap">
-              <div class="path-entry lua-search-entry">
-                <svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 4 4"/></svg>
-                <input id="lua-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="Введите название игры или AppID…" />
-                <span class="lua-search-spin hidden" id="lua-search-spin"></span>
-              </div>
-              <div class="lua-search-dropdown hidden" id="lua-search-dropdown"></div>
-            </div>
-          </section>
-
-          <section class="premium-panel path-panel">
-            <div class="section-heading">
-              <span class="step-index">02</span>
-              <div><h3>Или добавьте файлы вручную</h3><p>Файлы автоматически помещаются в нужные папки Steam (<code>config/lua</code>, <code>depotcache</code>).</p></div>
-            </div>
-            <div class="drop-zone" id="lua-drop-zone">
-              <span class="folder-illustration"><svg viewBox="0 0 48 48"><path d="M6 14a3 3 0 0 1 3-3h8l4 4h18a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><path d="M24 33V21m-5 5 5-5 5 5"/></svg></span>
-              <div class="path-copy"><strong>Перетащите сюда .lua, .manifest или .zip</strong><span>они автоматически попадут в нужные папки Steam</span></div>
-              <button class="secondary-button" id="lua-browse-button"><svg viewBox="0 0 20 20"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.5l1.8 2H16A1.5 1.5 0 0 1 17.5 7.5v8a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z"/></svg>Обзор файлов</button>
-            </div>
-          </section>
-
-          <section class="premium-panel save-browser">
-            <div class="save-browser-header">
-              <div><span class="coming-label">БИБЛИОТЕКА ЗАГРУЗЧИКА</span><h3>Добавленные игры</h3><p>Отключайте, удаляйте или обновляйте список. После изменений перезапустите Steam.</p></div>
-              <div class="save-selection-actions lua-library-tools">
-                <!-- Поиск только по уже добавленным играм: фильтрует карточки без запросов к сервисам -->
-                <div class="files-search lua-library-search" role="search">
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 4 4"/></svg>
-                  <input id="lua-library-search" type="text" autocomplete="off" spellcheck="false" placeholder="Поиск по играм…" title="Поиск по названию или AppID" aria-label="Поиск по добавленным играм" aria-controls="lua-games" />
-                  <button type="button" class="lua-library-search-clear hidden" id="lua-library-search-clear" aria-label="Очистить поиск" title="Очистить поиск"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-                </div>
-                <span class="lua-library-found hidden" id="lua-library-found" aria-live="polite"></span>
-                <label class="lua-external-toggle" title="Показывать игры, добавленные другими инструментами: LuaTools, SteamTools и прочими">
-                  <span class="switch"><input type="checkbox" id="lua-show-external" checked /><i></i></span>
-                  <small>Сторонние добавления</small>
-                  <b class="lua-external-count hidden" id="lua-external-count">0</b>
-                </label>
-                <button class="ghost-button" id="lua-refresh-button">Обновить</button>
-              </div>
-            </div>
-            <div class="save-empty" id="lua-empty">
-              <span><svg viewBox="0 0 32 32"><path d="m23 20 5-4-5-4M9 12l-5 4 5 4M19 6l-6 20"/></svg></span>
-              <h3>Пока ничего не добавлено</h3>
-              <p>Перетащите файлы игры выше, чтобы добавить её в Steam.</p>
-              <p class="lua-external-hint hidden" id="lua-empty-external">Сторонние добавления скрыты. Включите галочку выше, чтобы увидеть игры из LuaTools и других инструментов.</p>
-            </div>
-            <!-- Фильтр не нашёл совпадений: список скрыт, но игры никуда не делись -->
-            <div class="save-empty lua-filter-empty hidden" id="lua-filter-empty">
-              <span><svg viewBox="0 0 32 32"><circle cx="14" cy="14" r="9"/><path d="m21 21 7 7"/></svg></span>
-              <h3>Ничего не найдено</h3>
-              <p>Среди добавленных игр нет совпадений с запросом. Попробуйте другое название или AppID.</p>
-              <button class="ghost-button" id="lua-filter-reset">Очистить поиск</button>
-            </div>
-            <div class="lua-games hidden" id="lua-games" data-i18n-skip></div>
-          </section>
-
           <!-- Патч appcache: резервный фикс ошибки «0 байт» и «Нет соединения» -->
           <section class="premium-panel local-cloud-panel steam-patch-panel" id="steam-patch-panel" data-busy="false" aria-label="Фикс ошибки 0 байт / нет соединения">
             <div class="local-cloud-head">
@@ -777,6 +778,14 @@
               <span>Пока патч активен, мастерская Steam с модами не работает. Чтобы скачать моды, временно отключите патч.</span>
             </p>
           </section>
+        </div>
+
+        <div class="lua-drop-overlay" id="lua-drop-zone" aria-hidden="true">
+          <div class="lua-drop-overlay-card">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 14a3 3 0 0 1 3-3h8l4 4h18a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><path d="M24 33V21m-5 5 5-5 5 5"/></svg>
+            <strong>Отпустите файлы .lua, .manifest или .zip</strong>
+            <span>Они автоматически попадут в нужные папки Steam</span>
+          </div>
         </div>
       </section>
 
@@ -1407,10 +1416,24 @@
             </div>
             <div class="dlc-library-tools">
               <input id="opti-library-search" placeholder="Поиск установленной игры…" type="search" />
+              <button type="button" class="opti-action-btn opti-btn-update hidden" id="opti-update-all-btn">
+                <svg viewBox="0 0 20 20"><path d="M16 7a7 7 0 10.4 5M16 3v4h-4"/></svg>
+                <span id="opti-update-all-label">Обновить все</span>
+              </button>
               <button type="button" class="opti-action-btn" id="opti-library-folder">
                 <svg viewBox="0 0 20 20"><path d="M3 6h5l2 2h7v8H3z"/></svg>
                 <span>Добавить библиотеку</span>
               </button>
+            </div>
+            <div class="opti-batch-progress hidden" id="opti-batch-progress">
+              <div class="opti-batch-head">
+                <strong id="opti-batch-text">Обновление…</strong>
+                <div class="opti-batch-right">
+                  <span id="opti-batch-meta"></span>
+                  <button type="button" class="secondary-button opti-btn-danger" id="opti-batch-cancel">Отменить</button>
+                </div>
+              </div>
+              <progress id="opti-batch-bar" max="100" value="0"></progress>
             </div>
             <div class="dlc-library-empty" id="opti-library-empty">
               <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z"/></svg></span>
@@ -1478,8 +1501,8 @@
                   </div>
 
                   <div class="opti-segment" role="group" aria-label="Канал релизов OptiScaler">
-                    <button type="button" data-opti-channel="stable" class="active" aria-pressed="true">Стабильные</button>
-                    <button type="button" data-opti-channel="nightly" aria-pressed="false">Nightly / Тестовые</button>
+                    <button type="button" data-opti-channel="stable" aria-pressed="false">Стабильные</button>
+                    <button type="button" data-opti-channel="nightly" class="active" aria-pressed="true">Nightly / Тестовые</button>
                   </div>
 
                   <div class="opti-field">
@@ -2768,6 +2791,23 @@
                     </div>
                     <span class="switch"><input type="checkbox" id="settings-context-menu-toggle" /><i></i></span>
                   </label>
+                  <div class="ctx-groups hidden" id="settings-ctx-groups">
+                    <div class="ctx-group">
+                      <div class="ctx-group-head">
+                        <span class="ctx-group-title">Пункты меню · перетащите для изменения порядка</span>
+                        <button type="button" class="personalization-text-button" id="settings-ctx-reset-order">Сбросить порядок</button>
+                      </div>
+                      <div class="ctx-subitems" id="settings-ctx-chips">
+                        <label class="ctx-chip" data-ctx-chip="noFg" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-ctx-action="noFg" checked /><span>OptiScaler: БЕЗ FG</span></label>
+                        <label class="ctx-chip" data-ctx-chip="withFg" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-ctx-action="withFg" checked /><span>OptiScaler: С FG</span></label>
+                        <label class="ctx-chip" data-ctx-chip="update" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-ctx-action="update" checked /><span>Обновить OptiScaler</span></label>
+                        <label class="ctx-chip" data-ctx-chip="uninstall" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-ctx-action="uninstall" checked /><span>Удалить OptiScaler</span></label>
+                        <label class="ctx-chip" data-ctx-chip="hvAdd" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-ctx-action="hvAdd" checked /><span>Добавить в Гипервизор</span></label>
+                        <label class="ctx-chip" data-ctx-chip="backupSaves" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-ctx-action="backupSaves" checked /><span>Бэкап сейвов</span></label>
+                        <label class="ctx-chip" data-ctx-chip="openGameDir" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-ctx-action="openGameDir" checked /><span>Открыть папку игры</span></label>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </details>
             </section>
@@ -2834,7 +2874,7 @@
                   </span>
                 </summary>
                 <div class="settings-collapsible-content">
-                  <div class="about-row"><span>Текущая версия</span><b id="update-current-version">10.5.0</b></div>
+                  <div class="about-row"><span>Текущая версия</span><b id="update-current-version">11.0.0</b></div>
                   <div class="update-actions">
                     <button class="ghost-button" id="check-update-button">Проверить обновления</button>
                     <span id="update-status">Проверка ещё не выполнялась</span>
@@ -2863,7 +2903,7 @@
                   </span>
                 </summary>
                 <div class="settings-collapsible-content">
-                  <div class="about-row"><span>Версия программы</span><b id="about-app-version">10.5.0</b></div>
+                  <div class="about-row"><span>Версия программы</span><b id="about-app-version">11.0.0</b></div>
                   <div class="about-row"><span>Версия Eclipse HV</span><b id="about-hv-version">Проверка…</b></div>
                   <div class="about-row"><span>Права доступа</span><b id="about-admin-rights">Проверка…</b></div>
                   <div class="about-row"><span>Путь к Steam</span><b id="about-steam-path" class="about-path">Определение…</b></div>
@@ -2985,68 +3025,90 @@
         <div class="telegram-hub-icon">
           <svg viewBox="0 0 24 24"><path d="M20.4 4.2L3.8 10.6c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.6 4.8c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.1-2 4.4 3.2c.8.4 1.4.2 1.6-.8l2.8-13.2c.3-1.2-.5-1.8-1.7-1.4z"/></svg>
         </div>
-        <div>
+        <div class="telegram-hub-heading-copy">
+          <span class="telegram-hub-kicker">СООБЩЕСТВО И СВЯЗЬ</span>
           <h3>Соцсети</h3>
-          <p>Будем на связи: новости программы, общение и наше сообщество</p>
+          <p>Новости обновлений, релизы форка, раздачи и быстрая связь с разработчиками</p>
         </div>
       </div>
       <div class="telegram-hub-list">
-        <button class="channel-card telegram-hub-card" id="hub-channel-personal">
-          <span class="channel-icon">
-            <svg viewBox="0 0 24 24"><path d="M20.4 4.2L3.8 10.6c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.6 4.8c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.1-2 4.4 3.2c.8.4 1.4.2 1.6-.8l2.8-13.2c.3-1.2-.5-1.8-1.7-1.4z"/></svg>
-          </span>
+        <button class="channel-card author-channel telegram-hub-card" id="hub-channel-personal">
+          <div class="telegram-hub-card-top">
+            <span class="channel-icon">
+              <svg viewBox="0 0 24 24"><path d="M20.4 4.2L3.8 10.6c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.6 4.8c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.1-2 4.4 3.2c.8.4 1.4.2 1.6-.8l2.8-13.2c.3-1.2-.5-1.8-1.7-1.4z"/></svg>
+            </span>
+            <span class="telegram-badge">Автор проекта</span>
+          </div>
           <div class="telegram-hub-info">
             <div class="telegram-hub-title-row">
               <strong>Телеграм разработчика</strong>
-              <span class="telegram-badge">Автор проекта</span>
             </div>
-            <small>@crocodilehub2</small>
+            <small>Канал создателя оригинальной Crocodile Gena Studio</small>
           </div>
-          <svg class="channel-arrow" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+          <div class="telegram-hub-card-foot">
+            <code>@crocodilehub2</code>
+            <svg class="channel-arrow" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+          </div>
         </button>
 
         <button class="channel-card fork-channel telegram-hub-card" id="hub-channel-fork">
-          <span class="channel-icon">
-            <svg viewBox="0 0 24 24"><path d="M20.4 4.2L3.8 10.6c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.6 4.8c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.1-2 4.4 3.2c.8.4 1.4.2 1.6-.8l2.8-13.2c.3-1.2-.5-1.8-1.7-1.4z"/></svg>
-          </span>
+          <div class="telegram-hub-card-top">
+            <span class="channel-icon">
+              <svg viewBox="0 0 24 24"><path d="M20.4 4.2L3.8 10.6c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.6 4.8c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.1-2 4.4 3.2c.8.4 1.4.2 1.6-.8l2.8-13.2c.3-1.2-.5-1.8-1.7-1.4z"/></svg>
+            </span>
+            <span class="telegram-badge fork-badge">Eclipse Studio</span>
+          </div>
           <div class="telegram-hub-info">
             <div class="telegram-hub-title-row">
               <strong>Телеграм создателя форка</strong>
-              <span class="telegram-badge fork-badge">Eclipse Studio</span>
             </div>
-            <small>@gde_sparki</small>
+            <small>Релизы, отчёты по обновлениям и обратная связь</small>
           </div>
-          <svg class="channel-arrow" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+          <div class="telegram-hub-card-foot">
+            <code>@gde_sparki</code>
+            <svg class="channel-arrow" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+          </div>
         </button>
 
         <button class="channel-card community-channel telegram-hub-card" id="hub-channel-community">
-          <span class="channel-icon">
-            <svg viewBox="0 0 24 24"><path d="M20.4 4.2L3.8 10.6c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.6 4.8c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.1-2 4.4 3.2c.8.4 1.4.2 1.6-.8l2.8-13.2c.3-1.2-.5-1.8-1.7-1.4z"/></svg>
-          </span>
+          <div class="telegram-hub-card-top">
+            <span class="channel-icon">
+              <svg viewBox="0 0 24 24"><path d="M20.4 4.2L3.8 10.6c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.6 4.8c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.1-2 4.4 3.2c.8.4 1.4.2 1.6-.8l2.8-13.2c.3-1.2-.5-1.8-1.7-1.4z"/></svg>
+            </span>
+            <span class="telegram-badge community-badge">Сообщество</span>
+          </div>
           <div class="telegram-hub-info">
             <div class="telegram-hub-title-row">
               <strong>Наш Telegram</strong>
-              <span class="telegram-badge community-badge">Сообщество</span>
             </div>
-            <small>@piratestationn</small>
+            <small>Обсуждения, помощь по запуску и игровые подборки</small>
           </div>
-          <svg class="channel-arrow" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+          <div class="telegram-hub-card-foot">
+            <code>@piratestationn</code>
+            <svg class="channel-arrow" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+          </div>
         </button>
 
         <button class="channel-card discord-channel telegram-hub-card" id="hub-channel-discord">
-          <span class="channel-icon">
-            <svg viewBox="0 0 24 24"><path d="M7 4 4 5C2 9 1 13 2 17l5 3 1.5-2C6 17 5 16 5 16c4 2 10 2 14 0 0 0-1 1-3.5 2L17 20l5-3c1-4 0-8-2-12l-3-1-1 2a17 17 0 0 0-8 0z"/><circle cx="8.5" cy="12" r="1.5"/><circle cx="15.5" cy="12" r="1.5"/></svg>
-          </span>
+          <div class="telegram-hub-card-top">
+            <span class="channel-icon">
+              <svg viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418Z"/></svg>
+            </span>
+            <span class="telegram-badge discord-badge">Discord</span>
+          </div>
           <div class="telegram-hub-info">
             <div class="telegram-hub-title-row">
               <strong>Наш Discord</strong>
-              <span class="telegram-badge">Автор</span>
             </div>
-            <small>Crocodile Gena Studio</small>
+            <small>Сервер Crocodile Gena Studio — поддержка и общение</small>
           </div>
-          <svg class="channel-arrow" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+          <div class="telegram-hub-card-foot">
+            <code>Crocodile Gena Studio</code>
+            <svg class="channel-arrow" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+          </div>
         </button>
       </div>
+      <div class="telegram-hub-footer">Нажмите на любую карточку, чтобы перейти по внешней ссылке</div>
     </div>
   </div>
   <div class="modal-backdrop hidden" id="lua-detail-backdrop">

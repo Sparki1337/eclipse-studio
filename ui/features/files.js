@@ -90,7 +90,7 @@
     const isList = state.viewMode === "list";
     catalog.classList.toggle("view-list", isList);
 
-    document.querySelectorAll(".files-view-btn").forEach((btn) => {
+    document.querySelectorAll("#view-files .files-view-btn").forEach((btn) => {
       const active = btn.dataset.mode === state.viewMode;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
@@ -970,7 +970,7 @@
       catalogActive = active;
       if (active) loadCatalog(true);
     });
-    document.querySelectorAll(".files-view-btn").forEach((btn) => {
+    document.querySelectorAll("#view-files .files-view-btn").forEach((btn) => {
       btn.addEventListener("click", () => setViewMode(btn.dataset.mode));
     });
     if (listen) {
