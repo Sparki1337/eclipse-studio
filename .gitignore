@@ -26,6 +26,7 @@ desktop.ini
 *.swp
 *.bak
 .sharrowkin/
+.workbuddy-ai/
 
 # Environment & local credentials
 .env
