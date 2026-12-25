@@ -8,7 +8,7 @@
 
 **All-in-one desktop hub for Steam games, DLCs, online fixes, saves, manifests, OptiScaler, and Windows protection controls**
 
-[![Version](https://img.shields.io/badge/Version-11.0.0-63f5c2?style=for-the-badge&logo=tauri&logoColor=black)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
+[![Version](https://img.shields.io/badge/Version-11.1.0-63f5c2?style=for-the-badge&logo=tauri&logoColor=black)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows_10_|_11_(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://microsoft.com/windows)
 [![CPU](https://img.shields.io/badge/CPU-AVX2_Required-5c6bc0?style=for-the-badge)](#-about)
 [![Stack](https://img.shields.io/badge/Stack-Rust_+_Tauri_v2-f74c00?style=for-the-badge&logo=rust&logoColor=white)](https://tauri.app/)
@@ -60,6 +60,7 @@ Originally forked from *Crocodile Gena Studio* (by **LeoBanned**), Eclipse Studi
 - **15+ save locations**: finds saves across Windows folders (`Saved Games`, `Documents`, `AppData`), Steam `userdata`, and popular emulators (Goldberg, CODEX, EMPRESS, RUNE, FLT, TENOKE, OnlineFix).
 - **Clean backups**: skips shader caches, crash dumps, and temporary clutter so archives only contain actual game progress.
 - **ZIP & RAR export**: packs saves with an embedded path manifest and restores them safely with path-traversal protection.
+- **Sorting & folder access**: sort saves by size or name, open any save folder in Explorer, and restore a game's saves straight from the **Smart Explorer menu** with hash verification, safety backups, and one-click undo.
 
 ### 📜 Eclipse Manifest & Steam Manifests
 - **Manifest sources**: search and download manifests directly via **HubCap** (recommended, with daily quota tracking) or **Ryuu Generator**.
@@ -84,11 +85,19 @@ Originally forked from *Crocodile Gena Studio* (by **LeoBanned**), Eclipse Studi
 - **Multi-launcher library scan**: detects games from Steam, Epic, GOG, Xbox, EA, and Ubisoft, identifies existing upscalers (`DLSS`, `FSR`, `XeSS`), and auto-picks Unreal Engine `Win64-Shipping.exe` targets.
 - **Proxy DLLs & clean rollback**: switches between `dxgi.dll` and `winmm.dll` (for Vulkan or ReShade compatibility) with full backup and restore.
 - **1-click FG presets**: ready-made **No FG** and **With FG** profiles, automatic **MFG Unlocker** and **dlssg-to-xefg** installation, overlay hotkey setup, and a built-in `OptiScaler.ini` editor.
+- **Ray Reconstruction tools**: a dedicated **Tools** tab installs **OpenRR** / **OtterRR** plugins for AMD RDNA 3/4 GPUs with version detection, staged commit, and clean rollback.
+- **Reliable detection**: recognizes manually renamed proxy DLLs, deep-scans the game folder for upscalers and FG evidence, and skips bundled legacy files and helper executables.
 
 ### 🖱️ Optional Windows Explorer Context Menu
 - **Opt-in only**: disabled by default; enable in **Settings → Modules** (writes only to `HKCU\Software\Classes` without admin rights and cleans up completely when turned off).
 - **Supports shortcuts & folders**: works on `.lnk` shortcuts, Steam `.url` shortcuts (`steam://rungameid/...`), `.exe` files, and game folders.
 - **Quick action window**: install or update OptiScaler (`No FG` / `With FG`), uninstall with rollback, or add a game to **Hypervisor** without opening the full studio.
+- **Smart Explorer menu**: a compact context window right next to the cursor with dynamic actions for the selected game — install/update/remove OptiScaler, switch the proxy DLL, manage FG modules, restore saves, apply Ray Reconstruction tools, add to Hypervisor, or open the game folder. The classic submenu mode is still available.
+
+### 📥 System Tray & Background Mode
+- **Tray icon**: quick navigation to OptiScaler, Lua manifests, Saves, and Hypervisor, plus an update check and restart notice right from the tray menu.
+- **Flexible window behavior**: optional **Close to tray**, **Start minimized**, and hiding the tray icon—each toggleable in Settings.
+- **Single instance**: launching the EXE again wakes the running window instead of spawning a duplicate process.
 
 ### 📦 Crack Vault & External Utilities
 - **Crack Vault**: cloud-synced release catalog with 6-part parallel downloads, pause/resume, password support, and 1-click auto-extraction with `.backup_orig` backups.
@@ -114,7 +123,7 @@ Originally forked from *Crocodile Gena Studio* (by **LeoBanned**), Eclipse Studi
 > [!NOTE]
 > **Requirements**: Windows 10 / 11 (64-bit) and an **AVX2**-capable CPU (Intel 4th gen Haswell+ / AMD Excavator & Ryzen+).
 
-1. Download `Eclipse-Studio-v11.0.0.exe` from the **[Latest Release](https://github.com/Sparki1337/eclipse-studio/releases/latest)**.
+1. Download `Eclipse-Studio-v11.1.0.exe` from the **[Latest Release](https://github.com/Sparki1337/eclipse-studio/releases/latest)**.
 2. Place the `.exe` in any folder (no installation required).
 3. Run it—administrator privileges are recommended for VBS, Test Mode, and Steam registry operations.
 
@@ -190,6 +199,6 @@ This software is provided strictly for educational and research purposes to stud
 
 <div align="center">
 
-**Eclipse Studio v11.0.0** • 2026
+**Eclipse Studio v11.1.0** • 2026
 
 </div>

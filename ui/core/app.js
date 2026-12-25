@@ -20,7 +20,7 @@
   window.addEventListener("cgs:busy-changed", ({ detail }) => reportOperation(detail?.id, detail?.busy, "button"));
 
   const state = {
-    version: "11.0.0",
+    version: "11.1.0",
     gameDir: "",
     appid: null,
     gameName: "",
@@ -606,13 +606,19 @@
       button.setAttribute("aria-pressed", String(active));
     });
     window.cgsStorage.setItem("accent", accent.name);
+    const flush = window.cgsStorage?.flush?.();
+    if (flush && typeof flush.then === "function") {
+      flush.catch(() => {}).finally(() => window.cgsApi?.invoke?.("tray_refresh")?.catch?.(() => {}));
+    } else {
+      window.cgsApi?.invoke?.("tray_refresh")?.catch?.(() => {});
+    }
   }
 
   async function updateAboutInfo() {
     // Версия без суффикса Portable x64 — других сборок нет
     const appVerEl = $("#about-app-version");
     if (appVerEl) {
-      const currentVer = state.version || $("#update-current-version")?.textContent?.trim() || $(".titlebar-version")?.textContent?.trim() || "11.0.0";
+      const currentVer = state.version || $("#update-current-version")?.textContent?.trim() || $(".titlebar-version")?.textContent?.trim() || "11.1.0";
       state.version = currentVer;
       appVerEl.textContent = currentVer;
     }
@@ -624,7 +630,7 @@
         try {
           const hvStatus = await call("eclipse_hv_status");
           if (hvStatus && hvStatus.installed) {
-            const rawVer = hvStatus.version || "11.0.0";
+            const rawVer = hvStatus.version || "11.1.0";
             hvVerEl.textContent = rawVer.replace(/^v/i, "");
           } else {
             hvVerEl.textContent = "Не установлен";
@@ -1149,7 +1155,265 @@
         dropZone.classList.remove("dragover");
         luaDrop?.classList.remove("dragover");
       }).catch(() => {});
+      // Команды из системного трея: переход в раздел, проверка обновлений, работа со Steam и выход
+      tauri.event.listen("cgs-tray-action", async (event) => {
+        const action = String(event.payload || "");
+        if (action.startsWith("nav:")) {
+          const view = action.slice(4);
+          if (viewMeta[view]) switchView(view);
+        } else if (action === "check-updates") {
+          switchView("settings");
+          checkForUpdates(true);
+        } else if (action === "steam-restarted") {
+          toast("Steam перезапущен", "success");
+        } else if (action === "steam-closed") {
+          toast("Steam закрыт", "success");
+        } else if (action === "confirm-quit") {
+          const ok = await showModal(
+            "Выйти из Eclipse Studio?",
+            "Фоновый режим будет остановлен, и программа полностью закроется.",
+            { confirm: true, confirmText: "Выйти", cancelText: "Отмена", symbol: "⏻" },
+          );
+          if (ok) call("exit_app").catch(() => {});
+        }
+      }).catch(() => {});
     }
+
+    initTraySettings();
+  }
+
+  // Настройки фонового режима, поведения кликов и конструктора меню системного трея
+  function initTraySettings() {
+    const enabledEl = $("#tray-enabled");
+    const customMenuEl = $("#tray-custom-menu");
+    const hideIconEl = $("#tray-hide-icon");
+    const closeEl = $("#tray-close-to-tray");
+    const minimizeEl = $("#tray-minimize-to-tray");
+    const startEl = $("#tray-start-minimized");
+    const confirmQuitEl = $("#tray-confirm-quit");
+    const leftClickEl = $("#tray-left-click");
+    const tooltipModeEl = $("#tray-tooltip-mode");
+    const tooltipTextEl = $("#tray-tooltip-text");
+    const tooltipCustomRow = $("#tray-tooltip-custom-row");
+    const separatorsEl = $("#tray-separators");
+    const menuBuilder = $("#tray-menu-builder");
+    const chipsWrap = $("#tray-menu-chips");
+    const resetBtn = $("#tray-reset-menu");
+    const exitBtn = $("#tray-exit-app");
+    if (!enabledEl || !hideIconEl || !closeEl || !startEl) return;
+
+    const DEFAULT_ORDER = [
+      "show", "home", "fix", "saves", "dlc", "lua", "hypervisor", "files",
+      "utilities", "optiscaler", "settings", "restartSteam", "closeSteam",
+      "checkUpdates", "openDataDir", "quit",
+    ];
+    const DEFAULT_ENABLED = new Set([
+      "show", "lua", "optiscaler", "saves", "hypervisor",
+      "restartSteam", "checkUpdates", "quit",
+    ]);
+    const dependentRows = [
+      "#tray-custom-menu-row", "#tray-hide-icon-row", "#tray-close-row", "#tray-minimize-row",
+      "#tray-start-row", "#tray-confirm-quit-row", "#tray-click-row",
+      "#tray-tooltip-row", "#tray-tooltip-custom-row", "#tray-separators-row",
+    ].map((sel) => $(sel)).filter(Boolean);
+
+    const applyOrder = (order) => {
+      if (!chipsWrap || !Array.isArray(order)) return;
+      const chipMap = new Map(
+        [...chipsWrap.querySelectorAll(".ctx-chip")].map((el) => [el.dataset.trayChip, el]),
+      );
+      const seen = new Set();
+      order.forEach((key) => {
+        const el = chipMap.get(key);
+        if (el && !seen.has(key)) { seen.add(key); chipsWrap.appendChild(el); }
+      });
+      DEFAULT_ORDER.forEach((key) => {
+        const el = chipMap.get(key);
+        if (el && !seen.has(key)) chipsWrap.appendChild(el);
+      });
+    };
+
+    const syncDisabled = () => {
+      const on = enabledEl.checked;
+      const iconVisible = on && !hideIconEl.checked;
+      [hideIconEl, closeEl, startEl].forEach((el) => { el.disabled = !on; });
+      if (minimizeEl) minimizeEl.disabled = !on;
+      if (customMenuEl) customMenuEl.disabled = !iconVisible;
+      if (confirmQuitEl) confirmQuitEl.disabled = !iconVisible;
+      if (leftClickEl) { leftClickEl.disabled = !iconVisible; window.cgsCustomSelect?.sync(leftClickEl); }
+      if (tooltipModeEl) { tooltipModeEl.disabled = !iconVisible; window.cgsCustomSelect?.sync(tooltipModeEl); }
+      if (tooltipTextEl) tooltipTextEl.disabled = !iconVisible;
+      if (separatorsEl) separatorsEl.disabled = !iconVisible;
+      if (tooltipCustomRow) {
+        tooltipCustomRow.classList.toggle("hidden", tooltipModeEl?.value !== "custom");
+      }
+      dependentRows.forEach((row) => {
+        const isIconOnly = [
+          "tray-custom-menu-row", "tray-confirm-quit-row", "tray-click-row", "tray-tooltip-row",
+          "tray-tooltip-custom-row", "tray-separators-row",
+        ].includes(row.id);
+        row.style.opacity = (isIconOnly ? iconVisible : on) ? "" : "0.48";
+      });
+      if (menuBuilder) {
+        menuBuilder.style.opacity = iconVisible ? "" : "0.48";
+        menuBuilder.style.pointerEvents = iconVisible ? "" : "none";
+      }
+    };
+
+    const readSettings = () => {
+      const menuItems = {};
+      if (chipsWrap) {
+        chipsWrap.querySelectorAll("input[data-tray-item]").forEach((cb) => {
+          menuItems[cb.dataset.trayItem] = cb.checked;
+        });
+      }
+      const menuOrder = chipsWrap
+        ? [...chipsWrap.querySelectorAll(".ctx-chip")].map((el) => el.dataset.trayChip).filter(Boolean)
+        : DEFAULT_ORDER;
+      return {
+        enabled: enabledEl.checked,
+        hideTrayIcon: hideIconEl.checked,
+        closeToTray: closeEl.checked,
+        minimizeToTray: Boolean(minimizeEl?.checked),
+        startMinimized: startEl.checked,
+        leftClickAction: leftClickEl?.value || "show",
+        tooltipMode: tooltipModeEl?.value || "default",
+        tooltipText: (tooltipTextEl?.value || "").trim().slice(0, 120),
+        confirmQuit: Boolean(confirmQuitEl?.checked),
+        separators: separatorsEl ? separatorsEl.checked : true,
+        customMenu: customMenuEl ? customMenuEl.checked : true,
+        menuItems,
+        menuOrder,
+      };
+    };
+
+    const applyFromBackend = async () => {
+      if (!invoke) { syncDisabled(); return; }
+      try {
+        const cfg = await call("tray_get_settings");
+        if (cfg && typeof cfg === "object") {
+          enabledEl.checked = !!cfg.enabled;
+          hideIconEl.checked = !!cfg.hideTrayIcon;
+          closeEl.checked = !!cfg.closeToTray;
+          if (minimizeEl) minimizeEl.checked = !!cfg.minimizeToTray;
+          startEl.checked = !!cfg.startMinimized;
+          if (confirmQuitEl) confirmQuitEl.checked = !!cfg.confirmQuit;
+          if (leftClickEl) leftClickEl.value = cfg.leftClickAction || "show";
+          if (tooltipModeEl) tooltipModeEl.value = cfg.tooltipMode || "default";
+          if (tooltipTextEl) tooltipTextEl.value = cfg.tooltipText || "";
+          if (separatorsEl) separatorsEl.checked = cfg.separators !== false;
+          if (customMenuEl) customMenuEl.checked = cfg.customMenu !== false;
+          if (Array.isArray(cfg.menuOrder)) applyOrder(cfg.menuOrder);
+          if (cfg.menuItems && chipsWrap) {
+            chipsWrap.querySelectorAll("input[data-tray-item]").forEach((cb) => {
+              const key = cb.dataset.trayItem;
+              cb.checked = Object.prototype.hasOwnProperty.call(cfg.menuItems, key)
+                ? !!cfg.menuItems[key]
+                : DEFAULT_ENABLED.has(key);
+            });
+          }
+        }
+      } catch (_) {}
+      syncDisabled();
+    };
+
+    let tooltipTimer = null;
+    const save = async (changed) => {
+      syncDisabled();
+      if (!invoke) return;
+      const next = readSettings();
+      try {
+        await call("tray_set_settings", { settings: next });
+        if (changed === "enabled") {
+          toast(next.enabled ? "Фоновый режим включён" : "Фоновый режим отключён", "success");
+        } else if (changed === "hideIcon") {
+          toast(next.hideTrayIcon ? "Значок в трее скрыт — открывайте студию мгновенно через ярлык" : "Значок в системном трее показан", "success");
+        } else if (changed === "close") {
+          toast(next.closeToTray ? "Кнопка × теперь сворачивает студию в фон" : "Кнопка × теперь полностью закрывает студию", "success");
+        } else if (changed === "minimize") {
+          toast(next.minimizeToTray ? "Кнопка − теперь сворачивает студию в трей" : "Кнопка − теперь сворачивает в панель задач", "success");
+        } else if (changed === "start") {
+          toast(next.startMinimized ? "Студия будет запускаться свёрнутой в фон" : "Запуск в обычном окне", "success");
+        } else if (changed === "menu") {
+          toast("Меню трея обновлено", "success");
+        } else if (changed === "customMenu") {
+          toast(next.customMenu ? "Включено современное меню трея" : "Включено стандартное меню Windows", "success");
+        }
+      } catch (error) {
+        toast(errorText(error), "error");
+        applyFromBackend();
+      }
+    };
+
+    enabledEl.addEventListener("change", () => save("enabled"));
+    customMenuEl?.addEventListener("change", () => save("customMenu"));
+    hideIconEl.addEventListener("change", () => save("hideIcon"));
+    closeEl.addEventListener("change", () => save("close"));
+    minimizeEl?.addEventListener("change", () => save("minimize"));
+    startEl.addEventListener("change", () => save("start"));
+    confirmQuitEl?.addEventListener("change", () => save("confirmQuit"));
+    leftClickEl?.addEventListener("change", () => save("leftClick"));
+    tooltipModeEl?.addEventListener("change", () => save("tooltipMode"));
+    separatorsEl?.addEventListener("change", () => save("menu"));
+    tooltipTextEl?.addEventListener("input", () => {
+      clearTimeout(tooltipTimer);
+      tooltipTimer = setTimeout(() => save("tooltipText"), 450);
+    });
+
+    if (chipsWrap) {
+      chipsWrap.addEventListener("change", (e) => {
+        if (e.target.matches("input[data-tray-item]")) save("menu");
+      });
+      let draggedChip = null;
+      chipsWrap.addEventListener("dragstart", (e) => {
+        const chip = e.target.closest(".ctx-chip");
+        if (!chip) return;
+        draggedChip = chip;
+        chip.classList.add("dragging");
+        e.dataTransfer?.setData("text/plain", chip.dataset.trayChip || "");
+      });
+      chipsWrap.addEventListener("dragend", () => {
+        draggedChip?.classList.remove("dragging");
+        draggedChip = null;
+        chipsWrap.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+      });
+      chipsWrap.addEventListener("dragover", (e) => {
+        if (!draggedChip) return;
+        const target = e.target.closest(".ctx-chip");
+        if (!target || target === draggedChip) return;
+        e.preventDefault();
+        chipsWrap.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+        target.classList.add("drag-over");
+      });
+      chipsWrap.addEventListener("drop", (e) => {
+        if (!draggedChip) return;
+        const target = e.target.closest(".ctx-chip");
+        if (!target || target === draggedChip) return;
+        e.preventDefault();
+        target.classList.remove("drag-over");
+        const rect = target.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2 || e.clientX > rect.left + rect.width / 2;
+        if (after) target.after(draggedChip);
+        else target.before(draggedChip);
+        save("menu");
+      });
+    }
+
+    resetBtn?.addEventListener("click", () => {
+      applyOrder(DEFAULT_ORDER);
+      chipsWrap?.querySelectorAll("input[data-tray-item]").forEach((cb) => {
+        cb.checked = DEFAULT_ENABLED.has(cb.dataset.trayItem);
+      });
+      save("menu");
+    });
+
+    // Перестраиваем пункты меню трея при смене языка интерфейса
+    window.addEventListener("cgs:language-changed", () => {
+      if (invoke) call("tray_refresh").catch(() => {});
+    });
+
+    if (exitBtn) exitBtn.addEventListener("click", () => call("exit_app").catch(() => {}));
+    applyFromBackend();
   }
 
   async function boot() {
@@ -1191,7 +1455,7 @@
     updateRyuuKeyStatus();
     renderLoaderInfo();
     updateAboutInfo();
-    log("Eclipse Studio 11.0.0 инициализирован", "system");
+    log("Eclipse Studio 11.1.0 инициализирован", "system");
     log(invoke ? "Все компоненты готовы к работе" : "Запустите установленное приложение", invoke ? "success" : "error");
 
     // Страховочный показ окна, если заставка отключена

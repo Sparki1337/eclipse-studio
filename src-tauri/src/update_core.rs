@@ -464,8 +464,38 @@ fn failed_path(target: &Path, nonce: &str) -> PathBuf {
     target.with_file_name(format!("{STAGE_PREFIX}{nonce}.failed.exe"))
 }
 
-/// Если EXE носит каноничное имя `Eclipse-Studio-v<версия>.exe`, возвращаем путь с новой версией.
-/// Пользовательские имена (например `Eclipse Studio.exe`) и существующие соседние файлы сохраняются.
+/// Резервная копия уже существовавшего файла с новым именем на время проверки обновления
+fn displaced_path(target: &Path, nonce: &str) -> PathBuf {
+    target.with_file_name(format!("{STAGE_PREFIX}{nonce}.existing.exe"))
+}
+
+/// Извлекает номер версии из канонического имени портативного EXE Eclipse Studio.
+/// Пользовательские имена и другие утилиты (например, Eclipse-HV) возвращают `None`.
+pub fn canonical_studio_version(file_name: &str) -> Option<String> {
+    let lower = file_name.trim().to_ascii_lowercase();
+    let stem = lower.strip_suffix(".exe")?;
+    let stem = stem.strip_suffix("-portable").unwrap_or(stem);
+    let version = stem
+        .strip_prefix("eclipse-studio-v")
+        .or_else(|| stem.strip_prefix("eclipse-studio-"))
+        .or_else(|| stem.strip_prefix("eclipse studio-v"))
+        .or_else(|| stem.strip_prefix("eclipse studio v"))
+        .or_else(|| stem.strip_prefix("eclipse studio-"))
+        .or_else(|| stem.strip_prefix("eclipse studio "))?;
+    if version.is_empty()
+        || !version.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        || version.starts_with('.')
+        || version.ends_with('.')
+        || version.contains("..")
+    {
+        return None;
+    }
+    version_parts(version)?;
+    Some(version.to_string())
+}
+
+/// Если EXE носит каноническое имя Eclipse Studio с версией, возвращает путь `Eclipse-Studio-v<версия>.exe`.
+/// Пользовательские имена (например `MyStudio.exe`) сохраняются без изменений.
 pub fn target_after_update(current: &Path, new_version: &str) -> PathBuf {
     let clean_version = new_version.trim().trim_start_matches(['v', 'V']);
     if version_parts(clean_version).is_none() {
@@ -474,22 +504,10 @@ pub fn target_after_update(current: &Path, new_version: &str) -> PathBuf {
     let Some(name) = current.file_name().and_then(|value| value.to_str()) else {
         return current.to_path_buf();
     };
-    let lower = name.to_ascii_lowercase();
-    let Some(old_ver) = lower
-        .strip_prefix("eclipse-studio-v")
-        .and_then(|rest| rest.strip_suffix(".exe"))
-    else {
-        return current.to_path_buf();
-    };
-    if version_parts(old_ver).is_none() {
+    if canonical_studio_version(name).is_none() {
         return current.to_path_buf();
     }
-    let desired = current.with_file_name(format!("Eclipse-Studio-v{clean_version}.exe"));
-    if desired != current && !desired.exists() {
-        desired
-    } else {
-        current.to_path_buf()
-    }
+    current.with_file_name(format!("Eclipse-Studio-v{clean_version}.exe"))
 }
 
 fn sha256_bytes(bytes: &[u8]) -> String {
@@ -866,10 +884,13 @@ fn replace_flow(
     if let Err(error) = hashes_match() {
         return fail(error, Relaunch::None);
     }
-    // Новый EXE копируется рядом с программой, затем занимает место с актуальным именем
+    // Новый EXE копируется рядом с программой, затем занимает место с актуальным именем.
+    // Если файл с новым именем уже существовал, временно сохраняем его для возможного отката.
     let final_target = target_after_update(&target, &plan.version);
     let staged = staged_path(&target, &plan.nonce);
     let backup = backup_path(&target, &plan.nonce);
+    let displaced = (final_target != target && final_target.exists())
+        .then(|| displaced_path(&target, &plan.nonce));
     if let Err(error) = crate::durable::copy(&payload, &staged) {
         let _ = fs::remove_file(&staged);
         return fail(
@@ -884,7 +905,24 @@ fn replace_flow(
             Relaunch::None,
         );
     }
+    if let Some(ref existing_backup) = displaced {
+        if let Err(error) = retry(|| fs::rename(&final_target, existing_backup)) {
+            let restored = retry(|| fs::rename(&backup, &target)).is_ok();
+            let _ = fs::remove_file(&staged);
+            return fail(
+                format!("Не удалось освободить новое имя файла программы: {error}"),
+                if restored {
+                    Relaunch::Previous
+                } else {
+                    Relaunch::None
+                },
+            );
+        }
+    }
     if let Err(error) = retry(|| fs::rename(&staged, &final_target)) {
+        if let Some(ref existing_backup) = displaced {
+            let _ = retry(|| fs::rename(existing_backup, &final_target));
+        }
         let restored = retry(|| fs::rename(&backup, &target)).is_ok();
         let _ = fs::remove_file(&staged);
         return fail(
@@ -896,7 +934,11 @@ fn replace_flow(
             },
         );
     }
-    log.line("EXE заменён, проверяю запуск новой версии");
+    log.line(&format!(
+        "EXE заменён ({} -> {}), проверяю запуск новой версии",
+        target.display(),
+        final_target.display()
+    ));
     let stage_text = stage.to_string_lossy();
     let probe = match launch(&final_target, &[PROBE_ARG, &stage_text, &plan.nonce]) {
         Ok(child) => wait_healthy(child, stage, &plan.nonce, options),
@@ -908,6 +950,12 @@ fn replace_flow(
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
                 other => other,
             });
+            if let Some(ref existing_backup) = displaced {
+                let _ = retry(|| match fs::remove_file(existing_backup) {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    other => other,
+                });
+            }
             (
                 Outcome {
                     nonce: plan.nonce.clone(),
@@ -924,10 +972,22 @@ fn replace_flow(
             let restored = retry(|| fs::rename(&final_target, &failed))
                 .and_then(|_| retry(|| fs::rename(&backup, &target)))
                 .is_ok();
+            let mut displaced_note = String::new();
+            if restored {
+                if let Some(ref existing_backup) = displaced {
+                    if retry(|| fs::rename(existing_backup, &final_target)).is_err() {
+                        displaced_note = format!(
+                            " Прежний файл {} сохранён как {}.",
+                            final_target.display(),
+                            existing_backup.display()
+                        );
+                    }
+                }
+            }
             let _ = fs::remove_file(&failed);
             if restored {
                 fail(
-                    format!("{error} Восстановлена прежняя версия."),
+                    format!("{error} Восстановлена прежняя версия.{displaced_note}"),
                     Relaunch::Previous,
                 )
             } else {
@@ -1086,17 +1146,30 @@ mod tests {
     fn renames_canonical_version_exe_and_preserves_custom_names() {
         let temp = tempfile::tempdir().unwrap();
         let old_canonical = temp.path().join("Eclipse-Studio-v10.1.0.exe");
+        let expected = temp.path().join("Eclipse-Studio-v10.2.0.exe");
+        assert_eq!(target_after_update(&old_canonical, "10.2.0"), expected);
+        // Поддерживаются распространённые канонические форматы имени студии
         assert_eq!(
-            target_after_update(&old_canonical, "10.2.0"),
-            temp.path().join("Eclipse-Studio-v10.2.0.exe")
+            target_after_update(&temp.path().join("Eclipse-Studio-10.1.0.exe"), "10.2.0"),
+            expected
+        );
+        assert_eq!(
+            target_after_update(
+                &temp.path().join("Eclipse-Studio-v10.1.0-Portable.exe"),
+                "10.2.0"
+            ),
+            expected
         );
         // Пользовательское имя не переименовывается, чтобы не сломать ярлыки
         let custom = temp.path().join("MyStudio.exe");
         assert_eq!(target_after_update(&custom, "10.2.0"), custom);
-        // Если файл новой версии уже занят, остаётся прежний путь
-        let occupied = temp.path().join("Eclipse-Studio-v10.2.0.exe");
-        fs::write(&occupied, b"existing").unwrap();
-        assert_eq!(target_after_update(&old_canonical, "10.2.0"), old_canonical);
+        // Утилиты с похожим префиксом не переименовываются
+        let hv = temp.path().join("Eclipse-HV-v1.1.0.exe");
+        assert_eq!(target_after_update(&hv, "10.2.0"), hv);
+        // Даже если файл с новым именем уже существует, обновление выбирает актуальное имя
+        // (старый файл временно переносится и удаляется только после успешного запуска)
+        fs::write(&expected, b"existing").unwrap();
+        assert_eq!(target_after_update(&old_canonical, "10.2.0"), expected);
     }
 
     #[test]

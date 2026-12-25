@@ -257,6 +257,7 @@
   // Настройка контекстного меню Windows в Настройках: мастер-тумблер, пункты и порядок
   function initSettingsToggle() {
     const toggle = document.querySelector("#settings-context-menu-toggle");
+    const smartToggle = document.querySelector("#settings-context-menu-smart");
     const note = document.querySelector("#settings-context-menu-note");
     const groupsWrap = document.querySelector("#settings-ctx-groups");
     const chipsWrap = document.querySelector("#settings-ctx-chips");
@@ -295,6 +296,7 @@
         : DEFAULT_ORDER;
       return {
         enabled: typeof overrideEnabled === "boolean" ? overrideEnabled : toggle.checked,
+        smart: Boolean(smartToggle?.checked),
         noFg: flags.noFg ?? true,
         withFg: flags.withFg ?? true,
         update: flags.update ?? true,
@@ -312,6 +314,10 @@
       const supported = cfg?.supported !== false;
       toggle.checked = enabled;
       toggle.disabled = !supported || saving;
+      if (smartToggle) {
+        smartToggle.checked = Boolean(cfg?.smart);
+        smartToggle.disabled = !supported || saving;
+      }
       if (groupsWrap) {
         groupsWrap.classList.toggle("hidden", !supported || !enabled);
       }
@@ -375,6 +381,10 @@
           ? t("Контекстное меню «Eclipse Studio» добавлено в Проводник Windows", "Windows Explorer context menu added")
           : t("Контекстное меню «Eclipse Studio» удалено из Проводника Windows", "Windows Explorer context menu removed"),
       );
+    });
+
+    smartToggle?.addEventListener("change", () => {
+      persistConfig(readFormConfig());
     });
 
     if (chipsWrap) {

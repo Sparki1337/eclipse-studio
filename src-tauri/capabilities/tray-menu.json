@@ -1,0 +1,6 @@
+{
+  "identifier": "tray-menu",
+  "description": "Подписка на обновление темы и статуса в современном меню системного трея",
+  "windows": ["tray-menu"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

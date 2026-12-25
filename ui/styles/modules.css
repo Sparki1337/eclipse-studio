@@ -1654,6 +1654,70 @@ html[data-theme="light"] .home-layout { --home-warn: #b45309; --home-danger: #e1
   filter: saturate(.95) contrast(1.02) drop-shadow(0 0 calc(var(--hu) * 35) rgba(var(--accent-rgb), .12));
 }
 
+/* ── Компактная полоса индикаторов здоровья системы и Steam */
+.home-health-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.home-health-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--line, rgba(255, 255, 255, .08));
+  background: var(--panel-soft, rgba(255, 255, 255, .03));
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color .14s ease, background-color .14s ease, color .14s ease, transform .12s ease;
+}
+.home-health-chip:hover {
+  border-color: rgba(var(--accent-rgb), .38);
+  background: rgba(var(--accent-rgb), .07);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+.home-health-chip strong {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.home-health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: .45;
+  flex: none;
+}
+.home-health-chip[data-tone="ok"] .home-health-dot {
+  background: #59e8b3;
+  opacity: 1;
+  box-shadow: 0 0 7px rgba(89, 232, 179, .55);
+}
+.home-health-chip[data-tone="warn"] .home-health-dot {
+  background: #f5b942;
+  opacity: 1;
+  box-shadow: 0 0 7px rgba(245, 185, 66, .5);
+}
+.home-health-chip[data-tone="danger"] .home-health-dot {
+  background: #ff6b81;
+  opacity: 1;
+  box-shadow: 0 0 7px rgba(255, 107, 129, .5);
+}
+html[data-theme="light"] .home-health-chip {
+  background: rgba(255, 255, 255, .82);
+  border-color: rgba(15, 23, 42, .1);
+}
+html[data-theme="light"] .home-health-chip[data-tone="ok"] .home-health-dot { background: #059669; box-shadow: none; }
+html[data-theme="light"] .home-health-chip[data-tone="warn"] .home-health-dot { background: #d97706; box-shadow: none; }
+
 /* ── Панели состояния */
 .home-layout .home-status-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--home-gap); margin: 0; }
 .home-layout .home-status-panel {

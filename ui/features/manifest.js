@@ -1581,10 +1581,31 @@
     window.cgsPerf?.mark("lua-status");
     window.cgsPerf?.setPhase("запрос статуса");
     try {
+      // Быстрые проверки (плагин Millennium и версия загрузчика) рендерятся сразу,
+      // не дожидаясь тяжёлого сканирования всех .lua/.manifest файлов.
+      const millenniumPromise = call("millennium_plugin_status", { steamPath: state.lua.steamPath || null })
+        .then((result) => {
+          if (result) {
+            state.lua.millennium = result;
+            renderMillenniumStatus();
+          }
+          return result;
+        })
+        .catch(() => null);
+      const loaderPromise = call("luatools_get_loader_info", { steamPath: state.lua.steamPath || null })
+        .then((info) => {
+          if (info) {
+            state.lua.loaderInfo = info;
+            state.lua.loaderSource = info.loaderSource || state.lua.loaderSource;
+            renderLoaderInfo();
+          }
+          return info;
+        })
+        .catch(() => null);
       const [status, millennium, loaderInfo] = await Promise.all([
         call("luatools_status", { steamPath: state.lua.steamPath || null, includeExternal: state.lua.showExternal }),
-        call("millennium_plugin_status", { steamPath: state.lua.steamPath || null }),
-        call("luatools_get_loader_info", { steamPath: state.lua.steamPath || null }).catch(() => null),
+        millenniumPromise,
+        loaderPromise,
       ]);
       window.cgsPerf?.measure("Статус: три команды", "lua-status");
       if (window.cgsPerf?.enabled) {

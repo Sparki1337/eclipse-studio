@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const ui = path.join(root, 'ui');
 const csp = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri/tauri.conf.json'), 'utf8')).app.security.csp;
-const commands = [...fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8').matchAll(/^\s+(?:[a-z_]+::)?([a-z_0-9]+),\s*$/gm)].map(m => m[1]);
+const commands = [...fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8').matchAll(/^\s+(?:[a-z_]+::)*([a-z_0-9]+),\s*$/gm)].map(m => m[1]);
 const mock = fs.readFileSync(path.join(__dirname, 'tauri-mock.js'), 'utf8');
 const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.json': 'application/json' };
 const server = http.createServer((req, res) => {

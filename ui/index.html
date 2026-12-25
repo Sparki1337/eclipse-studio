@@ -175,7 +175,7 @@
       <div class="titlebar-brand" data-tauri-drag-region>
         <div class="mini-mark" data-tauri-drag-region><span class="eclipse-mark" aria-hidden="true" data-tauri-drag-region></span></div>
         <span data-tauri-drag-region>Eclipse Studio</span>
-        <span class="titlebar-version" data-tauri-drag-region>11.0.0</span>
+        <span class="titlebar-version" data-tauri-drag-region>11.1.0</span>
       </div>
       <button class="titlebar-search" id="titlebar-search" type="button" aria-label="Быстрый поиск" aria-keyshortcuts="Control+K">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -268,11 +268,43 @@
           <div class="home-hero premium-panel">
             <div class="home-glow"></div>
             <div class="hero-copy">
-              <span class="hero-kicker">ECLIPSE STUDIO 11.0.0</span>
+              <span class="hero-kicker">ECLIPSE STUDIO 11.1.0</span>
               <h2>Ваша игровая<br/><span>лаборатория.</span></h2>
               <p>Единое пространство для настройки игр, управления сетевыми компонентами и будущих инструментов.</p>
             </div>
             <div class="hero-artwork"><img src="./assets/images/hero-crocodile.png" alt="" /></div>
+          </div>
+          <div class="home-health-bar" id="home-health-bar" aria-label="Статус системы и Steam">
+            <button type="button" class="home-health-chip" id="health-steam" data-health="steam" title="Открыть Eclipse Manifest">
+              <i class="home-health-dot" aria-hidden="true"></i>
+              <span class="home-health-label">Steam</span>
+              <strong id="health-steam-val">…</strong>
+            </button>
+            <button type="button" class="home-health-chip" id="health-loader" data-health="loader" title="Открыть загрузчик OpenSteamTool">
+              <i class="home-health-dot" aria-hidden="true"></i>
+              <span class="home-health-label">OpenSteamTool</span>
+              <strong id="health-loader-val">…</strong>
+            </button>
+            <button type="button" class="home-health-chip" id="health-plugin" data-health="plugin" title="Открыть плагин Eclipse Manifest">
+              <i class="home-health-dot" aria-hidden="true"></i>
+              <span class="home-health-label">Плагин</span>
+              <strong id="health-plugin-val">…</strong>
+            </button>
+            <button type="button" class="home-health-chip" id="health-vbs" data-health="vbs" title="Открыть настройки VBS / HVCI">
+              <i class="home-health-dot" aria-hidden="true"></i>
+              <span class="home-health-label">VBS/HVCI</span>
+              <strong id="health-vbs-val">…</strong>
+            </button>
+            <button type="button" class="home-health-chip" id="health-opti" data-health="opti" title="Открыть OptiScaler">
+              <i class="home-health-dot" aria-hidden="true"></i>
+              <span class="home-health-label">OptiScaler</span>
+              <strong id="health-opti-val">…</strong>
+            </button>
+            <button type="button" class="home-health-chip" id="health-admin" data-health="admin" title="Права доступа приложения">
+              <i class="home-health-dot" aria-hidden="true"></i>
+              <span class="home-health-label">Права</span>
+              <strong id="health-admin-val">…</strong>
+            </button>
           </div>
           <div class="home-status-grid" aria-label="Текущее состояние" data-count="4">
             <section class="premium-panel home-status-panel" data-kind="games" aria-labelledby="home-recent-games-title">
@@ -521,7 +553,14 @@
           <section class="premium-panel save-browser">
             <div class="save-browser-header">
               <div><span class="coming-label">НАЙДЕННЫЕ ДАННЫЕ</span><h3>Папки сохранений</h3><p>Снимите отметку с папок, которые не нужно добавлять в архив.</p></div>
-              <div class="save-selection-actions equal-button-group"><button class="ghost-button" id="save-add-location" type="button">Добавить папку</button><button class="ghost-button" id="save-reset-exclusions" type="button">Вернуть исключённые</button><button class="ghost-button" id="save-toggle-selection">Выделить все</button></div>
+              <div class="save-selection-toolbar">
+                <select id="save-sort" class="save-sort-select" aria-label="Сортировка сохранений">
+                  <option value="size-desc">Сначала большие</option>
+                  <option value="size-asc">Сначала маленькие</option>
+                  <option value="name-asc">По названию (А–Я)</option>
+                </select>
+                <div class="save-selection-actions equal-button-group"><button class="ghost-button" id="save-add-location" type="button">Добавить папку</button><button class="ghost-button" id="save-reset-exclusions" type="button">Вернуть исключённые</button><button class="ghost-button" id="save-toggle-selection">Выделить все</button></div>
+              </div>
             </div>
             <div class="save-empty" id="save-empty">
               <span><svg viewBox="0 0 32 32"><rect width="26" height="7" x="3" y="6" rx="2"/><path d="M5 13v12a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3V13M12 18h8"/></svg></span>
@@ -1420,6 +1459,10 @@
                 <svg viewBox="0 0 20 20"><path d="M16 7a7 7 0 10.4 5M16 3v4h-4"/></svg>
                 <span id="opti-update-all-label">Обновить все</span>
               </button>
+              <button type="button" class="opti-action-btn" id="opti-steam-plugin" title="Установить или обновить Eclipse OptiScaler в Millennium">
+                <svg viewBox="0 0 20 20"><circle cx="13.5" cy="6.5" r="4.5"/><circle cx="6" cy="14" r="3"/><path d="M3 13 0 12m8 4 8-6M5 11l5-7"/></svg>
+                <span>Плагин Steam</span>
+              </button>
               <button type="button" class="opti-action-btn" id="opti-library-folder">
                 <svg viewBox="0 0 20 20"><path d="M3 6h5l2 2h7v8H3z"/></svg>
                 <span>Добавить библиотеку</span>
@@ -1468,6 +1511,28 @@
           <div id="opti-workspace" class="hidden">
             <div class="dlc-detail-toolbar">
               <button type="button" class="opti-action-btn" id="opti-back">← <span>К списку игр</span></button>
+              <div class="hv-module-tabs rr-tabs" role="tablist" aria-label="Разделы OptiScaler">
+                <button type="button" class="active" role="tab" aria-selected="true" aria-pressed="true" id="rr-main" aria-controls="rr-main-panel"><span aria-hidden="true">🎮</span>OptiScaler</button>
+                <button type="button" role="tab" aria-selected="false" aria-pressed="false" id="rr-tools" aria-controls="rr-panel"><span aria-hidden="true">⚙️</span><b id="rr-tools-label">Инструменты</b></button>
+              </div>
+            </div>
+
+            <div id="rr-panel" class="hidden">
+              <section class="premium-panel opti-card rr-head">
+                <div class="opti-card-head">
+                  <div><span class="coming-label" id="rr-game"></span>
+                    <h3>AMD Ray Reconstruction</h3>
+                    <p id="rr-exe"></p>
+                  </div>
+                  <button type="button" class="opti-action-btn" id="rr-refresh"></button>
+                </div>
+                <div id="rr-device" role="status"></div>
+              </section>
+              <div id="rr-cards" class="opti-detail-grid"></div>
+              <div class="rr-progress hidden" id="rr-progress">
+                <div><strong id="rr-message" role="status"></strong><progress id="rr-bar" max="100"></progress></div>
+                <button type="button" id="rr-cancel" class="opti-action-btn"></button>
+              </div>
             </div>
 
             <section class="premium-panel game-panel">
@@ -1489,7 +1554,7 @@
               </div>
             </section>
 
-            <div class="opti-detail-grid">
+            <div class="opti-detail-grid" id="rr-main-panel">
               <div class="opti-left-col">
                 <section class="premium-panel opti-card">
                   <div class="opti-card-head">
@@ -1549,7 +1614,24 @@
                   </div>
                 </section>
 
-                <section class="premium-panel opti-card">
+                <section class="premium-panel opti-card hidden" id="scene-pack">
+                  <div class="opti-card-head"><div>
+                    <span class="coming-label">SCENE FEED · BETA</span>
+                    <h3>Plugin → DLSS-G → MFGUnlocker</h3>
+                    <p id="scene-description"></p>
+                  </div></div>
+                  <div class="opti-note" id="scene-components"></div>
+                  <button type="button" class="opti-action-btn" id="scene-install"></button>
+                </section>
+                <section class="premium-panel opti-card hidden" id="unity-pack">
+                  <div class="opti-card-head"><div>
+                    <span class="coming-label">UNITY · FRAME GENERATION</span>
+                    <h3>UnityUpscalerBridge + MFGUnlocker + dlssg-to-xefg</h3>
+                    <p id="unity-pack-status"></p>
+                  </div></div>
+                  <div class="opti-note" id="unity-pack-note"></div>
+                </section>
+                <section class="premium-panel opti-card" id="opti-addons-panel">
                   <div class="opti-card-head">
                     <div>
                       <span class="coming-label">ДОПОЛНЕНИЯ · FRAME GENERATION</span>
@@ -1646,7 +1728,7 @@
                   <div class="opti-fg-head">
                     <span class="coming-label">FRAME GENERATION (FG)</span>
                   </div>
-                  <div class="opti-fg-summary">
+                  <div class="opti-fg-summary opti-profiles-panel">
                     <p><strong>Быстрые профили</strong></p>
                     <p class="opti-presets-desc">В 1 клик ставит последнюю Nightly, OptiPatcher, Streamline, MFG Unlocker, dlssg-to-xefg и настраивает OptiScaler.ini.</p>
                     <div class="opti-presets-grid">
@@ -1671,40 +1753,22 @@
                   <div class="opti-two-col">
                     <div class="opti-field">
                       <label for="opti-fg-enabled">FG</label>
-                      <select id="opti-fg-enabled">
-                        <option value="auto">Авто</option>
-                        <option value="true">Включено</option>
-                        <option value="false">Выключено</option>
-                      </select>
+                      <select id="opti-fg-enabled"></select>
                     </div>
                     <div class="opti-field">
                       <label for="opti-fg-input">FG Input</label>
-                      <select id="opti-fg-input">
-                        <option value="auto">Авто</option>
-                        <option value="nofg">Выкл</option>
-                        <option value="dlssg">DLSS-G</option>
-                        <option value="nvngxfg">NvngxFG</option>
-                        <option value="upscaler">Upscaler</option>
-                      </select>
+                      <select id="opti-fg-input"></select>
                     </div>
                   </div>
                   <div class="opti-two-col">
                     <div class="opti-field">
                       <label for="opti-fg-output">FG Output</label>
-                      <select id="opti-fg-output">
-                        <option value="auto">Авто</option>
-                        <option value="nofg">Выкл</option>
-                        <option value="xefg">XeFG</option>
-                        <option value="dlssg">DLSS-G</option>
-                      </select>
+                      <select id="opti-fg-output"></select>
                     </div>
                     <div class="opti-field">
                       <label for="opti-fg-nvgx">FG Nvgx</label>
-                      <select id="opti-fg-nvgx" disabled>
-                        <option value="auto">Авто</option>
-                        <option value="MFGUnlocker">MFGUnlocker</option>
-                      </select>
-                      <small id="opti-fg-nvgx-hint">Доступно после установки FG-плагинов.</small>
+                      <select id="opti-fg-nvgx"></select>
+                      <small id="opti-fg-nvgx-hint" role="status"></small>
                     </div>
                   </div>
                 </div>
@@ -2792,6 +2856,15 @@
                     <span class="switch"><input type="checkbox" id="settings-context-menu-toggle" /><i></i></span>
                   </label>
                   <div class="ctx-groups hidden" id="settings-ctx-groups">
+                    <div class="ctx-smart-row">
+                      <label class="pref-row" for="settings-context-menu-smart">
+                        <div>
+                          <strong>Умное ПКМ · мини-меню у курсора для EXE, ярлыков и папок</strong>
+                          <small>Единый пункт «Eclipse Studio» открывает компактное меню действий: установка и обновление OptiScaler, инструменты AMD RR, бэкап и восстановление сохранений, Гипервизор.</small>
+                        </div>
+                        <span class="switch"><input type="checkbox" id="settings-context-menu-smart" /><i></i></span>
+                      </label>
+                    </div>
                     <div class="ctx-group">
                       <div class="ctx-group-head">
                         <span class="ctx-group-title">Пункты меню · перетащите для изменения порядка</span>
@@ -2874,7 +2947,7 @@
                   </span>
                 </summary>
                 <div class="settings-collapsible-content">
-                  <div class="about-row"><span>Текущая версия</span><b id="update-current-version">11.0.0</b></div>
+                  <div class="about-row"><span>Текущая версия</span><b id="update-current-version">11.1.0</b></div>
                   <div class="update-actions">
                     <button class="ghost-button" id="check-update-button">Проверить обновления</button>
                     <span id="update-status">Проверка ещё не выполнялась</span>
@@ -2884,6 +2957,82 @@
                     <button class="ghost-button hidden" id="download-portable-button">Скачать EXE</button>
                     <button class="ghost-button hidden" id="download-installer-button">Скачать Setup</button>
                   </div>
+                </div>
+              </details>
+
+              <details class="settings-collapsible" id="collapse-storage-tray" open>
+                <summary class="settings-collapsible-summary">
+                  <div class="settings-collapsible-header">
+                    <span class="settings-collapsible-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg>
+                    </span>
+                    <div class="settings-collapsible-title">
+                      <strong>Системный трей и фон</strong>
+                      <small>Фоновая работа, сворачивание по × и мгновенное открытие по ярлыку</small>
+                    </div>
+                  </div>
+                  <span class="settings-collapsible-chevron">
+                    <svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 6l4 4 4-4"/></svg>
+                  </span>
+                </summary>
+                <div class="settings-collapsible-content">
+                  <p class="settings-loader-desc">Держит программу готовой в памяти — повторный запуск через ярлык открывает окно мгновенно и без дублей.</p>
+                  <div class="settings-group" id="tray-settings-group">
+                    <label class="pref-row" for="tray-enabled"><div><strong>Включить фоновый режим (трей)</strong><small>Значок в системном трее и защита от повторного запуска</small></div><span class="switch"><input id="tray-enabled" type="checkbox" checked /><i></i></span></label>
+                    <label class="pref-row" id="tray-custom-menu-row" for="tray-custom-menu"><div><strong>Современное меню трея</strong><small>Стилизованный попап под тему и акцент студии вместо меню Windows</small></div><span class="switch"><input id="tray-custom-menu" type="checkbox" checked /><i></i></span></label>
+                    <label class="pref-row" id="tray-hide-icon-row" for="tray-hide-icon"><div><strong>Скрыть значок в трее (тихо в фоне)</strong><small>Программа остаётся в памяти, но не показывает значок</small></div><span class="switch"><input id="tray-hide-icon" type="checkbox" /><i></i></span></label>
+                    <label class="pref-row" id="tray-close-row" for="tray-close-to-tray"><div><strong>Сворачивать в фон при закрытии (×)</strong><small>Кнопка × и Alt+F4 прячут окно вместо выхода</small></div><span class="switch"><input id="tray-close-to-tray" type="checkbox" checked /><i></i></span></label>
+                    <label class="pref-row" id="tray-minimize-row" for="tray-minimize-to-tray"><div><strong>Сворачивать в трей при минимизации (−)</strong><small>Кнопка − прячет окно в фон вместо панели задач</small></div><span class="switch"><input id="tray-minimize-to-tray" type="checkbox" /><i></i></span></label>
+                    <label class="pref-row" id="tray-start-row" for="tray-start-minimized"><div><strong>Запускать свёрнутым в фон</strong><small>Окно не показывается до открытия из трея или ярлыка</small></div><span class="switch"><input id="tray-start-minimized" type="checkbox" /><i></i></span></label>
+                    <label class="pref-row" id="tray-confirm-quit-row" for="tray-confirm-quit"><div><strong>Подтверждать выход из трея</strong><small>Спрашивать перед полным закрытием через меню трея</small></div><span class="switch"><input id="tray-confirm-quit" type="checkbox" /><i></i></span></label>
+                    <div class="pref-row" id="tray-click-row">
+                      <div><strong>Действие по клику на значок (ЛКМ)</strong><small>Поведение при нажатии левой кнопкой мыши по иконке</small></div>
+                      <select id="tray-left-click" aria-label="Действие по клику на значок">
+                        <option value="show">Открыть окно</option>
+                        <option value="toggle">Открыть / свернуть</option>
+                        <option value="menu">Открыть меню</option>
+                        <option value="double">Двойной клик</option>
+                      </select>
+                    </div>
+                    <div class="pref-row" id="tray-tooltip-row">
+                      <div><strong>Подсказка при наведении</strong><small>Текст при наведении курсора на иконку в трее</small></div>
+                      <select id="tray-tooltip-mode" aria-label="Режим подсказки трея">
+                        <option value="default">Eclipse Studio</option>
+                        <option value="version">С версией программы</option>
+                        <option value="custom">Свой текст</option>
+                      </select>
+                    </div>
+                    <div class="pref-row hidden" id="tray-tooltip-custom-row">
+                      <div><strong>Свой текст подсказки</strong><small>До 120 символов</small></div>
+                      <input type="text" id="tray-tooltip-text" maxlength="120" placeholder="Eclipse Studio" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <label class="pref-row" id="tray-separators-row" for="tray-separators"><div><strong>Разделители между группами меню</strong><small>Отделять открытие, разделы, действия и выход</small></div><span class="switch"><input id="tray-separators" type="checkbox" checked /><i></i></span></label>
+                  </div>
+                  <div class="ctx-group" id="tray-menu-builder">
+                    <div class="ctx-group-head">
+                      <span class="ctx-group-title">Пункты меню трея · перетащите для изменения порядка</span>
+                      <button type="button" class="personalization-text-button" id="tray-reset-menu">Сбросить</button>
+                    </div>
+                    <div class="ctx-subitems" id="tray-menu-chips">
+                      <label class="ctx-chip" data-tray-chip="show" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="show" checked /><span>Открыть Eclipse Studio</span></label>
+                      <label class="ctx-chip" data-tray-chip="home" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="home" /><span>Главная</span></label>
+                      <label class="ctx-chip" data-tray-chip="fix" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="fix" /><span>Online Fix</span></label>
+                      <label class="ctx-chip" data-tray-chip="saves" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="saves" checked /><span>Сохранения</span></label>
+                      <label class="ctx-chip" data-tray-chip="dlc" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="dlc" /><span>DLC Unlocker</span></label>
+                      <label class="ctx-chip" data-tray-chip="lua" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="lua" checked /><span>Eclipse Manifest</span></label>
+                      <label class="ctx-chip" data-tray-chip="hypervisor" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="hypervisor" checked /><span>Гипервизор</span></label>
+                      <label class="ctx-chip" data-tray-chip="files" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="files" /><span>Кряки</span></label>
+                      <label class="ctx-chip" data-tray-chip="utilities" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="utilities" /><span>Утилиты</span></label>
+                      <label class="ctx-chip" data-tray-chip="optiscaler" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="optiscaler" checked /><span>OptiScaler</span></label>
+                      <label class="ctx-chip" data-tray-chip="settings" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="settings" /><span>Настройки</span></label>
+                      <label class="ctx-chip" data-tray-chip="restartSteam" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="restartSteam" checked /><span>Перезапустить Steam</span></label>
+                      <label class="ctx-chip" data-tray-chip="closeSteam" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="closeSteam" /><span>Закрыть Steam</span></label>
+                      <label class="ctx-chip" data-tray-chip="checkUpdates" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="checkUpdates" checked /><span>Проверить обновления</span></label>
+                      <label class="ctx-chip" data-tray-chip="openDataDir" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="openDataDir" /><span>Открыть папку данных</span></label>
+                      <label class="ctx-chip" data-tray-chip="quit" draggable="true"><i class="ctx-grip" aria-hidden="true">⋮⋮</i><input type="checkbox" data-tray-item="quit" checked /><span>Выйти</span></label>
+                    </div>
+                  </div>
+                  <div class="sidebar-settings-actions"><button type="button" class="ghost-button" id="tray-exit-app">Выйти полностью</button></div>
                 </div>
               </details>
 
@@ -2903,7 +3052,7 @@
                   </span>
                 </summary>
                 <div class="settings-collapsible-content">
-                  <div class="about-row"><span>Версия программы</span><b id="about-app-version">11.0.0</b></div>
+                  <div class="about-row"><span>Версия программы</span><b id="about-app-version">11.1.0</b></div>
                   <div class="about-row"><span>Версия Eclipse HV</span><b id="about-hv-version">Проверка…</b></div>
                   <div class="about-row"><span>Права доступа</span><b id="about-admin-rights">Проверка…</b></div>
                   <div class="about-row"><span>Путь к Steam</span><b id="about-steam-path" class="about-path">Определение…</b></div>

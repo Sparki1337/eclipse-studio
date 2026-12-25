@@ -97,6 +97,39 @@ html[data-theme="light"] #korona #opti-scan-button:hover:not(:disabled) {
   border-color: rgba(var(--accent-rgb), .44);
 }
 #korona .opti-action-btn:disabled { opacity: .45; cursor: not-allowed; }
+#korona .opti-action-btn.is-danger {
+  color: #ff8ea1;
+  border-color: rgba(255, 110, 138, .32);
+  background: rgba(255, 90, 120, .09);
+}
+#korona .opti-action-btn.is-danger:hover:not(:disabled) {
+  color: #ffb0be;
+  border-color: rgba(255, 110, 138, .55);
+  background: rgba(255, 90, 120, .18);
+}
+html[data-theme="light"] #korona .opti-action-btn.is-danger {
+  color: #be123c;
+  border-color: rgba(225, 29, 72, .32);
+  background: rgba(225, 29, 72, .08);
+}
+html[data-theme="light"] #korona .opti-action-btn.is-danger:hover:not(:disabled) {
+  background: rgba(225, 29, 72, .15);
+}
+#korona .opti-action-btn.is-migrate {
+  color: #ffd57a;
+  border-color: rgba(255, 200, 75, .42);
+  background: rgba(255, 190, 50, .12);
+}
+#korona .opti-action-btn.is-migrate:hover:not(:disabled) {
+  color: #ffe4a3;
+  border-color: rgba(255, 200, 75, .65);
+  background: rgba(255, 190, 50, .2);
+}
+html[data-theme="light"] #korona .opti-action-btn.is-migrate {
+  color: #92400e;
+  border-color: rgba(217, 119, 6, .42);
+  background: rgba(245, 158, 11, .12);
+}
 #korona .opti-action-btn.hidden { display: none; }
 #korona .opti-action-btn svg { width: 17px; height: 17px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -890,3 +923,38 @@ html[data-theme="light"] #korona .opti-progress {
   #korona .opti-dock-row { flex-direction: column; align-items: stretch; }
   #korona .opti-dock-row .action-buttons { margin-left: 0; justify-content: flex-end; flex-wrap: wrap; }
 }
+
+/* ── Вкладки OptiScaler / Инструменты и AMD Ray Reconstruction */
+.hv-module-tabs.rr-tabs { margin: 0 0 0 auto; flex: none; }
+#korona #view-optiscaler .hv-module-tabs.rr-tabs { margin: 0 0 0 auto !important; }
+#rr-tools-label { font: inherit; }
+.rr-head #rr-game { overflow-wrap: anywhere; }
+.rr-head #rr-exe { overflow-wrap: anywhere; font-family: Consolas, monospace; }
+.rr-head .opti-card-head > div { min-width: 0; }
+.rr-head button, .rr-card button { flex: none; }
+#rr-device, .rr-note, .rr-versions { font-size: 13px; color: var(--muted); line-height: 1.55; }
+#rr-device { color: var(--accent); font-weight: 650; }
+#rr-device.rr-warning { color: var(--text); border-left: 3px solid #e8ad53; padding-left: 12px; }
+.rr-card { min-width: 0; }
+.rr-card .opti-card-head h3, .rr-head .opti-card-head h3 { font-size: 22px; }
+.rr-versions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.rr-versions strong { display: block; color: var(--text); font-size: 16px; overflow-wrap: anywhere; }
+.rr-path { display: block; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.8; background: var(--panel-soft); padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+.rr-note { margin: 0; overflow-wrap: anywhere; }
+.rr-actions, .rr-progress { display: flex; align-items: center; gap: 12px; margin-top: auto; flex-wrap: wrap; }
+.rr-progress { padding: 16px 0; }
+.rr-progress > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rr-progress progress { display: block; width: 100%; margin-top: 8px; accent-color: var(--accent); }
+
+/* Профили Unity и Scene Feed */
+#opti-workspace.unity-game :is(.rr-tabs, #opti-addons-panel, .opti-profiles-panel),
+#unity-pack.hidden,
+#scene-pack.hidden { display: none !important; }
+.opti-tech-badge.unity { color: var(--text); background: rgba(134, 191, 255, .12); border-color: rgba(134, 191, 255, .3); }
+#opti-fg-nvgx-hint { display: block; line-height: 1.45; overflow-wrap: anywhere; }
+#opti-workspace.scene-game :is(.rr-tabs, #opti-addons-panel, .opti-profiles-panel, #opti-install-btn),
+#opti-workspace.scene-game .opti-field:has(#opti-release-trigger),
+#opti-workspace.scene-game .opti-card:has(#opti-release-trigger) > .opti-card-head p {
+  display: none !important;
+}
+#scene-install { align-self: flex-start; margin-top: 12px; }

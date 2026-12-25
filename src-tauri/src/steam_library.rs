@@ -147,7 +147,7 @@ pub(crate) fn parse_vdf(content: &str) -> Result<Value, String> {
     object(&tokens, &mut 0, false, 0)
 }
 
-fn normalized_library(path: &Path) -> Option<PathBuf> {
+pub(crate) fn normalized_library(path: &Path) -> Option<PathBuf> {
     let name = path.file_name()?.to_string_lossy();
     let root = if name.eq_ignore_ascii_case("common")
         && path
@@ -365,6 +365,10 @@ pub(crate) fn scan_libraries(
     for (root_games, root_warnings) in per_root {
         warnings.extend(root_warnings);
         for mut game in root_games {
+            // Служебные утилиты могут попадать в список при перестроении метаданных Steam
+            if matches!(game.appid, 431960 | 4940750) {
+                continue;
+            }
             if let Some(summary) = cache.get(&game.appid) {
                 if summary.is_non_game {
                     continue;
@@ -578,6 +582,7 @@ impl<'a> BinaryReader<'a> {
         depth: usize,
         summary: &mut AppSummary,
         dlc_for_appid: &mut Option<u64>,
+        record_appid: &mut Option<u64>,
     ) -> Result<(), String> {
         if depth > 64 {
             return Err("Слишком глубокий appinfo".into());
@@ -609,11 +614,12 @@ impl<'a> BinaryReader<'a> {
                     }
                     _ => AppSection::Ignored,
                 };
-                self.parse_summary_section(keys, next_section, depth + 1, summary, dlc_for_appid)?;
+                self.parse_summary_section(keys, next_section, depth + 1, summary, dlc_for_appid, record_appid)?;
                 continue;
             }
 
             let wanted = match section {
+                AppSection::AppInfo => key.eq_ignore_ascii_case("appid"),
                 AppSection::Common => {
                     key.eq_ignore_ascii_case("name") || key.eq_ignore_ascii_case("type")
                 }
@@ -657,6 +663,9 @@ impl<'a> BinaryReader<'a> {
 
             if let Some(val) = str_val {
                 match section {
+                    AppSection::AppInfo if key.eq_ignore_ascii_case("appid") => {
+                        *record_appid = val.trim().parse::<u64>().ok().filter(|id| *id > 0);
+                    }
                     AppSection::Common if key.eq_ignore_ascii_case("name") => {
                         if !val.is_empty() {
                             summary.name = Some(val);
@@ -771,6 +780,7 @@ fn parse_appinfo_file(path: &Path) -> Result<AppInfoIndex, String> {
         };
         let mut summary = AppSummary::default();
         let mut dlc_for_appid = None;
+        let mut record_appid = None;
         if data
             .parse_summary_section(
                 keys.as_deref(),
@@ -778,6 +788,7 @@ fn parse_appinfo_file(path: &Path) -> Result<AppInfoIndex, String> {
                 0,
                 &mut summary,
                 &mut dlc_for_appid,
+                &mut record_appid,
             )
             .is_ok()
         {
@@ -792,9 +803,94 @@ fn parse_appinfo_file(path: &Path) -> Result<AppInfoIndex, String> {
     Ok(index)
 }
 
-// Компактный кэш appinfo с TTL: экономит ОЗУ после закрытия вкладки DLC/библиотеки
+/// Разбирает отдельный фрагмент appinfo v42 (формат с общей таблицей ключей внутри каждого файла).
+fn parse_appinfo_shard(bytes: &[u8], index: &mut AppInfoIndex) -> Result<(), String> {
+    let mut reader = BinaryReader { bytes, pos: 0 };
+    if reader.u32()? != 0x0756442a {
+        return Err("Неизвестный формат части appinfo".into());
+    }
+    reader.take(12)?; // universe, номер фрагмента, количество фрагментов
+    let count = reader.u32()? as usize;
+    let index_size = reader.u32()? as usize;
+    let key_count = reader.u32()? as usize;
+    let key_size = reader.u32()? as usize;
+    let data_size = reader.u32()? as usize;
+    reader.take(8)?;
+    reader.take(index_size)?;
+    let mut table = BinaryReader {
+        bytes: reader.take(key_size)?,
+        pos: 0,
+    };
+    if key_count > key_size || key_count > 1_000_000 || count > data_size / 20 {
+        return Err("Некорректная таблица appinfo".into());
+    }
+    let keys = (0..key_count)
+        .map(|_| table.text())
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut data = BinaryReader {
+        bytes: reader.take(data_size)?,
+        pos: 0,
+    };
+    for _ in 0..count {
+        data.take(20)?; // контрольная сумма записи
+        let mut summary = AppSummary::default();
+        let mut dlc_for_appid = None;
+        let mut record_appid = None;
+        if data
+            .parse_summary_section(
+                Some(&keys),
+                AppSection::Root,
+                0,
+                &mut summary,
+                &mut dlc_for_appid,
+                &mut record_appid,
+            )
+            .is_ok()
+        {
+            if let Some(appid) = record_appid {
+                if let Some(parent) = dlc_for_appid.filter(|p| *p != appid) {
+                    index.dlc_children.entry(parent).or_default().push(appid);
+                }
+                if summary.name.is_some() || summary.is_non_game || !summary.list_of_dlc.is_empty()
+                {
+                    index.apps.insert(appid, summary);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+// Компактный кэш appinfo с TTL: поддерживает фрагментированный формат Steam v42 и экономит ОЗУ
 pub(crate) fn read_appinfo(steam: &Path) -> Result<Arc<AppInfoIndex>, String> {
-    let path = steam.join("appcache/appinfo.vdf");
+    let cache_dir = steam.join("appcache");
+    let shards_dir = cache_dir.join("appinfo");
+    if shards_dir.is_dir() {
+        let mut remaining = 256 * 1024 * 1024u64;
+        let mut index = AppInfoIndex::default();
+        let mut parsed_any = false;
+        for id in 0..256 {
+            let path = shards_dir.join(format!("appinfo_{id:02x}.vdf"));
+            let Ok(meta) = path.metadata() else {
+                continue;
+            };
+            if !meta.is_file() || meta.len() > remaining {
+                continue;
+            }
+            remaining -= meta.len();
+            // Незавершённая запись Steam не должна скрывать остальную библиотеку
+            if let Ok(bytes) = fs::read(path) {
+                if parse_appinfo_shard(&bytes, &mut index).is_ok() {
+                    parsed_any = true;
+                }
+            }
+        }
+        if parsed_any && !index.apps.is_empty() {
+            return Ok(Arc::new(index));
+        }
+    }
+
+    let path = cache_dir.join("appinfo.vdf");
     let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
     if metadata.len() > 256 * 1024 * 1024 {
         return Err("appinfo.vdf слишком большой".into());
@@ -936,6 +1032,59 @@ mod tests {
         assert_eq!(dlcs.len(), 3);
         assert_eq!(dlcs.get("13").map(String::as_str), Some("Hidden Pack"));
         assert!(!dlcs.contains_key("999"));
+    }
+
+    #[test]
+    fn sharded_appinfo_filters_software_and_keeps_games() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let shards = root.join("appcache/appinfo");
+        let apps = root.join("steamapps");
+        fs::create_dir_all(&shards).unwrap();
+        fs::write(shards.join("appinfo_00.vdf"), b"truncated").unwrap();
+        let keys = b"appinfo\0appid\0common\0type\0";
+        let mut data = Vec::new();
+        for (id, kind) in [(11u32, "Application"), (12, "Game"), (13, "Tool")] {
+            fs::create_dir_all(apps.join(format!("common/Test{id}"))).unwrap();
+            fs::write(
+                apps.join(format!("appmanifest_{id}.acf")),
+                format!(
+                    r#""AppState" {{ "appid" "{id}" "StateFlags" "4" "installdir" "Test{id}" }}"#
+                ),
+            )
+            .unwrap();
+            data.extend([0u8; 20]);
+            data.extend([0, 0, 0, 0, 0, 2, 1, 0, 0, 0]);
+            data.extend(id.to_le_bytes());
+            data.extend([0, 2, 0, 0, 0, 1, 3, 0, 0, 0]);
+            data.extend(kind.as_bytes());
+            data.extend([0, 8, 8, 8]);
+        }
+        let mut shard = Vec::new();
+        for field in [
+            0x0756442au32,
+            1,
+            1,
+            256,
+            3,
+            240,
+            4,
+            keys.len() as u32,
+            data.len() as u32,
+            0,
+            0,
+        ] {
+            shard.extend(field.to_le_bytes());
+        }
+        shard.extend([0u8; 240]);
+        shard.extend(keys);
+        shard.extend(data);
+        fs::write(shards.join("appinfo_01.vdf"), shard).unwrap();
+        let result = scan_libraries(Some(root), None).unwrap();
+        assert_eq!(
+            result.games.iter().map(|g| g.appid).collect::<Vec<_>>(),
+            vec![12]
+        );
     }
 
     #[test]

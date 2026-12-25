@@ -1,5 +1,5 @@
 //! Проверка релизов Eclipse Studio и обновление внутри программы.
-//! Помощник заменяет EXE на месте: путь, имя и ярлыки сохраняются.
+//! Помощник заменяет EXE на актуальное имя версии; пользовательские имена и ярлыки сохраняются.
 use crate::update_core as core;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
@@ -312,15 +312,64 @@ pub fn updates_page_url() -> String {
     RELEASES_PAGE.into()
 }
 
-/// Очищаем только подтверждённые этапы собственного обновления.
-/// Имя EXE или .part само по себе не даёт права удалять соседний файл.
+/// Удаляет файл с несколькими повторами на случай временной блокировки антивирусом.
+fn remove_file_with_retry(path: &Path, attempts: u32, delay: Duration) -> bool {
+    for attempt in 0..attempts {
+        match fs::remove_file(path) {
+            Ok(()) => return true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
+            Err(_) if attempt + 1 < attempts => std::thread::sleep(delay),
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// Очищаем подтверждённые этапы собственного обновления и строго более старые
+/// канонические копии Eclipse Studio в той же папке.
+/// Текущий файл, более новые версии, пользовательские имена и временные загрузки не трогаются.
 pub fn cleanup_old_versions_in_dir(
     dir: &Path,
     current_exe: Option<&Path>,
-    _current_version: &str,
+    current_version: &str,
 ) -> u32 {
     let keep = active_nonce();
-    core::cleanup_stale(dir, keep.as_deref(), current_exe)
+    let mut removed = core::cleanup_stale(dir, keep.as_deref(), current_exe);
+    let current_canonical = current_exe.and_then(|path| fs::canonicalize(path).ok());
+
+    let Ok(entries) = fs::read_dir(dir) else {
+        return removed;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(metadata) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !metadata.is_file() || crate::safe_path::is_link(&metadata) {
+            continue;
+        }
+        // Никогда не удаляем текущий запущенный файл
+        if current_exe.is_some_and(|exe| exe == path) {
+            continue;
+        }
+        if let Some(ref canon) = current_canonical {
+            if fs::canonicalize(&path).ok().as_ref() == Some(canon) {
+                continue;
+            }
+        }
+        let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        let Some(found_version) = core::canonical_studio_version(name) else {
+            continue;
+        };
+        if core::is_newer(current_version, &found_version)
+            && remove_file_with_retry(&path, 5, Duration::from_millis(150))
+        {
+            removed += 1;
+        }
+    }
+    removed
 }
 
 pub fn cleanup_old_versions() -> u32 {
@@ -883,18 +932,21 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_preserves_unowned_executables_and_loose_downloads() {
+    fn cleanup_removes_only_older_canonical_studio_versions() {
         let temp_dir =
             std::env::temp_dir().join(format!("cgs_test_cleanup_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
         let _ = fs::create_dir_all(&temp_dir);
 
         let old_exe = temp_dir.join("Eclipse-Studio-v6.6.0.exe");
+        let old_no_v = temp_dir.join("Eclipse-Studio-6.6.5.exe");
         let current_exe = temp_dir.join("Eclipse-Studio-v6.6.7.exe");
         let future_exe = temp_dir.join("Eclipse-Studio-v6.7.0.exe");
         let temp_download = temp_dir.join(".Eclipse-Studio-v6.6.8.exe.download");
         let foreign_file = temp_dir.join("user_config.ini");
 
         fs::write(&old_exe, b"old").unwrap();
+        fs::write(&old_no_v, b"old-no-v").unwrap();
         fs::write(&current_exe, b"current").unwrap();
         fs::write(&future_exe, b"future").unwrap();
         fs::write(&temp_download, b"partial").unwrap();
@@ -903,28 +955,19 @@ mod tests {
         // Текущая версия в тесте — 6.6.7
         let deleted = cleanup_old_versions_in_dir(&temp_dir, Some(&current_exe), "6.6.7");
 
-        assert_eq!(deleted, 0);
+        assert_eq!(deleted, 2);
         assert!(
-            old_exe.exists(),
-            "Даже старый Studio без журнала не удаляется"
+            !old_exe.exists(),
+            "Предыдущая каноническая версия Studio должна удаляться"
+        );
+        assert!(
+            !old_no_v.exists(),
+            "Предыдущая версия Studio без префикса v должна удаляться"
         );
         assert!(
             temp_download.exists(),
             "Имя временного файла не доказывает владение"
         );
-        for name in [
-            "Eclipse-HV-v1.1.0.exe",
-            "My-Eclipse-Tool-v1.0.exe",
-            "crocodile-v1.0.exe",
-        ] {
-            let path = temp_dir.join(name);
-            fs::write(&path, b"user file").unwrap();
-            assert_eq!(
-                cleanup_old_versions_in_dir(&temp_dir, Some(&current_exe), "9.0.0"),
-                0
-            );
-            assert!(path.exists());
-        }
         assert!(
             current_exe.exists(),
             "Текущая запущенная версия не должна удаляться"
@@ -937,6 +980,23 @@ mod tests {
             foreign_file.exists(),
             "Посторонние пользовательские файлы не должны удаляться"
         );
+
+        // При переходе на более новую версию (9.0.0) посторонние EXE и утилиты всё равно сохраняются
+        let _ = fs::remove_file(&future_exe);
+        for name in [
+            "Eclipse-HV-v1.1.0.exe",
+            "My-Eclipse-Tool-v1.0.exe",
+            "crocodile-v1.0.exe",
+            "CrocodileGenaStudio.exe",
+        ] {
+            let path = temp_dir.join(name);
+            fs::write(&path, b"user file").unwrap();
+            assert_eq!(
+                cleanup_old_versions_in_dir(&temp_dir, Some(&current_exe), "9.0.0"),
+                0
+            );
+            assert!(path.exists());
+        }
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

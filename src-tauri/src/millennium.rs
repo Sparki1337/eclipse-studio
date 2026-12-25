@@ -7,8 +7,171 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const OPTI_FILES: &[(&str, &[u8])] = &[
+    (
+        "backend/main.lua",
+        include_bytes!("../../eclipse-optiscaler/backend/main.lua"),
+    ),
+    (
+        ".millennium/Dist/index.js",
+        include_bytes!("../../eclipse-optiscaler/.millennium/Dist/index.js"),
+    ),
+    (
+        "plugin.json",
+        include_bytes!("../../eclipse-optiscaler/plugin.json"),
+    ),
+];
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptiPluginStatus {
+    pub installed: bool,
+    pub legacy_found: bool,
+    pub legacy_name: Option<String>,
+}
+
+// Поиск устаревших папок плагина Crocodile OptiScaler
+fn find_legacy_croc_opti_plugins(steam: &Path) -> Vec<PathBuf> {
+    let plugins_dir = millennium_dir(steam).join("plugins");
+    if !plugins_dir.is_dir() {
+        return Vec::new();
+    }
+    let Ok(entries) = fs::read_dir(&plugins_dir) else {
+        return Vec::new();
+    };
+    let mut matches = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let folder_name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if folder_name == "eclipse-optiscaler" {
+            continue;
+        }
+        if folder_name == "crocodile-optiscaler"
+            || folder_name == "croc-optiscaler"
+            || folder_name == "croc-opti"
+            || folder_name == "cgs-optiscaler"
+            || (folder_name.contains("croc") && folder_name.contains("opti"))
+        {
+            matches.push(path);
+            continue;
+        }
+        let plugin_json = path.join("plugin.json");
+        if plugin_json.is_file() {
+            if let Ok(data) = fs::read(&plugin_json) {
+                if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&data) {
+                    let name = val
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    let common_name = val
+                        .get("common_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    let is_croc_opti = name == "crocodile-optiscaler"
+                        || name == "croc-optiscaler"
+                        || name == "cgs-optiscaler"
+                        || (name.contains("croc") && name.contains("opti"))
+                        || (common_name.contains("croc") && common_name.contains("opti"))
+                        || (common_name.contains("crocodile") && common_name.contains("optiscaler"));
+                    if is_croc_opti {
+                        matches.push(path);
+                    }
+                }
+            }
+        }
+    }
+    matches
+}
+
+/// Проверяет статус плагина Steam «Eclipse OptiScaler» и наличие старого Crocodile OptiScaler.
+#[tauri::command]
+pub fn millennium_opti_status() -> OptiPluginStatus {
+    let Some(steam) = resolve_steam_path(None) else {
+        return OptiPluginStatus {
+            installed: false,
+            legacy_found: false,
+            legacy_name: None,
+        };
+    };
+    let dir = millennium_dir(&steam).join("plugins/eclipse-optiscaler");
+    let installed = dir.join("plugin.json").is_file()
+        && installed_plugin_name(&dir).as_deref() == Some("eclipse-optiscaler");
+    let legacy = find_legacy_croc_opti_plugins(&steam);
+    let legacy_name = legacy.first().and_then(|p| {
+        installed_plugin_name(p).or_else(|| p.file_name().map(|f| f.to_string_lossy().to_string()))
+    });
+    OptiPluginStatus {
+        installed,
+        legacy_found: !legacy.is_empty(),
+        legacy_name,
+    }
+}
+
+/// Удаляет устаревший Crocodile OptiScaler и устанавливает Eclipse OptiScaler.
+#[tauri::command]
+pub fn millennium_migrate_opti_from_croc() -> Result<(), String> {
+    let steam = resolve_steam_path(None).ok_or("Не найдена папка Steam.")?;
+    for path in find_legacy_croc_opti_plugins(&steam) {
+        fs::remove_dir_all(&path)
+            .map_err(|e| format!("Не удалось удалить старый плагин {}: {e}", path.display()))?;
+    }
+    millennium_install_opti()
+}
+
+/// Удаляет плагин Steam «Eclipse OptiScaler» из Millennium.
+#[tauri::command]
+pub fn millennium_remove_opti() -> Result<(), String> {
+    let steam = resolve_steam_path(None).ok_or("Не найдена папка Steam.")?;
+    let dir = millennium_dir(&steam).join("plugins/eclipse-optiscaler");
+    if !dir.exists() {
+        return Ok(());
+    }
+    if installed_plugin_name(&dir).as_deref() != Some("eclipse-optiscaler") {
+        return Err("В папке находится другой плагин — удаление отменено.".into());
+    }
+    fs::remove_dir_all(&dir).map_err(|e| format!("Не удалось удалить плагин: {e}"))
+}
+
+/// Устанавливает или обновляет плагин Steam «Eclipse OptiScaler» в Millennium.
+#[tauri::command]
+pub fn millennium_install_opti() -> Result<(), String> {
+    let steam = resolve_steam_path(None).ok_or("Не найдена папка Steam.")?;
+    if !millennium_is_installed(&steam) {
+        return Err(
+            "Для плагина требуется Millennium. Установите его в настройках Steam в Eclipse Manifest."
+                .into(),
+        );
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let dir = millennium_dir(&steam).join("plugins/eclipse-optiscaler");
+    if dir.join("plugin.json").exists()
+        && installed_plugin_name(&dir).as_deref() != Some("eclipse-optiscaler")
+    {
+        return Err("Папка занята другим плагином.".into());
+    }
+    let exe = exe.to_str().ok_or("Недопустимый путь к программе")?;
+    if exe.contains(['%', '!']) {
+        return Err("Перенесите программу в папку без % и !".into());
+    }
+    for (name, data) in OPTI_FILES
+        .iter()
+        .copied()
+        .chain([("studio.txt", exe.as_bytes())])
+    {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+        fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
 const PLUGIN_FOLDER_NAME: &str = "eclipse-manifest";
-const BUNDLED_PLUGIN_VERSION: &str = "5.6.0";
+const BUNDLED_PLUGIN_VERSION: &str = "6.0.0";
 
 const EMBEDDED_MILLENNIUM_FILES: &[(&str, &[u8])] = &[
     ("wsock32.dll", include_bytes!("../../millenium/wsock32.dll")),
@@ -134,7 +297,7 @@ fn find_legacy_croclua_plugins(steam: &Path) -> Vec<PathBuf> {
             continue;
         }
         let folder_name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        if folder_name == PLUGIN_FOLDER_NAME {
+        if folder_name == PLUGIN_FOLDER_NAME || folder_name.contains("opti") {
             continue;
         }
         if folder_name == "crocodile-manifest"
@@ -159,6 +322,9 @@ fn find_legacy_croclua_plugins(steam: &Path) -> Vec<PathBuf> {
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .to_ascii_lowercase();
+                    if name.contains("opti") || common_name.contains("opti") {
+                        continue;
+                    }
                     if name == "crocodile-manifest"
                         || name == "croclua"
                         || name == "croc-manifest"

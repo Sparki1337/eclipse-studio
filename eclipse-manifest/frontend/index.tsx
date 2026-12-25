@@ -4,8 +4,8 @@ import { callable, definePlugin } from '@steambrew/client';
 type CardMode = 'full' | 'button' | 'crocodile' | 'eclipse';
 type ManifestService = 'ryuu' | 'hubcap';
 type ThemeId =
-  | 'graphite'
   | 'oled'
+  | 'graphite'
   | 'steel'
   | 'light'
   | 'ruby'
@@ -15,34 +15,80 @@ type ThemeId =
   | 'cyan'
   | 'midnight'
   | 'cosmos'
+  | 'rose'
+  | 'wine'
+  | 'coffee';
+
+type AccentId =
+  | 'white'
+  | 'red'
+  | 'orange'
+  | 'amber'
+  | 'gold'
+  | 'lime'
+  | 'mint'
+  | 'cyan'
+  | 'blue'
+  | 'violet'
+  | 'pink'
   | 'rose';
 
 type ThemeOption = {
   id: ThemeId;
   name: string;
-  color: string;
+  bg: string;
+  panel: string;
+  border: string;
+  text: string;
+  muted: string;
+  light?: boolean;
 };
 
+type AccentOption = {
+  id: AccentId;
+  name: string;
+  dark: string;
+  light: string;
+};
+
+// Все 14 тем оформления, совпадающие с Eclipse Studio
 const THEMES: ThemeOption[] = [
-  { id: 'midnight', name: 'Бирюзовый', color: '#66c0f4' },
-  { id: 'graphite', name: 'Мятный', color: '#52ebb5' },
-  { id: 'oled', name: 'Белый', color: '#ffffff' },
-  { id: 'steel', name: 'Серый', color: '#93a4b8' },
-  { id: 'light', name: 'Синий', color: '#0284c7' },
-  { id: 'ruby', name: 'Красный', color: '#ff5252' },
-  { id: 'amber', name: 'Оранжевый', color: '#ff8c42' },
-  { id: 'gold', name: 'Золотой', color: '#ffc83b' },
-  { id: 'forest', name: 'Зелёный', color: '#4ade80' },
-  { id: 'cyan', name: 'Голубой', color: '#38d9f5' },
-  { id: 'cosmos', name: 'Фиолетовый', color: '#a77bfe' },
-  { id: 'rose', name: 'Розовый', color: '#f768b7' },
+  { id: 'oled',     name: 'Чёрная',     bg: '#000000', panel: '#08080a', border: 'rgba(255,255,255,.11)', text: '#f8fafc', muted: '#8f98a6' },
+  { id: 'graphite', name: 'Графит',     bg: '#090a0d', panel: '#131418', border: 'rgba(255,255,255,.09)', text: '#f1f5f9', muted: '#94a3b8' },
+  { id: 'steel',    name: 'Серая',      bg: '#11141a', panel: '#1c212b', border: 'rgba(255,255,255,.12)', text: '#f1f5f9', muted: '#9aa6b8' },
+  { id: 'light',    name: 'Белая',      bg: '#edf1f7', panel: '#ffffff', border: 'rgba(15,23,42,.12)',   text: '#0f172a', muted: '#475569', light: true },
+  { id: 'ruby',     name: 'Красная',    bg: '#0e0508', panel: '#1a0a10', border: 'rgba(255,140,170,.14)', text: '#fff1f2', muted: '#b38b96' },
+  { id: 'amber',    name: 'Оранжевая',  bg: '#0e0804', panel: '#1a1008', border: 'rgba(255,190,140,.14)', text: '#fff7ed', muted: '#b39986' },
+  { id: 'gold',     name: 'Жёлтая',     bg: '#0c0a04', panel: '#181408', border: 'rgba(255,225,140,.14)', text: '#fefce8', muted: '#ada382' },
+  { id: 'forest',   name: 'Зелёная',    bg: '#050c09', panel: '#0c1813', border: 'rgba(160,255,210,.13)', text: '#f0fdf4', muted: '#85a897' },
+  { id: 'cyan',     name: 'Бирюзовая',  bg: '#040c10', panel: '#0a1c24', border: 'rgba(140,240,255,.14)', text: '#ecfeff', muted: '#7ea6b0' },
+  { id: 'midnight', name: 'Синяя',      bg: '#060a16', panel: '#0f1629', border: 'rgba(150,180,255,.14)', text: '#eff6ff', muted: '#8c9ec4' },
+  { id: 'cosmos',   name: 'Фиолетовая', bg: '#09061a', panel: '#150e2b', border: 'rgba(190,160,255,.14)', text: '#faf5ff', muted: '#9d8eb8' },
+  { id: 'rose',     name: 'Розовая',    bg: '#0e050c', panel: '#1a0a18', border: 'rgba(255,150,235,.14)', text: '#fdf2f8', muted: '#b08aa6' },
+  { id: 'wine',     name: 'Винная',     bg: '#0c0407', panel: '#1c0910', border: 'rgba(255,120,150,.16)', text: '#fff1f4', muted: '#ad8490' },
+  { id: 'coffee',   name: 'Кофе',       bg: '#0b0805', panel: '#19130c', border: 'rgba(235,200,145,.15)', text: '#fdf6ea', muted: '#a89780' },
 ];
 
-type HubcapUsage = {
-  used: number;
-  limit: number;
-  remaining: number;
-};
+// Все 12 акцентных цветов с отдельным затемнённым вариантом для светлой темы
+const ACCENTS: AccentOption[] = [
+  { id: 'white',  name: 'Белый',      dark: '#ffffff', light: '#1e293b' },
+  { id: 'red',    name: 'Красный',    dark: '#ff5252', light: '#dc2626' },
+  { id: 'orange', name: 'Оранжевый',  dark: '#ff8c42', light: '#c2410c' },
+  { id: 'amber',  name: 'Жёлтый',     dark: '#ffc83b', light: '#b45309' },
+  { id: 'gold',   name: 'Золотой',    dark: '#e5c158', light: '#a16207' },
+  { id: 'lime',   name: 'Лаймовый',   dark: '#b4f043', light: '#4d7c0f' },
+  { id: 'mint',   name: 'Мятный',     dark: '#52ebb5', light: '#047857' },
+  { id: 'cyan',   name: 'Бирюзовый',  dark: '#38d9f5', light: '#0e7490' },
+  { id: 'blue',   name: 'Синий',      dark: '#4d9fff', light: '#2563eb' },
+  { id: 'violet', name: 'Фиолетовый', dark: '#a77bfe', light: '#7c3aed' },
+  { id: 'pink',   name: 'Розовый',    dark: '#f768b7', light: '#db2777' },
+  { id: 'rose',   name: 'Малиновый',  dark: '#ff6987', light: '#e11d48' },
+];
+
+function hexToRgb(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
 
 type InstalledGame = {
   appid: string;
@@ -58,10 +104,11 @@ type PluginStateReply = {
   message: string;
   cardMode?: CardMode;
   theme?: string;
+  accent?: string;
+  storageOk?: boolean;
   service?: ManifestService;
   hasRyuuKey?: boolean;
   hasHubcapKey?: boolean;
-  hubcapUsage?: HubcapUsage;
   validationError?: string;
   installedGames?: InstalledGame[];
   removedCount?: number;
@@ -70,8 +117,10 @@ type PluginStateReply = {
 const getPluginState = callable<[], string>('get_plugin_state');
 const setCardModeRequest = callable<[{ mode: CardMode }], string>('set_card_mode');
 const setThemeRequest = callable<[{ theme: string }], string>('set_theme');
+const setAccentRequest = callable<[{ accent: string }], string>('set_accent');
 const setServiceSettings = callable<[{ payload: string }], string>('set_service_settings');
 const removeManifest = callable<[{ appid: string }], string>('remove_manifest');
+
 const KEY_PAGES: Record<ManifestService, string> = {
   ryuu: 'https://generator.ryuu.lol/api',
   hubcap: 'https://hubcapmanifest.com/api-keys/',
@@ -81,153 +130,7 @@ const DISCORD_PAGES: Record<ManifestService, string> = {
   hubcap: 'https://discord.gg/hubcapsmanifest',
 };
 
-const pageStyle: CSSProperties = {
-  display: 'grid',
-  gap: 14,
-  padding: '8px 12px 22px',
-};
-
-const sectionStyle: CSSProperties = {
-  overflow: 'hidden',
-  border: '1px solid rgba(255,255,255,.08)',
-  borderRadius: 14,
-  background: 'linear-gradient(145deg, rgba(17,20,29,.96), rgba(9,12,18,.98))',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,.035), 0 12px 28px rgba(0,0,0,.14)',
-};
-
-const sectionHeaderStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 14,
-  padding: '16px 18px',
-  borderBottom: '1px solid rgba(255,255,255,.065)',
-};
-
-const modeGridStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-  gap: 9,
-  padding: 14,
-};
-
-const historyListStyle: CSSProperties = {
-  display: 'grid',
-  gap: 9,
-  padding: 14,
-};
-
-function modeButtonStyle(active: boolean): CSSProperties {
-  return {
-    display: 'grid',
-    placeItems: 'center',
-    gap: 7,
-    minHeight: 82,
-    padding: '12px 9px',
-    border: active ? '1px solid rgba(102,192,244,.35)' : '1px solid rgba(255,255,255,.075)',
-    borderRadius: 10,
-    color: active ? '#ffffff' : '#a9b0bb',
-    background: active
-      ? 'rgba(102,192,244,.08)'
-      : 'rgba(0,0,0,.15)',
-    boxShadow: active ? 'inset 3px 0 rgba(102,192,244,.7), inset 0 1px 0 rgba(255,255,255,.04)' : 'none',
-    cursor: 'pointer',
-    font: 'inherit',
-  };
-}
-
-function smallButtonStyle(danger = false): CSSProperties {
-  return {
-    height: 32,
-    padding: '0 12px',
-    border: danger ? '1px solid rgba(255,112,137,.25)' : '1px solid rgba(102,192,244,.25)',
-    borderRadius: 8,
-    color: danger ? '#ff91a5' : '#66c0f4',
-    background: danger ? 'rgba(145,42,65,.14)' : 'rgba(102,192,244,.08)',
-    cursor: 'pointer',
-    fontSize: 12,
-    fontWeight: 600,
-  };
-}
-
-function serviceButtonStyle(active: boolean): CSSProperties {
-  return {
-    display: 'grid',
-    width: '100%',
-    minWidth: 0,
-    gap: 5,
-    padding: '13px 14px',
-    border: active ? '1px solid rgba(102,192,244,.35)' : '1px solid rgba(255,255,255,.075)',
-    borderRadius: 10,
-    color: active ? '#ffffff' : '#a9b0bb',
-    background: active
-      ? 'rgba(102,192,244,.08)'
-      : 'rgba(0,0,0,.15)',
-    boxShadow: active ? 'inset 3px 0 rgba(102,192,244,.7), inset 0 1px 0 rgba(255,255,255,.04)' : 'none',
-    cursor: 'pointer',
-    font: 'inherit',
-    textAlign: 'left',
-  };
-}
-
-function keyLinkButtonStyle(active: boolean): CSSProperties {
-  return {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    width: '100%',
-    minWidth: 0,
-    height: 32,
-    padding: '0 6px',
-    border: active ? '1px solid rgba(102,192,244,.28)' : '1px solid rgba(255,255,255,.07)',
-    borderRadius: 7,
-    color: active ? '#66c0f4' : '#939ca9',
-    background: active ? 'rgba(102,192,244,.08)' : 'rgba(0,0,0,.11)',
-    cursor: 'pointer',
-    font: '600 10px/1 inherit',
-    whiteSpace: 'nowrap',
-  };
-}
-
-function discordButtonStyle(): CSSProperties {
-  return {
-    ...keyLinkButtonStyle(false),
-    border: '1px solid rgba(102,192,244,.2)',
-    color: '#8bc3e6',
-    background: 'rgba(102,192,244,.05)',
-  };
-}
-
-function themeColorCircleButtonStyle(active: boolean, accentColor: string): CSSProperties {
-  return {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 44,
-    padding: 0,
-    border: active ? `2px solid ${accentColor}` : '1px solid rgba(255,255,255,.08)',
-    borderRadius: 10,
-    background: active ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.18)',
-    boxShadow: active ? `0 0 12px ${accentColor}44, inset 0 0 6px ${accentColor}22` : 'none',
-    cursor: 'pointer',
-    transition: 'all .15s ease',
-  };
-}
-
-const keyInputStyle: CSSProperties = {
-  width: '100%',
-  boxSizing: 'border-box',
-  height: 40,
-  padding: '0 12px',
-  border: '1px solid rgba(255,255,255,.09)',
-  borderRadius: 8,
-  outline: 'none',
-  color: '#e0e4e9',
-  background: 'rgba(0,0,0,.2)',
-  fontFamily: 'Consolas, monospace',
-  fontSize: 12,
-};
+const PAGE_SIZE = 5;
 
 function openExternalPage(url: string): void {
   try {
@@ -237,59 +140,80 @@ function openExternalPage(url: string): void {
   }
 }
 
-function openKeyPage(service: ManifestService): void {
-  openExternalPage(KEY_PAGES[service]);
+function EclipseLogo({ color, size = 20 }: { color: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" fill={color} />
+      <circle cx="15.5" cy="9.5" r="7.2" fill="#0b0d12" opacity="0.88" />
+    </svg>
+  );
 }
 
-function openDiscordPage(service: ManifestService): void {
-  openExternalPage(DISCORD_PAGES[service]);
+function ModePreview({ mode, color, muted }: { mode: CardMode; color: string; muted: string }) {
+  if (mode === 'full') {
+    return (
+      <svg width="34" height="22" viewBox="0 0 34 22" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="32" height="20" rx="4" stroke={color} strokeWidth="1.4" opacity="0.9" />
+        <rect x="5" y="5" width="14" height="3" rx="1.5" fill={color} />
+        <rect x="5" y="10" width="22" height="2" rx="1" fill={muted} opacity="0.65" />
+        <rect x="5" y="14" width="11" height="4" rx="1.5" fill={color} opacity="0.45" />
+      </svg>
+    );
+  }
+  if (mode === 'button') {
+    return (
+      <svg width="34" height="22" viewBox="0 0 34 22" fill="none" aria-hidden="true">
+        <rect x="3" y="7" width="28" height="8" rx="4" stroke={color} strokeWidth="1.4" fill={color} fillOpacity="0.18" />
+        <rect x="9" y="10" width="16" height="2" rx="1" fill={color} />
+      </svg>
+    );
+  }
+  return (
+    <svg width="34" height="22" viewBox="0 0 34 22" fill="none" aria-hidden="true">
+      <circle cx="17" cy="11" r="8" stroke={color} strokeWidth="1.4" fill={color} fillOpacity="0.14" />
+      <circle cx="17" cy="11" r="4" fill={color} />
+      <circle cx="19" cy="9.5" r="3" fill="#090a0d" opacity="0.85" />
+    </svg>
+  );
 }
 
-const PAGE_SIZE = 5;
+const THEME_CACHE_KEY = 'eclipse-manifest-theme';
+const ACCENT_CACHE_KEY = 'eclipse-manifest-accent';
+const MODE_CACHE_KEY = 'eclipse-manifest-card-mode';
 
-const searchBoxStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 9,
-  padding: '0 10px',
-  height: 38,
-  borderRadius: 9,
-  border: '1px solid rgba(102,192,244,.32)',
-  background: 'rgba(0,0,0,.22)',
-  color: '#66c0f4',
-};
-
-const paginationBarStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  color: '#9eb4c6',
-  fontSize: 12,
-  fontVariantNumeric: 'tabular-nums',
-};
-
-const pageBtnStyle = (disabled: boolean): CSSProperties => ({
-  display: 'grid',
-  placeItems: 'center',
-  width: 32,
-  height: 32,
-  boxSizing: 'border-box',
-  borderRadius: 8,
-  background: 'rgba(102,192,244,.08)',
-  color: '#66c0f4',
-  border: '1px solid rgba(102,192,244,.28)',
-  lineHeight: 0,
-  padding: 0,
-  cursor: disabled ? 'default' : 'pointer',
-  opacity: disabled ? 0.4 : 1,
-});
+function readCachedTheme(): ThemeId {
+  try {
+    const val = window.localStorage?.getItem(THEME_CACHE_KEY);
+    if (val && THEMES.some((t) => t.id === val)) return val as ThemeId;
+  } catch { /* ошибка доступа к localStorage не критична */ }
+  return 'graphite';
+}
+function readCachedAccent(): AccentId {
+  try {
+    const val = window.localStorage?.getItem(ACCENT_CACHE_KEY);
+    if (val && ACCENTS.some((a) => a.id === val)) return val as AccentId;
+  } catch { /* ошибка доступа к localStorage не критична */ }
+  return 'mint';
+}
+function readCachedCardMode(): CardMode {
+  try {
+    const val = window.localStorage?.getItem(MODE_CACHE_KEY);
+    if (val === 'full' || val === 'button' || val === 'eclipse') return val;
+  } catch { /* ошибка доступа к localStorage не критична */ }
+  return 'full';
+}
+function writeCache(key: string, value: string): void {
+  try { window.localStorage?.setItem(key, value); } catch { /* ошибка доступа к localStorage не критична */ }
+}
 
 function PluginContent() {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
-  const [cardMode, setCardModeState] = useState<CardMode>('full');
+  const [cardMode, setCardModeState] = useState<CardMode>(() => readCachedCardMode());
   const [savingMode, setSavingMode] = useState(false);
-  const [currentTheme, setCurrentTheme] = useState<ThemeId>('midnight');
+  const [currentTheme, setCurrentTheme] = useState<ThemeId>(() => readCachedTheme());
+  const [currentAccent, setCurrentAccent] = useState<AccentId>(() => readCachedAccent());
+  const [storageOk, setStorageOk] = useState(true);
   const [service, setService] = useState<ManifestService>('ryuu');
   const [ryuuKey, setRyuuKey] = useState('');
   const [hubcapKey, setHubcapKey] = useState('');
@@ -299,23 +223,49 @@ function PluginContent() {
   const [installedGames, setInstalledGames] = useState<InstalledGame[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [messageError, setMessageError] = useState(false);
   const [confirmingAppId, setConfirmingAppId] = useState('');
   const [busyAppId, setBusyAppId] = useState('');
+
+  const theme = THEMES.find((t) => t.id === currentTheme) || THEMES[1];
+  const accentObj = ACCENTS.find((a) => a.id === currentAccent) || ACCENTS[6];
+  const accent = theme.light ? accentObj.light : accentObj.dark;
+  const accentRgb = hexToRgb(accent);
+  const softBg = theme.light ? 'rgba(15,23,42,.04)' : 'rgba(255,255,255,.03)';
+  const subtleBorder = theme.light ? 'rgba(15,23,42,.1)' : 'rgba(255,255,255,.075)';
+  const danger = theme.light ? '#dc2626' : '#ff7b8f';
+  const success = theme.light ? '#059669' : '#59e8b3';
+
+  const notify = (text: string, isError = false) => {
+    setMessage(text);
+    setMessageError(isError);
+  };
 
   const loadState = useCallback(async () => {
     setLoading(true);
     try {
       const reply = JSON.parse(await getPluginState()) as PluginStateReply;
       if (!reply.success) throw new Error(reply.message);
-      setCardModeState(reply.cardMode || 'full');
-      if (reply.theme) setCurrentTheme(reply.theme as ThemeId);
+      const nextMode = reply.cardMode || 'full';
+      setCardModeState(nextMode);
+      writeCache(MODE_CACHE_KEY, nextMode);
+      if (reply.theme && THEMES.some((t) => t.id === reply.theme)) {
+        setCurrentTheme(reply.theme as ThemeId);
+        writeCache(THEME_CACHE_KEY, reply.theme);
+      }
+      if (reply.accent && ACCENTS.some((a) => a.id === reply.accent)) {
+        setCurrentAccent(reply.accent as AccentId);
+        writeCache(ACCENT_CACHE_KEY, reply.accent);
+      }
+      setStorageOk(reply.storageOk !== false);
       setService(reply.service || 'ryuu');
       setHasRyuuKey(reply.hasRyuuKey === true);
       setHasHubcapKey(reply.hasHubcapKey === true);
       setInstalledGames(Array.isArray(reply.installedGames) ? reply.installedGames : []);
       setMessage('');
+      setMessageError(false);
     } catch (error) {
-      setMessage(`Не удалось загрузить настройки: ${String(error)}`);
+      notify(`Не удалось загрузить настройки: ${String(error)}`, true);
     } finally {
       setLoading(false);
     }
@@ -326,15 +276,32 @@ function PluginContent() {
   }, [loadState]);
 
   const changeTheme = async (themeId: ThemeId) => {
+    if (themeId === currentTheme) return;
     const previous = currentTheme;
     setCurrentTheme(themeId);
+    writeCache(THEME_CACHE_KEY, themeId);
     try {
       const reply = JSON.parse(await setThemeRequest({ theme: themeId })) as PluginStateReply;
       if (!reply.success) throw new Error(reply.message);
-      setMessage(`Цвет «${THEMES.find((t) => t.id === themeId)?.name || themeId}» сохранён`);
+      notify(`Тема «${THEMES.find((t) => t.id === themeId)?.name || themeId}» сохранена`);
     } catch (error) {
       setCurrentTheme(previous);
-      setMessage(`Не удалось сохранить цвет: ${String(error)}`);
+      notify(`Не удалось сохранить тему: ${String(error)}`, true);
+    }
+  };
+
+  const changeAccent = async (accentId: AccentId) => {
+    if (accentId === currentAccent) return;
+    const previous = currentAccent;
+    setCurrentAccent(accentId);
+    writeCache(ACCENT_CACHE_KEY, accentId);
+    try {
+      const reply = JSON.parse(await setAccentRequest({ accent: accentId })) as PluginStateReply;
+      if (!reply.success) throw new Error(reply.message);
+      notify(`Акцент «${ACCENTS.find((a) => a.id === accentId)?.name || accentId}» сохранён`);
+    } catch (error) {
+      setCurrentAccent(previous);
+      notify(`Не удалось сохранить акцент: ${String(error)}`, true);
     }
   };
 
@@ -343,13 +310,14 @@ function PluginContent() {
     setSavingMode(true);
     const previous = cardMode;
     setCardModeState(mode);
+    writeCache(MODE_CACHE_KEY, mode);
     try {
       const reply = JSON.parse(await setCardModeRequest({ mode })) as PluginStateReply;
       if (!reply.success) throw new Error(reply.message);
-      setMessage('Режим карточки сохранён');
+      notify('Режим карточки сохранён');
     } catch (error) {
       setCardModeState(previous);
-      setMessage(`Не удалось сохранить режим: ${String(error)}`);
+      notify(`Не удалось сохранить режим: ${String(error)}`, true);
     } finally {
       setSavingMode(false);
     }
@@ -371,11 +339,13 @@ function PluginContent() {
       setHasHubcapKey(reply.hasHubcapKey === true);
       setRyuuKey('');
       setHubcapKey('');
-      setMessage(reply.validationError
-        ? `Настройки сохранены, но ключ не прошёл проверку: ${reply.validationError}`
-        : 'Сервис и API-ключ сохранены');
+      if (reply.validationError) {
+        notify(`Сохранено, но ключ не прошёл проверку: ${reply.validationError}`, true);
+      } else {
+        notify('Сервис и API-ключ сохранены');
+      }
     } catch (error) {
-      setMessage(`Не удалось сохранить сервис: ${String(error)}`);
+      notify(`Не удалось сохранить сервис: ${String(error)}`, true);
     } finally {
       setSavingService(false);
     }
@@ -392,9 +362,9 @@ function PluginContent() {
       if (!reply.success) throw new Error(reply.message);
       setConfirmingAppId('');
       await loadState();
-      setMessage(reply.message);
+      notify(reply.message);
     } catch (error) {
-      setMessage(`Не удалось удалить файлы: ${String(error)}`);
+      notify(`Не удалось удалить файлы: ${String(error)}`, true);
     } finally {
       setBusyAppId('');
     }
@@ -412,166 +382,243 @@ function PluginContent() {
   const start = current * PAGE_SIZE;
   const visibleGames = matches.slice(start, start + PAGE_SIZE);
 
-  // Если удаление очистило последнюю страницу, возвращаемся к актуальной
   useEffect(() => {
     if (page !== current) setPage(current);
   }, [page, current]);
 
-  const changePage = (next: number) => {
-    setConfirmingAppId('');
-    setPage(next);
+  const cardStyle: CSSProperties = {
+    overflow: 'hidden',
+    border: `1px solid ${theme.border}`,
+    borderRadius: 12,
+    background: theme.panel,
+    boxShadow: theme.light ? '0 4px 14px rgba(15,23,42,.06)' : '0 8px 24px rgba(0,0,0,.22)',
   };
 
-  const modes: Array<{ id: CardMode; icon: string; title: string; description: string }> = [
-    { id: 'full', icon: '▤', title: 'Full', description: 'Полная карточка' },
-    { id: 'button', icon: '▬', title: 'Button', description: 'Только кнопка' },
-    { id: 'eclipse', icon: '🌒', title: 'Eclipse', description: 'Только иконка' },
+  const cardHeadStyle: CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: '13px 14px',
+    borderBottom: `1px solid ${subtleBorder}`,
+  };
+
+  const cardBodyStyle: CSSProperties = {
+    display: 'grid',
+    gap: 10,
+    padding: 12,
+  };
+
+  const primaryBtnStyle: CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 32,
+    padding: '0 14px',
+    border: `1px solid rgba(${accentRgb}, .45)`,
+    borderRadius: 8,
+    color: accent,
+    background: `rgba(${accentRgb}, .12)`,
+    font: '600 12px/1 inherit',
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  };
+
+  const linkBtnStyle = (active: boolean): CSSProperties => ({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 28,
+    padding: '0 8px',
+    border: `1px solid ${active ? `rgba(${accentRgb}, .35)` : subtleBorder}`,
+    borderRadius: 7,
+    color: active ? accent : theme.muted,
+    background: active ? `rgba(${accentRgb}, .08)` : softBg,
+    font: '600 10.5px/1 inherit',
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  });
+
+  const modes: Array<{ id: CardMode; title: string; subtitle: string }> = [
+    { id: 'full', title: 'Full', subtitle: 'Карточка' },
+    { id: 'button', title: 'Button', subtitle: 'Кнопка' },
+    { id: 'eclipse', title: 'Eclipse', subtitle: 'Иконка' },
   ];
 
+  const pillStyle: CSSProperties = {
+    flex: '0 0 auto',
+    padding: '4px 9px',
+    borderRadius: 99,
+    border: `1px solid rgba(${accentRgb}, .32)`,
+    background: `rgba(${accentRgb}, .1)`,
+    color: accent,
+    fontSize: 10.5,
+    fontWeight: 700,
+    whiteSpace: 'nowrap',
+  };
+
   return (
-    <div style={pageStyle}>
+    <div
+      style={{
+        display: 'grid',
+        gap: 12,
+        padding: '10px 10px 22px',
+        background: theme.bg,
+        color: theme.text,
+        borderRadius: 12,
+        boxSizing: 'border-box',
+      }}
+    >
+      {/* Шапка */}
       <section
         style={{
-          ...sectionStyle,
-          padding: 18,
-          background:
-            'radial-gradient(circle at 0 0, rgba(102,192,244,.1), transparent 42%), linear-gradient(145deg, rgba(16,24,34,.98), rgba(10,15,22,.99))',
+          ...cardStyle,
+          padding: '14px',
+          background: theme.id === 'oled'
+            ? theme.panel
+            : `radial-gradient(circle at 0 0, rgba(${accentRgb}, .16), transparent 55%), ${theme.panel}`,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
           <div
             style={{
               display: 'grid',
-              width: 44,
-              height: 44,
               placeItems: 'center',
-              border: '1px solid rgba(102,192,244,.3)',
-              borderRadius: 11,
-              background: 'rgba(102,192,244,.12)',
-              fontSize: 24,
+              flex: '0 0 38px',
+              width: 38,
+              height: 38,
+              borderRadius: 10,
+              border: `1px solid rgba(${accentRgb}, .34)`,
+              background: `rgba(${accentRgb}, .12)`,
             }}
           >
-            🌒
+            <EclipseLogo color={accent} size={22} />
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h2 style={{ margin: 0, color: '#f5f8fb', fontSize: 18 }}>
-              Eclipse Manifest <span style={{ fontSize: 12, color: '#66c0f4', fontWeight: 500, marginLeft: 6 }}>(форк CrocLua)</span>
-            </h2>
-            <p style={{ margin: '4px 0 0', color: '#8fa0ae', fontSize: 12 }}>
-              Управление видом карточки и установленными манифестами
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: theme.text }}>
+                Eclipse Manifest
+              </h2>
+              <span style={pillStyle}>v6.0.0</span>
+            </div>
+            <p style={{ margin: '3px 0 0', fontSize: 11, color: theme.muted, lineHeight: 1.35 }}>
+              Манифесты, темы и настройки карточки в Steam
             </p>
           </div>
-          <span
-            style={{
-              padding: '5px 9px',
-              border: '1px solid rgba(102,192,244,.25)',
-              borderRadius: 99,
-              color: '#66c0f4',
-              background: 'rgba(102,192,244,.08)',
-              fontSize: 11,
-              fontWeight: 700,
-            }}
-          >
-            v5.6.0
-          </span>
         </div>
       </section>
 
-      {message && (
+      {!storageOk && (
         <div
+          role="alert"
           style={{
             padding: '10px 12px',
-            border: '1px solid rgba(102,192,244,.25)',
             borderRadius: 9,
-            color: '#8bc3e6',
-            background: 'rgba(102,192,244,.08)',
-            fontSize: 12,
+            border: `1px solid ${danger}55`,
+            background: `${danger}18`,
+            color: danger,
+            fontSize: 11.5,
+            lineHeight: 1.4,
+          }}
+        >
+          Хранилище плагина недоступно. Проверьте папку <code>EclipseManifest</code> в LocalAppData и перезапустите Steam.
+        </div>
+      )}
+
+      {message && (
+        <div
+          role="status"
+          style={{
+            padding: '9px 11px',
+            borderRadius: 9,
+            border: `1px solid ${messageError ? `${danger}55` : `rgba(${accentRgb}, .32)`}`,
+            background: messageError ? `${danger}16` : `rgba(${accentRgb}, .1)`,
+            color: messageError ? danger : accent,
+            fontSize: 11.5,
+            lineHeight: 1.35,
           }}
         >
           {message}
         </div>
       )}
 
-      <section style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <div>
-            <strong style={{ color: '#edf3f7', fontSize: 14 }}>Сервис манифестов</strong>
-            <div style={{ marginTop: 4, color: '#8293a1', fontSize: 12 }}>
-              Выберите источник и добавьте свой API-ключ
-            </div>
+      {/* Сервис манифестов */}
+      <section style={cardStyle}>
+        <div style={cardHeadStyle}>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', fontSize: 13, color: theme.text }}>Сервис манифестов</strong>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 11, color: theme.muted }}>
+              Источник и личный API-ключ
+            </span>
           </div>
-          <span
-            style={{
-              padding: '5px 9px',
-              border: '1px solid rgba(102,192,244,.25)',
-              borderRadius: 99,
-              color: '#66c0f4',
-              background: 'rgba(102,192,244,.08)',
-              fontSize: 10,
-              fontWeight: 700,
-            }}
-          >
-            {service === 'hubcap' ? 'HubCap' : 'Ryuu'}
-          </span>
+          <span style={pillStyle}>{service === 'hubcap' ? 'HubCap' : 'Ryuu'}</span>
         </div>
 
-        <div style={{ display: 'grid', gap: 12, padding: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 9 }}>
-            <button type="button" style={serviceButtonStyle(service === 'ryuu')} onClick={() => setService('ryuu')}>
-              <strong style={{ fontSize: 13 }}>Ryuu</strong>
-              <span style={{ color: '#80919e', fontSize: 10 }}>Личный X-Auth-Key</span>
-            </button>
-            <button
-              type="button"
-              style={serviceButtonStyle(service === 'hubcap')}
-              onClick={() => setService('hubcap')}
-            >
-              <strong style={{ fontSize: 13 }}>HubCap</strong>
-              <span style={{ color: '#80919e', fontSize: 10 }}>Личный Bearer API-ключ</span>
-            </button>
+        <div style={cardBodyStyle}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+            {(['ryuu', 'hubcap'] as ManifestService[]).map((svc) => {
+              const active = service === svc;
+              const configured = svc === 'hubcap' ? hasHubcapKey : hasRyuuKey;
+              return (
+                <button
+                  key={svc}
+                  type="button"
+                  onClick={() => setService(svc)}
+                  style={{
+                    display: 'grid',
+                    gap: 4,
+                    padding: '10px 11px',
+                    borderRadius: 9,
+                    border: `1px solid ${active ? `rgba(${accentRgb}, .45)` : subtleBorder}`,
+                    background: active ? `rgba(${accentRgb}, .1)` : softBg,
+                    color: theme.text,
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <strong style={{ fontSize: 12.5 }}>{svc === 'hubcap' ? 'HubCap' : 'Ryuu'}</strong>
+                    <span
+                      title={configured ? 'Ключ сохранён' : 'Ключ не указан'}
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        background: configured ? success : theme.muted,
+                        opacity: configured ? 1 : 0.4,
+                      }}
+                    />
+                  </div>
+                  <span style={{ fontSize: 10, color: theme.muted }}>
+                    {svc === 'hubcap' ? 'Bearer API-ключ' : 'X-Auth-Key'}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 9, marginTop: 2 }}>
-            <div style={{ display: 'grid', minWidth: 0, gap: 6 }}>
-              <button
-                type="button"
-                style={keyLinkButtonStyle(service === 'ryuu')}
-                title="Открыть страницу получения ключа Ryuu"
-                onClick={() => openKeyPage('ryuu')}
-              >
-                Получить ключ
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+            <div style={{ display: 'grid', gap: 5 }}>
+              <button type="button" style={linkBtnStyle(service === 'ryuu')} onClick={() => openExternalPage(KEY_PAGES.ryuu)}>
+                Ключ Ryuu
               </button>
-              <button
-                type="button"
-                style={discordButtonStyle()}
-                title="Вступить в Discord Ryuu"
-                onClick={() => openDiscordPage('ryuu')}
-              >
+              <button type="button" style={linkBtnStyle(false)} onClick={() => openExternalPage(DISCORD_PAGES.ryuu)}>
                 Discord Ryuu
               </button>
             </div>
-            <div style={{ display: 'grid', minWidth: 0, gap: 6 }}>
-              <button
-                type="button"
-                style={keyLinkButtonStyle(service === 'hubcap')}
-                title="Открыть страницу получения ключа HubCap"
-                onClick={() => openKeyPage('hubcap')}
-              >
-                Получить ключ
+            <div style={{ display: 'grid', gap: 5 }}>
+              <button type="button" style={linkBtnStyle(service === 'hubcap')} onClick={() => openExternalPage(KEY_PAGES.hubcap)}>
+                Ключ HubCap
               </button>
-              <button
-                type="button"
-                style={discordButtonStyle()}
-                title="Вступить в Discord HubCap"
-                onClick={() => openDiscordPage('hubcap')}
-              >
+              <button type="button" style={linkBtnStyle(false)} onClick={() => openExternalPage(DISCORD_PAGES.hubcap)}>
                 Discord HubCap
               </button>
             </div>
           </div>
 
-          <label style={{ display: 'grid', gap: 7 }}>
-            <span style={{ color: '#9aabb7', fontSize: 11, fontWeight: 650 }}>
+          <label style={{ display: 'grid', gap: 6 }}>
+            <span style={{ fontSize: 11, fontWeight: 600, color: theme.muted }}>
               API-ключ {service === 'hubcap' ? 'HubCap' : 'Ryuu'}
             </span>
             <input
@@ -580,9 +627,21 @@ function PluginContent() {
               autoComplete="off"
               spellCheck={false}
               placeholder={(service === 'hubcap' ? hasHubcapKey : hasRyuuKey)
-                ? 'Ключ сохранён — введите новый только для замены'
+                ? 'Сохранён — введите новый для замены'
                 : 'Вставьте личный API-ключ'}
-              style={keyInputStyle}
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                height: 36,
+                padding: '0 11px',
+                borderRadius: 8,
+                border: `1px solid ${subtleBorder}`,
+                background: theme.light ? '#ffffff' : 'rgba(0,0,0,.28)',
+                color: theme.text,
+                fontFamily: 'Consolas, monospace',
+                fontSize: 11.5,
+                outline: 'none',
+              }}
               onChange={(event) => {
                 if (service === 'hubcap') setHubcapKey(event.currentTarget.value);
                 else setRyuuKey(event.currentTarget.value);
@@ -590,35 +649,47 @@ function PluginContent() {
             />
           </label>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <span style={{ color: '#71828f', fontSize: 10.5, lineHeight: 1.4 }}>
-              Ключ сохраняется локально и не отображается обратно в интерфейсе.
-            </span>
-            <button
-              type="button"
-              style={smallButtonStyle(false)}
-              disabled={savingService}
-              onClick={() => void saveManifestService()}
-            >
-              {savingService ? 'Сохранение…' : 'Сохранить'}
-            </button>
-          </div>
+          <button
+            type="button"
+            style={{ ...primaryBtnStyle, width: '100%', height: 34 }}
+            disabled={savingService || !storageOk}
+            onClick={() => void saveManifestService()}
+          >
+            {savingService ? 'Сохранение…' : 'Сохранить настройки сервиса'}
+          </button>
+          <span style={{ fontSize: 10.5, color: theme.muted, lineHeight: 1.35, textAlign: 'center' }}>
+            Шифруется через DPAPI и хранится только локально
+          </span>
         </div>
       </section>
 
-      <section style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <div>
-            <strong style={{ color: '#edf3f7', fontSize: 14 }}>Установленные манифесты</strong>
-            <div style={{ marginTop: 4, color: '#8293a1', fontSize: 12 }}>
-              {loading ? 'Загрузка…' : `Всего игр: ${installedGames.length}`}
-            </div>
+      {/* Установленные манифесты */}
+      <section style={cardStyle}>
+        <div style={cardHeadStyle}>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', fontSize: 13, color: theme.text }}>Установленные манифесты</strong>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 11, color: theme.muted }}>
+              {loading ? 'Загрузка…' : `Игр установлено: ${installedGames.length}`}
+            </span>
           </div>
+          <span style={pillStyle}>{installedGames.length}</span>
         </div>
 
-        <div style={historyListStyle}>
-          <label style={searchBoxStyle}>
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <div style={cardBodyStyle}>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              height: 34,
+              padding: '0 10px',
+              borderRadius: 8,
+              border: `1px solid rgba(${accentRgb}, .28)`,
+              background: theme.light ? '#ffffff' : 'rgba(0,0,0,.26)',
+              color: accent,
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
               <circle cx="8" cy="8" r="5.5" />
               <path d="M12 12l5 5" />
             </svg>
@@ -630,57 +701,46 @@ function PluginContent() {
               value={query}
               onChange={(event) => {
                 setQuery(event.currentTarget.value);
-                changePage(0);
+                setConfirmingAppId('');
+                setPage(0);
               }}
               style={{
                 minWidth: 0,
                 flex: 1,
                 padding: 0,
-                background: 'none',
-                outline: 'none',
                 border: 'none',
-                color: '#ecf9ff',
+                outline: 'none',
+                background: 'none',
+                color: theme.text,
                 font: 'inherit',
-                fontSize: 12,
+                fontSize: 11.5,
               }}
             />
           </label>
 
-          {matches.length > 0 && (
-            <nav style={paginationBarStyle} aria-label="Страницы манифестов">
-              <span style={{ flex: 1 }} aria-live="polite">
-                {start + 1}–{start + visibleGames.length} из {matches.length}
-              </span>
+          {matches.length > PAGE_SIZE && (
+            <nav style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: theme.muted }} aria-label="Страницы манифестов">
+              <span style={{ flex: 1 }}>{start + 1}–{start + visibleGames.length} из {matches.length}</span>
               <button
                 type="button"
                 aria-label="Предыдущая страница"
-                style={pageBtnStyle(current === 0)}
                 disabled={current === 0}
-                onClick={() => changePage(current - 1)}
-              >
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M10.5 3 5.5 8l5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-              <b style={{ minWidth: 42, textAlign: 'center', color: '#daf5ff' }}>
-                {current + 1} / {pages}
-              </b>
+                onClick={() => { setConfirmingAppId(''); setPage(current - 1); }}
+                style={{ ...linkBtnStyle(false), width: 28, padding: 0, opacity: current === 0 ? 0.35 : 1 }}
+              >‹</button>
+              <b style={{ minWidth: 36, textAlign: 'center', color: theme.text }}>{current + 1}/{pages}</b>
               <button
                 type="button"
                 aria-label="Следующая страница"
-                style={pageBtnStyle(current + 1 >= pages)}
                 disabled={current + 1 >= pages}
-                onClick={() => changePage(current + 1)}
-              >
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M5.5 3 10.5 8l-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
+                onClick={() => { setConfirmingAppId(''); setPage(current + 1); }}
+                style={{ ...linkBtnStyle(false), width: 28, padding: 0, opacity: current + 1 >= pages ? 0.35 : 1 }}
+              >›</button>
             </nav>
           )}
 
           {!loading && !matches.length && (
-            <div role="status" style={{ padding: 20, color: '#758793', textAlign: 'center' }}>
+            <div role="status" style={{ padding: '14px 8px', textAlign: 'center', fontSize: 11.5, color: theme.muted }}>
               {installedGames.length ? 'Ничего не найдено' : 'Установленных манифестов пока нет'}
             </div>
           )}
@@ -693,66 +753,65 @@ function PluginContent() {
                 key={game.appid}
                 style={{
                   display: 'flex',
-                  width: '100%',
-                  minWidth: 0,
-                  boxSizing: 'border-box',
                   alignItems: 'center',
-                  gap: 10,
-                  padding: '12px',
-                  border: '1px solid rgba(255,255,255,.07)',
+                  gap: 9,
+                  padding: '9px 10px',
                   borderRadius: 9,
-                  background: 'rgba(0,0,0,.15)',
+                  border: `1px solid ${subtleBorder}`,
+                  background: softBg,
                 }}
               >
                 <div
                   style={{
                     display: 'grid',
-                    flex: '0 0 34px',
-                    width: 34,
-                    height: 34,
                     placeItems: 'center',
-                    borderRadius: 8,
-                    color: '#79d9b1',
-                    background: 'rgba(52,144,109,.16)',
-                    fontSize: 17,
+                    flex: '0 0 28px',
+                    width: 28,
+                    height: 28,
+                    borderRadius: 7,
+                    color: game.missingLua ? '#f59e0b' : success,
+                    background: game.missingLua ? 'rgba(245,158,11,.14)' : `${success}1c`,
+                    fontSize: 13,
                     fontWeight: 800,
                   }}
                 >
                   {game.missingLua ? '!' : '✓'}
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  {game.missingLua && <div style={{ color: '#f3c777', fontSize: 11 }}>Lua недоступен — запись сохранена для восстановления</div>}
                   <strong
                     style={{
                       display: 'block',
                       overflow: 'hidden',
-                      color: '#f0f4f7',
-                      fontSize: 13,
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
+                      fontSize: 12,
+                      color: theme.text,
                     }}
                   >
                     {game.name || `AppID ${game.appid}`}
                   </strong>
-                  <span style={{ display: 'block', marginTop: 5, color: '#7f909d', fontSize: 11 }}>
-                    AppID {game.appid} · Lua: {game.luaCount || 0} · manifest: {game.manifestCount || 0}
+                  <span style={{ display: 'block', marginTop: 2, fontSize: 10, color: theme.muted }}>
+                    {game.appid} · Lua: {game.luaCount || 0} · Man: {game.manifestCount || 0}
                   </span>
                 </div>
                 <button
                   type="button"
-                  title={confirming ? 'Нажмите ещё раз для подтверждения' : `Удалить манифест ${game.name || game.appid}`}
-                  style={{
-                    ...smallButtonStyle(true),
-                    flex: '0 0 82px',
-                    width: 82,
-                    minWidth: 82,
-                    padding: '0 6px',
-                    fontSize: 11,
-                  }}
                   disabled={Boolean(busyAppId)}
                   onClick={() => void removeGame(String(game.appid))}
+                  style={{
+                    flex: '0 0 auto',
+                    height: 26,
+                    padding: '0 9px',
+                    borderRadius: 7,
+                    border: `1px solid ${danger}44`,
+                    background: confirming ? `${danger}2a` : `${danger}14`,
+                    color: danger,
+                    font: '600 10.5px/1 inherit',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
                 >
-                  {busy ? 'Удаление…' : confirming ? 'Подтвердить' : 'Удалить'}
+                  {busy ? '…' : confirming ? 'Точно?' : 'Удалить'}
                 </button>
               </article>
             );
@@ -760,30 +819,105 @@ function PluginContent() {
         </div>
       </section>
 
-      <section style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <div>
-            <strong style={{ color: '#edf3f7', fontSize: 14 }}>Вид карточки</strong>
-            <div style={{ marginTop: 4, color: '#8293a1', fontSize: 12 }}>
-              Выберите, сколько места Eclipse Manifest занимает на странице игры
-            </div>
+      {/* Вид карточки */}
+      <section style={cardStyle}>
+        <div style={cardHeadStyle}>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', fontSize: 13, color: theme.text }}>Вид карточки</strong>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 11, color: theme.muted }}>
+              Размер блока на странице игры
+            </span>
           </div>
         </div>
-        <div style={modeGridStyle}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, padding: 12 }}>
           {modes.map((mode) => {
             const isActive = cardMode === mode.id || (mode.id === 'eclipse' && cardMode === 'crocodile');
             return (
               <button
                 key={mode.id}
                 type="button"
-                style={modeButtonStyle(isActive)}
                 disabled={loading || savingMode}
                 onClick={() => void changeCardMode(mode.id)}
+                style={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  gap: 5,
+                  padding: '10px 6px',
+                  borderRadius: 9,
+                  border: `1px solid ${isActive ? `rgba(${accentRgb}, .5)` : subtleBorder}`,
+                  background: isActive ? `rgba(${accentRgb}, .1)` : softBg,
+                  color: isActive ? theme.text : theme.muted,
+                  cursor: 'pointer',
+                  font: 'inherit',
+                  boxShadow: isActive ? `0 0 12px rgba(${accentRgb}, .16)` : 'none',
+                }}
               >
-                <span style={{ fontSize: mode.id === 'eclipse' || mode.id === 'crocodile' ? 24 : 21 }}>{mode.icon}</span>
-                <strong style={{ fontSize: 13 }}>{mode.title}</strong>
-                <span style={{ color: isActive ? '#8bc3e6' : '#75808e', fontSize: 10 }}>
-                  {mode.description}
+                <ModePreview mode={mode.id} color={isActive ? accent : theme.muted} muted={theme.muted} />
+                <strong style={{ fontSize: 11.5 }}>{mode.title}</strong>
+                <span style={{ fontSize: 9.5, opacity: 0.85 }}>{mode.subtitle}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Темы оформления (все 14 тем Eclipse Studio) */}
+      <section style={cardStyle}>
+        <div style={cardHeadStyle}>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', fontSize: 13, color: theme.text }}>Тема оформления</strong>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 11, color: theme.muted }}>
+              Все 14 тем Eclipse Studio
+            </span>
+          </div>
+          <span style={pillStyle}>{theme.name}</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 7, padding: 12 }}>
+          {THEMES.map((item) => {
+            const active = currentTheme === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                title={item.name}
+                disabled={loading || savingMode}
+                onClick={() => void changeTheme(item.id)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '7px 9px',
+                  borderRadius: 9,
+                  border: `1px solid ${active ? `rgba(${accentRgb}, .6)` : subtleBorder}`,
+                  background: active ? `rgba(${accentRgb}, .1)` : softBg,
+                  color: active ? theme.text : theme.muted,
+                  cursor: 'pointer',
+                  font: 'inherit',
+                  textAlign: 'left',
+                  minWidth: 0,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    flex: '0 0 22px',
+                    width: 22,
+                    height: 16,
+                    borderRadius: 5,
+                    background: `linear-gradient(135deg, ${item.bg} 0%, ${item.panel} 65%, ${active ? accent : item.border} 100%)`,
+                    border: `1px solid ${item.light ? 'rgba(15,23,42,.22)' : 'rgba(255,255,255,.18)'}`,
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: active ? 700 : 500,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {item.name}
                 </span>
               </button>
             );
@@ -791,50 +925,49 @@ function PluginContent() {
         </div>
       </section>
 
-      <section style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <div>
-            <strong style={{ color: '#edf3f7', fontSize: 14 }}>Цвет оформления</strong>
-            <div style={{ marginTop: 4, color: '#8293a1', fontSize: 12 }}>
-              12 цветов для карточки манифеста на странице игры
-            </div>
+      {/* Акцентный цвет (все 12 акцентов Eclipse Studio) */}
+      <section style={cardStyle}>
+        <div style={cardHeadStyle}>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', fontSize: 13, color: theme.text }}>Акцентный цвет</strong>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 11, color: theme.muted }}>
+              12 акцентов с автоконтрастом
+            </span>
           </div>
-          <span
-            style={{
-              padding: '5px 12px',
-              border: `1px solid ${THEMES.find((t) => t.id === currentTheme)?.color || '#66c0f4'}55`,
-              borderRadius: 99,
-              color: THEMES.find((t) => t.id === currentTheme)?.color || '#66c0f4',
-              background: 'rgba(255,255,255,.05)',
-              fontSize: 12,
-              fontWeight: 700,
-            }}
-          >
-            {THEMES.find((t) => t.id === currentTheme)?.name || 'Бирюзовый'}
-          </span>
+          <span style={pillStyle}>{accentObj.name}</span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 9, padding: 14 }}>
-          {THEMES.map((item) => {
-            const isActive = currentTheme === item.id;
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 7, padding: 12 }}>
+          {ACCENTS.map((item) => {
+            const color = theme.light ? item.light : item.dark;
+            const active = currentAccent === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 title={item.name}
                 aria-label={item.name}
-                style={themeColorCircleButtonStyle(isActive, item.color)}
                 disabled={loading || savingMode}
-                onClick={() => void changeTheme(item.id)}
+                onClick={() => void changeAccent(item.id)}
+                style={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  height: 36,
+                  padding: 0,
+                  borderRadius: 9,
+                  border: `1.5px solid ${active ? color : subtleBorder}`,
+                  background: active ? `rgba(${hexToRgb(color)}, .14)` : softBg,
+                  boxShadow: active ? `0 0 12px ${color}44` : 'none',
+                  cursor: 'pointer',
+                }}
               >
                 <span
                   style={{
-                    width: 20,
-                    height: 20,
+                    width: 16,
+                    height: 16,
                     borderRadius: '50%',
-                    background: item.color,
-                    boxShadow: isActive ? `0 0 10px ${item.color}` : 'none',
-                    transform: isActive ? 'scale(1.15)' : 'scale(1)',
-                    transition: 'transform .15s ease',
+                    background: color,
+                    border: item.id === 'white' && theme.light ? '1px solid rgba(15,23,42,.25)' : 'none',
+                    boxShadow: active ? `0 0 8px ${color}` : 'none',
                   }}
                 />
               </button>
@@ -842,13 +975,17 @@ function PluginContent() {
           })}
         </div>
       </section>
-
     </div>
   );
 }
 
 export default definePlugin(() => ({
   title: 'Eclipse Manifest',
-  icon: <span>🌒</span>,
+  icon: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" fill="currentColor" />
+      <circle cx="15.5" cy="9.5" r="7" fill="#0b0d12" opacity="0.82" />
+    </svg>
+  ),
   content: <PluginContent />,
 }));

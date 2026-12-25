@@ -155,7 +155,7 @@
     if (command === "create_save_archive" && status === "success" && result?.archivePath) remember("recentBackups", { path: result.archivePath, time: Date.now() }, "path");
   });
   window.addEventListener("cgs:jobs-changed", render);
-  window.addEventListener("cgs:language-changed", () => { signatures.clear(); render(); });
+  window.addEventListener("cgs:language-changed", () => { signatures.clear(); render(); refreshHealth(true); });
   window.addEventListener("cgs:view-changed", event => { if (event.detail === "home") refresh(); });
   // Карточки модулей открываются и с клавиатуры (Enter или пробел)
   document.getElementById("view-home")?.addEventListener("keydown", event => {
@@ -432,8 +432,128 @@
     if (view === "settings") { renderListSettings(); renderStartView(); }
   });
 
+  // Компактная полоса индикаторов здоровья системы и Steam прямо на Главной
+  let healthLoading = false;
+  let healthUpdatedAt = 0;
+  function setHealthChip(id, value, tone = "", title = "") {
+    const chip = document.getElementById(id);
+    const valEl = document.getElementById(`${id}-val`);
+    if (!chip || !valEl) return;
+    valEl.textContent = value;
+    chip.dataset.tone = tone;
+    if (title) chip.title = title;
+  }
+  async function refreshHealth(force = false) {
+    const api = window.cgsApi?.invoke;
+    if (!api || healthLoading) return;
+    if (!force && Date.now() - healthUpdatedAt < 15_000) return;
+    healthLoading = true;
+    healthUpdatedAt = Date.now();
+    const en = window.cgsI18n?.language === "en";
+    const tr = (ru, eng) => (en ? eng : ru);
+    const steamPath = storage.getItem("luaSteamPath") || null;
+
+    api("luatools_is_steam_running").then((running) => {
+      setHealthChip(
+        "health-steam",
+        running ? tr("Запущен", "Running") : tr("Не запущен", "Offline"),
+        running ? "ok" : "muted",
+        running ? tr("Steam запущен — открыть Eclipse Manifest", "Steam is running — open Eclipse Manifest") : tr("Steam не запущен", "Steam is offline"),
+      );
+    }).catch(() => setHealthChip("health-steam", "—", "muted"));
+
+    api("luatools_get_loader_info", { steamPath }).then((info) => {
+      if (!info || !info.steamDetected) {
+        setHealthChip("health-loader", tr("Нет Steam", "No Steam"), "muted", tr("Папка Steam не определена", "Steam folder not detected"));
+        return;
+      }
+      const active = info.activeInSteam;
+      if (active === "v1") {
+        setHealthChip("health-loader", tr("Основной", "Standard"), "ok", info.activeInSteamLabel || "");
+      } else if (active === "v2") {
+        setHealthChip("health-loader", tr("Совмест.", "Compat."), "ok", info.activeInSteamLabel || "");
+      } else if (active === "none") {
+        setHealthChip("health-loader", tr("Не установлен", "Missing"), "warn", info.activeInSteamLabel || "");
+      } else {
+        setHealthChip("health-loader", tr("Другой", "Custom"), "warn", info.activeInSteamLabel || "");
+      }
+    }).catch(() => setHealthChip("health-loader", "—", "muted"));
+
+    api("millennium_plugin_status", { steamPath }).then((pl) => {
+      if (!pl) { setHealthChip("health-plugin", "—", "muted"); return; }
+      if (pl.status === "ready") setHealthChip("health-plugin", `v${pl.pluginVersion || pl.bundledVersion}`, "ok", pl.message || "");
+      else if (pl.status === "update_available") setHealthChip("health-plugin", tr("Обновить", "Update"), "warn", pl.message || "");
+      else if (pl.status === "croclua_detected") setHealthChip("health-plugin", tr("CrocLua", "CrocLua"), "warn", pl.message || "");
+      else if (pl.status === "millennium_missing" || pl.status === "plugin_missing") setHealthChip("health-plugin", tr("Не установлен", "Missing"), "warn", pl.message || "");
+      else if (pl.status === "steam_missing" || pl.status === "steam_invalid") setHealthChip("health-plugin", tr("Нет Steam", "No Steam"), "muted", pl.message || "");
+      else setHealthChip("health-plugin", "—", "muted");
+    }).catch(() => setHealthChip("health-plugin", "—", "muted"));
+
+    api("process_is_elevated").then((admin) => {
+      setHealthChip(
+        "health-admin",
+        admin ? tr("Админ", "Admin") : tr("Обычный", "Standard"),
+        admin ? "ok" : "muted",
+        admin ? tr("Запущено с правами администратора", "Running as administrator") : tr("Запущено без прав администратора", "Running as standard user"),
+      );
+    }).catch(() => setHealthChip("health-admin", "—", "muted"));
+
+    // Быстрая проверка защит из реестра без тяжёлого WMI/PowerShell
+    api("vbs_get_protections").then((items) => {
+      if (!Array.isArray(items)) { setHealthChip("health-vbs", "—", "muted"); return; }
+      const vbsOn = Boolean(items.find((item) => item?.id === "vbs")?.enabled);
+      const hvciOn = Boolean(items.find((item) => item?.id === "hvci")?.enabled);
+      const on = vbsOn || hvciOn;
+      setHealthChip(
+        "health-vbs",
+        on ? tr("Вкл", "On") : tr("Выкл", "Off"),
+        on ? "warn" : "ok",
+        on ? tr("VBS / HVCI включены — открыть раздел Гипервизор", "VBS / HVCI enabled — open Hypervisor") : tr("VBS / HVCI отключены", "VBS / HVCI disabled"),
+      );
+    }).catch(() => setHealthChip("health-vbs", "—", "muted"));
+
+    // OptiScaler: читаем кэш бейджей без тяжёлого повторного сканирования дисков
+    const cachedOutdated = document.querySelectorAll("#opti-game-list .opti-update-badge").length;
+    const cachedCount = document.querySelectorAll("#opti-game-list .dlc-library-game").length;
+    if (cachedOutdated > 0) {
+      setHealthChip("health-opti", tr(`${cachedOutdated} обновл.`, `${cachedOutdated} upd.`), "warn");
+    } else if (cachedCount > 0) {
+      setHealthChip("health-opti", tr("Актуален", "Up to date"), "ok");
+    } else {
+      api("optiscaler_cache_info").then((cache) => {
+        const files = Number(cache?.fileCount) || 0;
+        setHealthChip("health-opti", files > 0 ? tr("Готов", "Ready") : tr("Открыть", "Open"), "muted");
+      }).catch(() => setHealthChip("health-opti", tr("Открыть", "Open"), "muted"));
+    }
+    healthLoading = false;
+  }
+
+  document.getElementById("home-health-bar")?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-health]");
+    if (!chip) return;
+    switch (chip.dataset.health) {
+      case "steam":
+      case "loader":
+      case "plugin":
+        openSection("lua");
+        break;
+      case "vbs":
+        openSection("hypervisor:protections");
+        break;
+      case "opti":
+        openSection("optiscaler");
+        break;
+      case "admin":
+        openSection("settings");
+        break;
+      default:
+        break;
+    }
+  });
+
   window.cgsHome = {
     recordGame(path, name) { if (path) remember("recentGames", { path, name: name || baseName(path) }, "path"); },
+    refreshHealth: () => refreshHealth(true),
     startTarget,
     openSettings: openHomeSettings,
   };
@@ -441,5 +561,6 @@
   const last = storage.getItem("lastGamePath"); if (last && storage.getItem("recentGames") === null) window.cgsHome.recordGame(last);
   applyLayout(); renderBlockRows(); renderModuleChips(); renderListSettings(); renderStartView();
   refresh();
-  setInterval(() => { if (document.querySelector("#view-home.active")) refresh(); }, 4000);
+  refreshHealth(true);
+  setInterval(() => { if (document.querySelector("#view-home.active")) { refresh(); refreshHealth(false); } }, 8000);
 })();

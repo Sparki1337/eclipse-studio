@@ -3,27 +3,27 @@
   "algorithm": "SHA-256",
   "textNormalization": "LF",
   "sources": {
-    "frontend/index.tsx": "e28082f961d8b52525cd9d3506567e47dfb100a36932bd8742e48c779414f4e3",
-    "webkit/index.tsx": "c32ecc164d22562f9f48cb602b9be8f4d86b9b67e50e2504fa066d5c2541bc40",
-    "backend/main.lua": "d35c62215891d06a749994831942744bb6e15850a5e2beb9adba33a79ce0cadf",
+    "frontend/index.tsx": "67451f8703a0dc3e0dd007469e584181b16abd6463ccf15a22d88493ec04465f",
+    "webkit/index.tsx": "9b5d45ecf3acd4ac029691331b0558570fe2b9b0105072662ea3018a8e677a3b",
+    "backend/main.lua": "220678427029b1388b7808df4e92c2411f2174e1ee1b3b4eee6dc71559954bab",
     "backend/safe-io.ps1": "61a658312f07b91ecb3890848bbcc631ee7073402192f55d9970f25e244bc23d",
-    "backend/state-store.ps1": "52544d825a1b9e57573aab92f4a71c03707a6f7f57a25ab1e44b8d780902d724",
+    "backend/state-store.ps1": "5db123fc5c2242395e97d783a8b2e60d9ec93b3ba25dd5660e614d50667fbf6e",
     "backend/file-transaction.ps1": "e6b20768b1a04f1933e909225125feff3fb9cd7ac8957e8962229276b5225c28",
     "backend/download-package.ps1": "eefec1f943898f28c5291419e56413ca7db1198e92e4d5324f6b46eab5931a65",
     "backend/install-loader.ps1": "91bdc874b6b1836f8ade36dfff47a011e8b7339cb7c0b679b075953f465d9aed",
     "tsconfig.json": "043dd5ccb9530d62a1ed7bdc4d46c59ae3b15c4eec5f3b45245e2d3301b6a8ac",
     "frontend/tsconfig.json": "2363b7d4bc75c951ce19eeaebb0b08e3aace450ee70f3ddbe5784834eac7d5cc",
     "webkit/tsconfig.json": "a367eb0bfd575494d157c3f7515ebee79c5a94ad59c20e3858a469591630e923",
-    "package.json": "3a73c98bdf89d1e8748d5c162b681fcc1028fdf622a9208f0cb8cc96be28ae7d",
+    "package.json": "e98caa2b3d961b20b53599498b235a3a508fe3953ae1b42f58910eb2d8714203",
     ".npmrc": "6d55db7155e0291a54a482e15c9c1d44fd63c8aacb58536629ebe74f068ae9d6",
     "package-lock.json": "aefcae2308abe8704521e015323b55f8c6967f1eebbe04c80bbf47475423d0cc",
-    "plugin.json": "922ae87096bc557290333e5be1a05ba63e8cd111a1df0013eac7f75fb16c786e",
+    "plugin.json": "1c06436829df64c5d2c48ae86d5f0db82395f48b90fa32429a2e70b54c79333c",
     "../scripts/check-deepmerge.cjs": "61397c8bf59e45229375610f2e271030a4c82854742a7f0486d08f88dd6cb16a",
     "../scripts/plugin-integrity.cjs": "c4b35ad7fae472abd08c59c9d81e783a12f4d52e6849c5736d84cd36ce0a69f7",
     "../.gitattributes": "add1df9cdae66b43ebc9cecd29f22611d78779f57dee6438ab0ec7f3ffe17d38"
   },
   "outputs": {
-    ".millennium/Dist/index.js": "a17893a2989a5e1d745e2f31b4f5c76f4013f4bfe0ccab6003aef867fe4231d4",
-    ".millennium/Dist/webkit.js": "0bf597dee96eebc28993f91b4841c796bd20a76d768d66c4c964481a824ae140"
+    ".millennium/Dist/index.js": "aec2d31dbc66b4750e804b32462af9b27efdd113fc57bd89c84b47ac47cc30c5",
+    ".millennium/Dist/webkit.js": "1ea2f0cf0ff7510b3251f625503b227001928b102a43f7aee6331d8a0bf7c733"
   }
 }

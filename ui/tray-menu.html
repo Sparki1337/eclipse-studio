@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>Eclipse Studio</title>
+  <link rel="stylesheet" href="tray-menu.css" />
+  <script defer src="core/storage.js"></script>
+  <script defer src="core/bootstrap.js"></script>
+  <script defer src="tray-menu.js"></script>
+</head>
+<body>
+  <div class="tm-shell" role="menu" aria-label="Eclipse Studio">
+    <header class="tm-head">
+      <div class="tm-brand">
+        <span class="tm-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+            <circle cx="12" cy="12" r="9" fill="currentColor" />
+            <circle cx="15.4" cy="9.4" r="7" class="tm-logo-cut" />
+          </svg>
+        </span>
+        <strong>Eclipse Studio</strong>
+        <span class="tm-ver" id="tm-version"></span>
+      </div>
+      <span class="tm-steam-dot" id="tm-steam-dot" title="Steam"></span>
+    </header>
+    <div class="tm-items" id="tm-items"></div>
+    <footer class="tm-foot" id="tm-foot">
+      <span id="tm-steam-text"></span>
+      <span class="tm-admin-badge hidden" id="tm-admin-badge">ADMIN</span>
+    </footer>
+  </div>
+</body>
+</html>

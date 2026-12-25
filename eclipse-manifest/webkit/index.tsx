@@ -22,6 +22,7 @@ type GameStatusReply = InstallReply & {
   state?: 'available' | 'installed' | 'update_available' | 'repair_required' | 'pending_restart' | 'error' | 'configuration_required';
   cardMode?: 'full' | 'button' | 'crocodile' | 'eclipse';
   theme?: string;
+  accent?: string;
   installed?: boolean;
   updateAvailable?: boolean;
   lastMessage?: string;
@@ -47,6 +48,9 @@ const STATUS_INTERVAL = 12_000;
 let statusRequestedAt = 0;
 let statusInFlight = false;
 let lastStatus: { appid: string; status: GameStatusReply } | null = null;
+// Защита от сброса кнопки при перерисовке DOM Steam, пока выполняется загрузка/обновление манифеста
+let downloadInFlightAppId: string | null = null;
+let downloadInFlightLabel = 'Получение манифеста…';
 
 // Извлечение AppID текущей открытой игры из URL или DOM
 function currentAppId(): string | null {
@@ -263,6 +267,34 @@ function addStyles(): void {
       --em-btn-hover-border: rgba(247, 104, 183, .6);
       --em-title-color: #fdf2f8;
       --em-subtitle-color: #a48293;
+    }
+    #${PANEL_ID}[data-theme="wine"], #${MODAL_ID} .ryuu-modal-card[data-theme="wine"] {
+      --em-accent: #ff6987;
+      --em-accent-rgb: 255, 105, 135;
+      --em-bg: linear-gradient(145deg, rgba(26, 10, 16, .98), rgba(14, 5, 9, .99));
+      --em-border: rgba(255, 140, 170, .2);
+      --em-glow: rgba(255, 105, 135, .08);
+      --em-btn-color: #ff8ca3;
+      --em-btn-bg: rgba(255, 105, 135, .1);
+      --em-btn-border: rgba(255, 105, 135, .32);
+      --em-btn-hover-bg: rgba(255, 105, 135, .2);
+      --em-btn-hover-border: rgba(255, 105, 135, .6);
+      --em-title-color: #fff1f2;
+      --em-subtitle-color: #9e7f86;
+    }
+    #${PANEL_ID}[data-theme="coffee"], #${MODAL_ID} .ryuu-modal-card[data-theme="coffee"] {
+      --em-accent: #e5c158;
+      --em-accent-rgb: 229, 193, 88;
+      --em-bg: linear-gradient(145deg, rgba(24, 20, 8, .98), rgba(12, 10, 4, .99));
+      --em-border: rgba(255, 225, 140, .2);
+      --em-glow: rgba(229, 193, 88, .08);
+      --em-btn-color: #ebd07f;
+      --em-btn-bg: rgba(229, 193, 88, .1);
+      --em-btn-border: rgba(229, 193, 88, .32);
+      --em-btn-hover-bg: rgba(229, 193, 88, .2);
+      --em-btn-hover-border: rgba(229, 193, 88, .6);
+      --em-title-color: #fefce8;
+      --em-subtitle-color: #9c947c;
     }
 
     #${PANEL_ID} {
@@ -552,12 +584,20 @@ function addStyles(): void {
     #${PANEL_ID} .ryuu-button[data-state="pending"] .ryuu-button-icon svg {
       display: none;
     }
+    #${PANEL_ID} .ryuu-button[data-state="loading"] {
+      cursor: wait;
+      opacity: .9;
+      pointer-events: none;
+    }
+    #${PANEL_ID} .ryuu-button[data-state="loading"] .ryuu-button-arrow {
+      display: none;
+    }
     #${PANEL_ID} .ryuu-button[data-state="loading"] .ryuu-button-icon::before {
       content: "";
       width: 14px;
       height: 14px;
-      border: 2px solid rgba(255, 255, 255, .35);
-      border-top-color: #fff;
+      border: 2px solid rgba(var(--em-accent-rgb), .32);
+      border-top-color: var(--em-btn-color, #fff);
       border-radius: 50%;
       animation: ryuu-spin .75s linear infinite;
     }
@@ -717,6 +757,39 @@ function closeModal(): void {
   document.getElementById(MODAL_ID)?.remove();
 }
 
+const ACCENT_PALETTE: Record<string, [string, string]> = {
+  white: ['#ffffff', '#1e293b'],
+  red: ['#ff5252', '#dc2626'],
+  orange: ['#ff8c42', '#c2410c'],
+  amber: ['#ffc83b', '#b45309'],
+  gold: ['#e5c158', '#a16207'],
+  lime: ['#b4f043', '#4d7c0f'],
+  mint: ['#52ebb5', '#047857'],
+  cyan: ['#38d9f5', '#0e7490'],
+  blue: ['#4d9fff', '#2563eb'],
+  violet: ['#a77bfe', '#7c3aed'],
+  pink: ['#f768b7', '#db2777'],
+  rose: ['#ff6987', '#e11d48'],
+};
+
+function applyAccentVars(el: HTMLElement, accent?: string, theme?: string): void {
+  const key = accent && ACCENT_PALETTE[accent] ? accent : 'mint';
+  const isLight = theme === 'light';
+  const hex = ACCENT_PALETTE[key][isLight ? 1 : 0];
+  const n = parseInt(hex.slice(1), 16);
+  const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+  el.style.setProperty('--em-accent', hex);
+  el.style.setProperty('--em-accent-rgb', rgb);
+  el.style.setProperty('--em-border', `rgba(${rgb}, ${isLight ? '.28' : '.26'})`);
+  el.style.setProperty('--em-glow', theme === 'oled' ? 'transparent' : `rgba(${rgb}, .1)`);
+  el.style.setProperty('--em-btn-color', hex);
+  el.style.setProperty('--em-btn-bg', isLight ? '#ffffff' : `rgba(${rgb}, .1)`);
+  el.style.setProperty('--em-btn-border', `rgba(${rgb}, ${isLight ? '.38' : '.32'})`);
+  el.style.setProperty('--em-btn-hover-bg', `rgba(${rgb}, ${isLight ? '.1' : '.18'})`);
+  el.style.setProperty('--em-btn-hover-border', `rgba(${rgb}, .62)`);
+  el.dataset.accent = key;
+}
+
 function showMessage(title: string, message: string): void {
   closeModal();
   const overlay = document.createElement('div');
@@ -724,7 +797,10 @@ function showMessage(title: string, message: string): void {
   const card = document.createElement('div');
   card.className = 'ryuu-modal-card';
   card.dataset.kind = 'error';
-  card.dataset.theme = document.getElementById(PANEL_ID)?.dataset.theme || 'midnight';
+  const hostPanel = document.getElementById(PANEL_ID);
+  const modalTheme = hostPanel?.dataset.theme || 'graphite';
+  card.dataset.theme = modalTheme;
+  applyAccentVars(card, hostPanel?.dataset.accent, modalTheme);
   const heading = document.createElement('h2');
   heading.textContent = title;
   const copy = document.createElement('p');
@@ -750,7 +826,10 @@ function showRestartPrompt(reply: InstallReply): void {
   const card = document.createElement('div');
   card.className = 'ryuu-modal-card';
   card.dataset.kind = 'success';
-  card.dataset.theme = document.getElementById(PANEL_ID)?.dataset.theme || 'midnight';
+  const hostPanel = document.getElementById(PANEL_ID);
+  const modalTheme = hostPanel?.dataset.theme || 'graphite';
+  card.dataset.theme = modalTheme;
+  applyAccentVars(card, hostPanel?.dataset.accent, modalTheme);
   const heading = document.createElement('h2');
   heading.textContent = 'Манифест получен';
   const copy = document.createElement('p');
@@ -785,36 +864,60 @@ function showRestartPrompt(reply: InstallReply): void {
   document.body.appendChild(overlay);
 }
 
-async function handleDownload(button: HTMLButtonElement, appid: string): Promise<void> {
-  const panel = button.closest<HTMLElement>(`#${PANEL_ID}`);
-  const repairing = button.dataset.gameState === 'repair_required';
+function applyDownloadBusy(button: HTMLButtonElement, subtitle: HTMLElement | null, label: string): void {
   button.disabled = true;
-  setButtonState(button, 'loading', 'Получение манифеста…');
+  button.setAttribute('aria-busy', 'true');
+  button.title = label;
+  setButtonState(button, 'loading', label);
+  if (subtitle) subtitle.textContent = 'Пожалуйста, подождите — загружаем и устанавливаем файлы…';
+}
+
+async function handleDownload(button: HTMLButtonElement, appid: string): Promise<void> {
+  if (downloadInFlightAppId) return;
+  const panel = button.closest<HTMLElement>(`#${PANEL_ID}`);
+  const subtitle = panel?.querySelector<HTMLElement>('.ryuu-subtitle') ?? null;
+  const gameState = button.dataset.gameState;
+  const repairing = gameState === 'repair_required';
+  const busyLabel = repairing
+    ? 'Восстановление манифеста…'
+    : gameState === 'update_available'
+      ? 'Обновление манифеста…'
+      : 'Получение манифеста…';
+  downloadInFlightAppId = appid;
+  downloadInFlightLabel = busyLabel;
+  applyDownloadBusy(button, subtitle, busyLabel);
   try {
     const reply = JSON.parse(await installManifest({ appid, name: currentGameName() })) as InstallReply;
-    if (panel) applyServiceStatus(panel, reply);
+    const livePanel = document.getElementById(PANEL_ID) ?? panel;
+    const liveButton = livePanel?.querySelector<HTMLButtonElement>('.ryuu-button') ?? button;
+    if (livePanel) applyServiceStatus(livePanel, reply);
     if (!reply.success) {
       showMessage('Не удалось получить манифест', reply.message);
-      button.dataset.gameState = 'error';
-      setButtonState(button, 'error', 'Повторить загрузку');
+      liveButton.dataset.gameState = 'error';
+      setButtonState(liveButton, 'error', 'Повторить загрузку');
       return;
     }
     if (repairing || reply.repaired) {
-      button.dataset.gameState = 'installed';
-      setButtonState(button, 'installed', 'Уже добавлено');
+      liveButton.dataset.gameState = 'installed';
+      setButtonState(liveButton, 'installed', 'Уже добавлено');
       showMessage('Манифест восстановлен', 'Файлы возвращены в Steam. Игру можно сразу снова поставить на установку.');
     } else {
-      button.dataset.gameState = 'pending_restart';
-      setButtonState(button, 'pending', 'Требуется перезапуск Steam');
+      liveButton.dataset.gameState = 'pending_restart';
+      setButtonState(liveButton, 'pending', 'Требуется перезапуск Steam');
       showRestartPrompt(reply);
     }
   } catch (error) {
+    const liveButton = document.querySelector<HTMLButtonElement>(`#${PANEL_ID} .ryuu-button`) ?? button;
     showMessage('Ошибка плагина', String(error));
-    button.dataset.gameState = 'error';
-    setButtonState(button, 'error', 'Повторить загрузку');
+    liveButton.dataset.gameState = 'error';
+    setButtonState(liveButton, 'error', 'Повторить загрузку');
   } finally {
-    button.disabled = false;
-    if (panel) void refreshGameStatus(panel, appid, true);
+    const livePanel = document.getElementById(PANEL_ID) ?? panel;
+    const liveButton = livePanel?.querySelector<HTMLButtonElement>('.ryuu-button') ?? button;
+    downloadInFlightAppId = null;
+    liveButton.removeAttribute('aria-busy');
+    liveButton.disabled = liveButton.dataset.gameState === 'installed';
+    if (livePanel) void refreshGameStatus(livePanel, appid, true);
   }
 }
 
@@ -844,14 +947,33 @@ function applyServiceStatus(panel: HTMLElement, status: InstallReply): void {
   meta.title = status.hubcapUsageError || 'Получаем дневной лимит HubCap';
 }
 
+const THEME_CACHE_KEY = 'eclipse-manifest-theme';
+const ACCENT_CACHE_KEY = 'eclipse-manifest-accent';
+const MODE_CACHE_KEY = 'eclipse-manifest-card-mode';
+
+function readCached(key: string, fallback: string): string {
+  try { return window.localStorage?.getItem(key) || fallback; } catch { return fallback; }
+}
+function writeCached(key: string, value: string): void {
+  try { window.localStorage?.setItem(key, value); } catch { /* ошибка доступа к localStorage не критична */ }
+}
+
 function applyGameStatus(
   panel: HTMLElement,
   button: HTMLButtonElement,
   subtitle: HTMLElement,
   status: GameStatusReply,
 ): void {
-  panel.dataset.mode = status.cardMode || 'full';
-  panel.dataset.theme = status.theme || 'midnight';
+  const mode = status.cardMode || 'full';
+  const theme = status.theme || 'graphite';
+  panel.dataset.mode = mode;
+  panel.dataset.theme = theme;
+  writeCached(MODE_CACHE_KEY, mode);
+  writeCached(THEME_CACHE_KEY, theme);
+  if (status.accent) {
+    applyAccentVars(panel, status.accent, theme);
+    writeCached(ACCENT_CACHE_KEY, status.accent);
+  }
   applyServiceStatus(panel, status);
   const gameState = status.state || 'available';
   button.dataset.gameState = gameState;
@@ -897,7 +1019,12 @@ async function refreshGameStatus(panel: HTMLElement, appid: string, force = fals
   const subtitle = panel.querySelector<HTMLElement>('.ryuu-subtitle');
   if (!button || !subtitle) return;
 
-  // Пересозданная панель сразу получает последний известный статус — без запроса
+  // Пересозданная панель сразу получает последний известный статус — без запроса,
+  // но активную загрузку/обновление манифеста перерисовывать нельзя
+  if (downloadInFlightAppId === appid) {
+    applyDownloadBusy(button, subtitle, downloadInFlightLabel);
+    return;
+  }
   if (lastStatus && lastStatus.appid === appid) {
     applyGameStatus(panel, button, subtitle, lastStatus.status);
   }
@@ -912,7 +1039,7 @@ async function refreshGameStatus(panel: HTMLElement, appid: string, force = fals
   try {
     const status = JSON.parse(await getGameStatus({ appid })) as GameStatusReply;
     lastStatus = { appid, status };
-    if (status.success && button.dataset.state !== 'loading') {
+    if (status.success && downloadInFlightAppId !== appid && button.dataset.state !== 'loading') {
       applyGameStatus(panel, button, subtitle, status);
     }
   } catch {
@@ -983,8 +1110,12 @@ function injectButton(): void {
   const panel = document.createElement('section');
   panel.id = PANEL_ID;
   panel.dataset.appid = appid;
-  panel.dataset.mode = 'full';
-  panel.dataset.theme = 'midnight';
+  // Мгновенно применяем кэшированную тему, акцент и режим карточки без чёрной вспышки
+  const cachedTheme = readCached(THEME_CACHE_KEY, 'graphite');
+  const cachedAccent = readCached(ACCENT_CACHE_KEY, 'mint');
+  panel.dataset.mode = readCached(MODE_CACHE_KEY, 'full');
+  panel.dataset.theme = cachedTheme;
+  applyAccentVars(panel, cachedAccent, cachedTheme);
   const header = document.createElement('div');
   header.className = 'ryuu-header';
   const logo = document.createElement('div');
@@ -1042,6 +1173,10 @@ function injectButton(): void {
   });
   panel.append(header, serviceMeta, button);
   target.prepend(panel);
+  if (downloadInFlightAppId === appid) {
+    applyDownloadBusy(button, subtitle, downloadInFlightLabel);
+    return;
+  }
   void refreshGameStatus(panel, appid);
 }
 

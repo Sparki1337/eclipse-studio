@@ -38,6 +38,12 @@
     write("cgs-theme", theme);
     // Акцент зависит от темы: в светлой используется затемнённый оттенок
     window.cgsAccent?.apply(read("accent", "white"), theme);
+    const flush = window.cgsStorage?.flush?.();
+    if (flush && typeof flush.then === "function") {
+      flush.catch(() => {}).finally(() => window.cgsApi?.invoke?.("tray_refresh")?.catch?.(() => {}));
+    } else {
+      window.cgsApi?.invoke?.("tray_refresh")?.catch?.(() => {});
+    }
   }
 
   function applyCompact(enabled) {

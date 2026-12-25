@@ -1261,7 +1261,7 @@ button:not(:disabled):active { transform: scale(.97); }
 /* ── Блик на главных кнопках */
 .install-button, .lua-restart, .hv-launch-button { position: relative; overflow: hidden; }
 .install-button::after, .lua-restart::after, .hv-launch-button::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent); transform: translateX(-120%) skewX(-20deg); pointer-events: none; }
-.install-button:hover:not(:disabled)::after, .lua-restart:hover:not(:disabled)::after, .hv-launch-button:hover:not(:disabled)::after { animation: motion-shine .8s ease; }
+.install-button:hover:not(:disabled):not(.busy)::after, .lua-restart:hover:not(:disabled):not(.busy)::after, .hv-launch-button:hover:not(:disabled):not(.busy)::after { animation: motion-shine .8s ease; }
 
 /* ── Поля ввода */
 select {
@@ -3100,14 +3100,15 @@ html[data-theme="light"] .custom-select-separator::after {
 
 
 /* ── Новые действия сохранений остаются в строке и имеют удобную область нажатия */
-#save-list .save-location { grid-template-columns: 24px 44px minmax(0, 1fr) minmax(120px, 200px) auto; gap: 12px; }
+#save-list .save-location { grid-template-columns: 24px 44px minmax(0, 1fr) minmax(110px, 190px) auto auto; gap: 12px; }
 #save-list .save-exclude, .save-archive-actions button, .save-selection-actions button:not(.lua-view-btn):not(.lua-library-search-clear) { min-height: max(44px, calc(44px * var(--hs, 1))) !important; }
 #save-list .save-location-copy { min-width: 0; }
 @media (max-width: 1050px) {
   #view-saves .save-browser-header { flex-wrap: wrap; }
-  #save-list .save-location { grid-template-columns: 24px 40px minmax(0, 1fr) auto; }
+  #save-list .save-location { grid-template-columns: 24px 40px minmax(0, 1fr) auto auto; }
   #save-list .save-location-meta { grid-column: 3; align-items: flex-start; }
-  #save-list .save-exclude { grid-column: 4; grid-row: 1 / span 2; }
+  #save-list .save-open-folder { grid-column: 4; grid-row: 1 / span 2; }
+  #save-list .save-exclude { grid-column: 5; grid-row: 1 / span 2; }
 }
 /* ── Узкий предпросмотр; нативное окно Windows по-прежнему не меньше 960 × 640 */
 @media (max-width: 760px) {
@@ -3127,8 +3128,9 @@ html[data-theme="light"] .custom-select-separator::after {
   .sidebar-footer { margin-top: 16px; }
   html .view { padding: 16px !important; }
   #view-saves .saves-hero, .save-list-heading { flex-wrap: wrap; }
-  #save-list .save-location { grid-template-columns: 24px 40px minmax(0, 1fr); }
-  #save-list .save-location-meta, #save-list .save-exclude { grid-column: 3; grid-row: auto; justify-self: start; }
+  #save-list .save-location { grid-template-columns: 24px 40px minmax(0, 1fr) auto; }
+  #save-list .save-location-meta { grid-column: 3; grid-row: auto; justify-self: start; }
+  #save-list .save-open-folder, #save-list .save-exclude { grid-column: 4; grid-row: auto; justify-self: end; }
   #save-list .save-location-copy strong { overflow-wrap: anywhere; }
   .save-archive-dock, .save-archive-actions { width: 100%; min-width: 0; }
   .save-archive-actions { justify-content: flex-start; margin-left: 0; }

@@ -17,8 +17,32 @@
       : "Выделить все";
   }
 
-  function renderSaveLocations() {
-    const locations = state.saveLocations || [];
+  function getSaveSortMode() {
+    const select = $("#save-sort");
+    return select?.value || window.cgsStorage?.getItem("cgs-save-sort") || "size-desc";
+  }
+
+  // Сортирует найденные папки сохранений по размеру или названию
+  function sortSaveLocationsList(locations) {
+    const mode = getSaveSortMode();
+    const copy = [...locations];
+    const cmpName = (a, b) => String(a.label || "").localeCompare(String(b.label || ""), undefined, { sensitivity: "base" });
+    if (mode === "size-asc") {
+      copy.sort((a, b) => (Number(a.totalBytes) || 0) - (Number(b.totalBytes) || 0) || cmpName(a, b));
+    } else if (mode === "name-asc") {
+      copy.sort((a, b) => cmpName(a, b) || (Number(b.totalBytes) || 0) - (Number(a.totalBytes) || 0));
+    } else {
+      copy.sort((a, b) => (Number(b.totalBytes) || 0) - (Number(a.totalBytes) || 0) || cmpName(a, b));
+    }
+    return copy;
+  }
+
+  function renderSaveLocations(preserveSelection = false) {
+    const rawLocations = state.saveLocations || [];
+    const checkedPaths = preserveSelection
+      ? new Set($$("#save-list input[type='checkbox']:checked").map((item) => item.dataset.path))
+      : null;
+    const locations = sortSaveLocationsList(rawLocations);
     const fileCount = locations.reduce((sum, item) => sum + (Number(item.fileCount) || 0), 0);
     const totalBytes = locations.reduce((sum, item) => sum + (Number(item.totalBytes) || 0), 0);
     $("#save-location-count").textContent = locations.length.toLocaleString(window.cgsI18n?.locale?.() || "ru-RU");
@@ -44,13 +68,20 @@
       row.className = "save-location";
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
-      checkbox.checked = true;
+      checkbox.checked = checkedPaths ? checkedPaths.has(location.path) : true;
       checkbox.dataset.path = location.path;
       checkbox.addEventListener("change", updateSaveSelection);
 
       const icon = document.createElement("span");
       icon.className = "save-location-icon";
-      icon.textContent = "SV";
+      const cat = String(location.category || "").toLowerCase();
+      if (cat.includes("steam") || cat.includes("cloud")) {
+        icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.25a4.25 4.25 0 0 0 .88-8.41A5.75 5.75 0 0 0 6.38 8.3 4.5 4.5 0 0 0 7.5 18z"/></svg>`;
+      } else if (cat.includes("эмулятор") || cat.includes("репак") || cat.includes("emulator")) {
+        icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 4.5 7.5v9L12 20.5l7.5-4v-9L12 3.5z"/><path d="M4.5 7.5 12 11.5l7.5-4M12 11.5v9"/></svg>`;
+      } else {
+        icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.2L19.5 7.8V19a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 19V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M8 4.5v4.5h7V4.5M8 20.5v-6h8v6"/></svg>`;
+      }
 
       const copy = document.createElement("span");
       copy.className = "save-location-copy";
@@ -69,10 +100,26 @@
       category.textContent = location.category;
       category.title = location.category;
       meta.append(numbers, category);
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "save-open-folder";
+      openBtn.title = "Открыть папку в Проводнике";
+      openBtn.setAttribute("aria-label", "Открыть папку в Проводнике");
+      openBtn.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5a1 1 0 0 1 1-1h4.1l1.8 2h7.1a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/></svg>`;
+      openBtn.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+          await call("open_save_directory", { path: location.path });
+        } catch (error) {
+          toast(errorText(error), "error");
+        }
+      });
+
       const exclude = document.createElement("button"); exclude.type = "button"; exclude.className = "ghost-button save-exclude";
       exclude.textContent = "Исключить"; exclude.setAttribute("aria-label", `Исключить ${location.label}`);
       exclude.addEventListener("click", async event => { event.preventDefault(); await call("save_exclude_location", { path: location.path, reset: false }); await scanSaveLocations(); });
-      row.append(checkbox, icon, copy, meta, exclude);
+      row.append(checkbox, icon, copy, meta, openBtn, exclude);
       list.appendChild(row);
     });
     updateSaveSelection();
@@ -176,6 +223,17 @@
     }
   }
 
+  const saveSortEl = document.querySelector("#save-sort");
+  if (saveSortEl) {
+    const savedSort = window.cgsStorage?.getItem("cgs-save-sort");
+    if (savedSort && [...saveSortEl.options].some((option) => option.value === savedSort)) {
+      saveSortEl.value = savedSort;
+    }
+    saveSortEl.addEventListener("change", () => {
+      try { window.cgsStorage?.setItem("cgs-save-sort", saveSortEl.value); } catch (_) {}
+      if (state.saveLocations?.length) renderSaveLocations(true);
+    });
+  }
   document.querySelector("#save-add-location")?.addEventListener("click", async () => { try { const path = await call("save_add_location"); if (path) await scanSaveLocations(); } catch (error) { toast(errorText(error), "error"); } });
   document.querySelector("#save-reset-exclusions")?.addEventListener("click", async () => { try { await call("save_exclude_location", { path: "", reset: true }); await scanSaveLocations(); } catch (error) { toast(errorText(error), "error"); } });
   document.querySelector("#save-undo-restore")?.addEventListener("click", async () => { if (!await showModal("Вернуть как было?", "Будут возвращены файлы до последнего восстановления. Новые изменения существующих файлов будут защищены отдельной копией. Созданные восстановлением файлы удаляются только при совпадении хеша.", { confirm: true, confirmText: "Вернуть как было" })) return;

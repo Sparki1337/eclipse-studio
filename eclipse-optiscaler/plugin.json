@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SteamClientHomebrew/Millennium/main/src/sys/plugin-schema.json",
+  "name": "eclipse-optiscaler",
+  "common_name": "Eclipse OptiScaler",
+  "description": "Управление OptiScaler из библиотеки Steam через Eclipse Studio.",
+  "version": "0.1.1",
+  "backendType": "lua",
+  "useBackend": true
+}

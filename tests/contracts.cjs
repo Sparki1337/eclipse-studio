@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_pro
 const root=path.resolve(__dirname,'..');
 const files=(dir,ext)=>fs.readdirSync(dir,{recursive:true}).filter(n=>n.endsWith(ext)).map(n=>path.join(dir,n));
 const lib=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
-const commands=[...lib.match(/generate_handler!\[([\s\S]*?)\]/)[1].matchAll(/(?:\w+::)?(\w+)\s*,?/g)].map(m=>m[1]);
+const commands=[...lib.match(/generate_handler!\[([\s\S]*?)\]/)[1].matchAll(/(?:\w+::)*(\w+)\s*,?/g)].map(m=>m[1]);
 assert.equal(new Set(commands).size,commands.length,'Повтор команды в обработчике');
 let count=0;
 for(const file of files(path.join(root,'ui'),'.js')){
@@ -56,6 +56,11 @@ for(const [,ref] of html.matchAll(/\s(?:src|href)="([^"]+)"/g))if(local(ref)){co
 const loaderFile=[...loaded].find(file=>path.basename(file)==='loader.js');assert(loaderFile,'ui/index.html: не подключён loader.js');
 const modules=JSON.parse(fs.readFileSync(loaderFile,'utf8').match(/for \(const source of (\[[^\]]*\])\)/)[1]);
 for(const name of modules){const target=path.join(uiDir,name);need(target,rel(loaderFile));loaded.add(target);}
+// Отдельные страницы (например, умное меню Проводника) подключают свои модули напрямую
+for(const page of files(uiDir,'.html')){
+ const text=fs.readFileSync(page,'utf8');
+ for(const [,ref] of text.matchAll(/\s(?:src|href)="([^"]+)"/g))if(local(ref)){const target=path.join(uiDir,ref.split(/[?#]/)[0]);need(target,rel(page));loaded.add(target);}
+}
 for(const file of files(uiDir,'.js'))assert(loaded.has(file),`${rel(file)}: модуль не подключён в index.html или ${rel(loaderFile)}`);
 for(const file of files(uiDir,'.css')){const css=fs.readFileSync(file,'utf8');for(const [,ref] of css.matchAll(/(?:url\(\s*['"]?|@import\s+['"])([^'")\s]+)/g))if(local(ref))need(path.resolve(path.dirname(file),ref.split(/[?#]/)[0]),rel(file));}
 for(const file of files(uiDir,'.js'))for(const [,ref] of fs.readFileSync(file,'utf8').matchAll(/["'`](\.\/[\w./-]+\.(?:png|jpe?g|gif|svg|ico|webp|ttf|woff2?|mp3|wav|ogg))["'`]/g))need(path.join(uiDir,ref),rel(file));

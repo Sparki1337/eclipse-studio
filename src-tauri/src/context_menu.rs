@@ -30,11 +30,14 @@ const CTX_DEFAULT_ORDER: &[&str] = &[
     "openGameDir",
 ];
 #[cfg(target_os = "windows")]
+const CONTEXT_BACKGROUND_KEY: &str = r"Software\Classes\Directory\Background\shell\EclipseStudio";
+#[cfg(target_os = "windows")]
 const CONTEXT_HOST_KEYS: &[&str] = &[
     r"Software\Classes\lnkfile\shell\EclipseStudio",
     r"Software\Classes\InternetShortcut\shell\EclipseStudio",
     r"Software\Classes\exefile\shell\EclipseStudio",
     r"Software\Classes\Directory\shell\EclipseStudio",
+    CONTEXT_BACKGROUND_KEY,
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,6 +56,8 @@ pub(crate) struct ContextMenuConfig {
     pub supported: bool,
     pub enabled: bool,
     pub matches_current_exe: bool,
+    #[serde(default)]
+    pub smart: bool,
     pub no_fg: bool,
     pub with_fg: bool,
     pub update: bool,
@@ -68,6 +73,8 @@ pub(crate) struct ContextMenuConfig {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ContextMenuConfigInput {
     pub enabled: bool,
+    #[serde(default)]
+    pub smart: bool,
     #[serde(default = "default_true")]
     pub no_fg: bool,
     #[serde(default = "default_true")]
@@ -96,6 +103,7 @@ impl Default for ContextMenuConfig {
             supported: cfg!(target_os = "windows"),
             enabled: false,
             matches_current_exe: false,
+            smart: false,
             no_fg: true,
             with_fg: true,
             update: true,
@@ -171,6 +179,8 @@ pub(crate) struct ContextActionSummary {
     pub subtitle: String,
     pub game_dir: String,
     pub items: Vec<ContextSummaryItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reveal_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -224,6 +234,17 @@ fn action_meta(action: &str) -> Option<(&'static str, &'static str)> {
 /// Возвращает `true`, если Проводник уже запущен и процесс можно сразу завершить.
 pub(crate) fn try_handle_instant_cli_action() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Мгновенный опрос статуса OptiScaler для плагина библиотеки Steam
+    if args.first().map(String::as_str) == Some("--steam-opti-status") {
+        if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+            optiscaler::init_cache(PathBuf::from(base).join("studio.sparki.desktop"));
+        }
+        let status = args
+            .get(1)
+            .and_then(|id| optiscaler::smart_menu::steam_status(id));
+        println!("{}", status.unwrap_or("unknown"));
+        return true;
+    }
     let target_raw = if let Some(idx) = args.iter().position(|a| a == "--open-game-dir") {
         args.get(idx + 1).cloned()
     } else if let Some(idx) = args.iter().position(|a| a == "--context-action") {
@@ -308,7 +329,7 @@ fn extract_exe_from_command(cmd: &str) -> Option<String> {
 }
 
 /// Извлекает первый путь к EXE из строки аргументов .lnk (в кавычках или без)
-fn extract_exe_from_args(args: &str) -> Option<PathBuf> {
+pub(crate) fn extract_exe_from_args(args: &str) -> Option<PathBuf> {
     let trimmed = args.trim();
     if trimmed.is_empty() {
         return None;
@@ -336,7 +357,7 @@ fn extract_exe_from_args(args: &str) -> Option<PathBuf> {
 }
 
 /// Декодирует содержимое Windows .url файла (UTF-8 / UTF-16LE / ANSI)
-fn decode_url_file_bytes(bytes: &[u8]) -> String {
+pub(crate) fn decode_url_file_bytes(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xFF, 0xFE]) || (bytes.len() >= 4 && bytes[1] == 0 && bytes[3] == 0) {
         let body = bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes);
         let u16s: Vec<u16> = body
@@ -354,7 +375,7 @@ fn decode_url_file_bytes(bytes: &[u8]) -> String {
 }
 
 /// Извлекает поля URL и IconFile из INI-подобного .url ярлыка
-fn parse_url_shortcut_fields(text: &str) -> (Option<String>, Option<String>) {
+pub(crate) fn parse_url_shortcut_fields(text: &str) -> (Option<String>, Option<String>) {
     let mut url = None;
     let mut icon_file = None;
     for line in text.lines() {
@@ -397,7 +418,9 @@ pub(crate) fn parse_steam_url_appid(raw_url: &str) -> Option<u64> {
 }
 
 #[cfg(target_os = "windows")]
-fn read_lnk_target(lnk_path: &Path) -> Result<(Option<PathBuf>, String, Option<PathBuf>), String> {
+pub(crate) fn read_lnk_target(
+    lnk_path: &Path,
+) -> Result<(Option<PathBuf>, String, Option<PathBuf>), String> {
     use windows::{
         core::{Interface, PCWSTR},
         Win32::System::Com::{
@@ -484,12 +507,18 @@ fn read_lnk_target(lnk_path: &Path) -> Result<(Option<PathBuf>, String, Option<P
 }
 
 #[cfg(not(target_os = "windows"))]
-fn read_lnk_target(_lnk_path: &Path) -> Result<(Option<PathBuf>, String, Option<PathBuf>), String> {
+pub(crate) fn read_lnk_target(
+    _lnk_path: &Path,
+) -> Result<(Option<PathBuf>, String, Option<PathBuf>), String> {
     Err("Чтение ярлыков .lnk поддерживается только в Windows".into())
 }
 
 /// Разрешает папку игры и целевой EXE для файла .url / .lnk / .exe / папки
 pub(crate) fn resolve_context_target(raw_target: &str) -> Result<ResolvedContextTarget, String> {
+    if let Some(id) = raw_target.strip_prefix("steam-app:") {
+        let dir = optiscaler::steam_opti_dir(id, true)?;
+        return resolve_context_target(&dir);
+    }
     let target = PathBuf::from(raw_target.trim().trim_matches('"'));
     if !target.exists() {
         return Err(format!("Указанный путь не найден: {}", target.display()));
@@ -657,6 +686,29 @@ fn run_context_action_impl(
     let dir_str = display_path(&resolved.game_dir);
 
     match payload.action.as_str() {
+        "opti-scene-feed" => {
+            let current = optiscaler::inspect_game_with_exe_impl(&dir_str, Some(&exe_str))?;
+            let proxy = if current.is_vulkan {
+                "winmm.dll"
+            } else {
+                "dxgi.dll"
+            };
+            let res = optiscaler::install_scene_feed_quick(&base_dir, &current, proxy, Some(app))?;
+            return Ok(ContextActionSummary {
+                title: res.title,
+                subtitle: res.subtitle,
+                game_dir: dir_str,
+                items: res
+                    .rows
+                    .into_iter()
+                    .map(|r| ContextSummaryItem {
+                        label: r.label,
+                        value: r.value,
+                    })
+                    .collect(),
+                reveal_path: None,
+            });
+        }
         "opti-no-fg" | "opti-with-fg" | "opti-no-fg-dxgi" | "opti-with-fg-dxgi"
         | "opti-no-fg-winmm" | "opti-with-fg-winmm" => {
             let with_fg = payload.action.starts_with("opti-with-fg");
@@ -679,9 +731,10 @@ fn run_context_action_impl(
             );
             let detected_upscalers =
                 optiscaler::detect_upscalers_deep(&resolved.game_dir, &resolved.exe_path);
-            if !current.installed && detected_upscalers.is_empty() {
+            let is_unity = current.engine == "Unity";
+            if !is_unity && !current.installed && detected_upscalers.is_empty() {
                 return Err(
-                    "В этой игре не найдено ни одного встроенного апскейлера (DLSS, FSR или XeSS — проверены все DLL и исполняемый файл). OptiScaler работает только в играх, где есть хотя бы один апскейлер."
+                    "В этой игре не найдено ни одного встроенного апскейлера (DLSS, FSR или XeSS — проверены все DLL и исполняемый файл). Попробуйте профиль Scene Feed для игр без апскейлера."
                         .into(),
                 );
             }
@@ -717,6 +770,19 @@ fn run_context_action_impl(
                 config: config.clone(),
             };
             optiscaler::install_optiscaler_impl(&base_dir, &req, Some(app))?;
+            if is_unity {
+                emit_ctx_progress(app, "done", "Комплект Unity установлен", 100.0);
+                return Ok(ContextActionSummary {
+                    title: format!("OptiScaler {} · Unity", latest_opti.tag),
+                    subtitle: "UnityUpscalerBridge + MFGUnlocker + dlssg-to-xefg".to_string(),
+                    game_dir: dir_str,
+                    items: vec![ContextSummaryItem {
+                        label: "OptiScaler".to_string(),
+                        value: format!("{} ({proxy})", latest_opti.tag),
+                    }],
+                    reveal_path: None,
+                });
+            }
 
             emit_ctx_progress(app, "mfg", "Установка MFG Unlocker…", 64.0);
             let mfg_rel = optiscaler::load_mfg_releases_impl(&base_dir, false)
@@ -764,6 +830,17 @@ fn run_context_action_impl(
                 label: "OptiScaler".to_string(),
                 value: format!("{} ({proxy})", latest_opti.tag),
             }];
+
+            if current.engine == "Unity" {
+                emit_ctx_progress(app, "done", "Комплект Unity обновлён", 100.0);
+                return Ok(ContextActionSummary {
+                    title: format!("OptiScaler {} · Unity", latest_opti.tag),
+                    subtitle: "UnityUpscalerBridge + MFGUnlocker + dlssg-to-xefg".to_string(),
+                    game_dir: dir_str,
+                    items,
+                    reveal_path: None,
+                });
+            }
             if !detected_upscalers.is_empty() {
                 items.push(ContextSummaryItem {
                     label: "Апскейлеры".to_string(),
@@ -783,10 +860,28 @@ fn run_context_action_impl(
                 subtitle: "Все последние компоненты загружены и настроены.".to_string(),
                 game_dir: dir_str,
                 items,
+                reveal_path: None,
             })
         }
         "opti-update" => {
             let current = optiscaler::inspect_game_with_exe_impl(&dir_str, Some(&exe_str))?;
+            if current.installed_channel.as_deref() == Some("scene-feed") {
+                let res = optiscaler::update_scene_feed_quick(&base_dir, &current, Some(app))?;
+                return Ok(ContextActionSummary {
+                    title: res.title,
+                    subtitle: res.subtitle,
+                    game_dir: dir_str,
+                    items: res
+                        .rows
+                        .into_iter()
+                        .map(|r| ContextSummaryItem {
+                            label: r.label,
+                            value: r.value,
+                        })
+                        .collect(),
+                    reveal_path: None,
+                });
+            }
             if !current.installed {
                 return Err("OptiScaler в этой папке не установлен. Сначала выберите профиль «БЕЗ FG» или «С FG».".into());
             }
@@ -831,6 +926,17 @@ fn run_context_action_impl(
                 label: "OptiScaler".to_string(),
                 value: format!("{} ({proxy})", latest_opti.tag),
             }];
+
+            if current.engine == "Unity" {
+                emit_ctx_progress(app, "done", "Комплект Unity обновлён", 100.0);
+                return Ok(ContextActionSummary {
+                    title: format!("OptiScaler {} · Unity", latest_opti.tag),
+                    subtitle: "UnityUpscalerBridge + MFGUnlocker + dlssg-to-xefg".to_string(),
+                    game_dir: dir_str,
+                    items,
+                    reveal_path: None,
+                });
+            }
 
             if current.mfg_unlocker_installed {
                 emit_ctx_progress(app, "mfg", "Обновление MFG Unlocker…", 65.0);
@@ -887,6 +993,7 @@ fn run_context_action_impl(
                     .to_string(),
                 game_dir: dir_str,
                 items,
+                reveal_path: None,
             })
         }
         "opti-remove" => {
@@ -902,6 +1009,7 @@ fn run_context_action_impl(
                     label: "Игра".to_string(),
                     value: resolved.game_name,
                 }],
+                reveal_path: None,
             })
         }
         "hv-add" => {
@@ -934,6 +1042,7 @@ fn run_context_action_impl(
                 subtitle: "Eclipse-HV.exe скопирован в папку игры, профиль сохранён.".to_string(),
                 game_dir: dir_str,
                 items,
+                reveal_path: None,
             })
         }
         "backup-saves" => {
@@ -966,6 +1075,7 @@ fn run_context_action_impl(
                 subtitle: "Архив можно восстановить в 1 клик во вкладке «Сохранения» (хранится до 5 копий)."
                     .to_string(),
                 game_dir: summary.backup_dir,
+                reveal_path: Some(summary.archive_path.clone()),
                 items: vec![
                     ContextSummaryItem {
                         label: "Игра".to_string(),
@@ -1005,6 +1115,7 @@ fn run_context_action_impl(
                     label: "Игра".to_string(),
                     value: resolved.game_name,
                 }],
+                reveal_path: None,
             })
         }
         _ => Err(format!(
@@ -1029,6 +1140,7 @@ fn read_saved_ctx_config() -> ContextMenuConfig {
     if let Ok(key) = hkcu.open_subkey(CONTEXT_CONFIG_KEY) {
         if let Ok(raw) = key.get_value::<String, _>("Json") {
             if let Ok(parsed) = serde_json::from_str::<ContextMenuConfigInput>(&raw) {
+                cfg.smart = parsed.smart;
                 cfg.no_fg = parsed.no_fg;
                 cfg.with_fg = parsed.with_fg;
                 cfg.update = parsed.update;
@@ -1069,7 +1181,7 @@ fn read_context_menu_status_impl() -> ContextMenuStatus {
     let current_exe = std::env::current_exe().ok().map(|p| display_path(&p));
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let shell_path = format!(r"{CONTEXT_SUBMENU_KEY}\shell");
-    let registered_exe = hkcu.open_subkey(&shell_path).ok().and_then(|shell_key| {
+    let mut registered_exe = hkcu.open_subkey(&shell_path).ok().and_then(|shell_key| {
         shell_key
             .enum_keys()
             .filter_map(Result::ok)
@@ -1081,6 +1193,15 @@ fn read_context_menu_status_impl() -> ContextMenuStatus {
                     .and_then(|cmd| extract_exe_from_command(&cmd))
             })
     });
+    if registered_exe.is_none() {
+        // В режиме умного меню команда хранится прямо в ключе хоста
+        registered_exe = CONTEXT_HOST_KEYS.iter().find_map(|host| {
+            hkcu.open_subkey(format!(r"{host}\command"))
+                .ok()
+                .and_then(|k| k.get_value::<String, _>("").ok())
+                .and_then(|cmd| extract_exe_from_command(&cmd))
+        });
+    }
     let host_exists = CONTEXT_HOST_KEYS
         .iter()
         .all(|path| hkcu.open_subkey(path).is_ok());
@@ -1116,6 +1237,41 @@ fn write_context_menu_registry_with_config(
     let exe_str = display_path(&current_exe);
     let icon_val = format!("\"{exe_str}\",0");
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+
+    // Умное меню: единый пункт «Eclipse Studio», открывающий мини-окно у курсора
+    if cfg.smart {
+        let _ = hkcu.delete_subkey_all(CONTEXT_SUBMENU_KEY);
+        for host in CONTEXT_HOST_KEYS {
+            let arg = if *host == CONTEXT_BACKGROUND_KEY {
+                "%V"
+            } else {
+                "%1"
+            };
+            let (host_key, _) = hkcu
+                .create_subkey(host)
+                .map_err(|e| format!("Не удалось зарегистрировать умное меню ({host}): {e}"))?;
+            let _ = host_key.delete_subkey_all("command");
+            let _ = host_key.delete_value("ExtendedSubCommandsKey");
+            let _ = host_key.delete_value("SubCommands");
+            host_key
+                .set_value("MUIVerb", &"Eclipse Studio")
+                .map_err(|e| format!("Ошибка записи заголовка меню ({host}): {e}"))?;
+            host_key
+                .set_value("Icon", &icon_val)
+                .map_err(|e| format!("Ошибка записи значка меню ({host}): {e}"))?;
+            host_key
+                .set_value("MultiSelectModel", &"Single")
+                .map_err(|e| format!("Ошибка записи MultiSelectModel ({host}): {e}"))?;
+            let (cmd_key, _) = host_key
+                .create_subkey("command")
+                .map_err(|e| format!("Ошибка создания команды меню ({host}): {e}"))?;
+            cmd_key
+                .set_value("", &format!("\"{exe_str}\" --smart-menu \"{arg}\""))
+                .map_err(|e| format!("Ошибка записи команды меню ({host}): {e}"))?;
+        }
+        notify_shell_associations();
+        return Ok(read_context_menu_status_impl());
+    }
 
     let order = normalize_ctx_order(&cfg.order);
     let mut items: Vec<(String, &str, &str, bool)> = Vec::new();
@@ -1197,6 +1353,7 @@ fn write_context_menu_registry_with_config(
             .map_err(|e| format!("Не удалось зарегистрировать контекстное меню ({host}): {e}"))?;
         let _ = host_key.delete_subkey_all("command");
         let _ = host_key.delete_value("SubCommands");
+        let _ = host_key.delete_value("MultiSelectModel");
         host_key
             .set_value("MUIVerb", &"Eclipse Studio")
             .map_err(|e| format!("Ошибка записи заголовка меню ({host}): {e}"))?;
@@ -1271,6 +1428,34 @@ pub(crate) fn context_menu_set_enabled(enabled: bool) -> Result<ContextMenuStatu
     }
 }
 
+/// Сохранённая конфигурация пунктов контекстного меню (для умного меню).
+pub(crate) fn saved_config() -> ContextMenuConfig {
+    read_saved_ctx_config()
+}
+
+/// Выполняет операцию умного меню для уже разрешённой цели, проверяя неизменность EXE.
+pub(crate) fn run_smart_operation(
+    app: &AppHandle,
+    action: &str,
+    resolved: &str,
+    expected_exe: Option<&str>,
+) -> Result<ContextActionSummary, String> {
+    let target = resolve_context_target(resolved)?;
+    if let Some(expected) = expected_exe {
+        let actual = display_path(&target.exe_path);
+        if !actual.eq_ignore_ascii_case(expected) {
+            return Err("Игровой EXE изменился. Откройте меню заново.".into());
+        }
+    }
+    let payload = ContextLaunchPayload {
+        action: action.to_string(),
+        target: resolved.to_string(),
+        title: String::new(),
+        section_badge: String::new(),
+    };
+    run_context_action_impl(app, &payload)
+}
+
 #[tauri::command]
 pub(crate) fn context_menu_config() -> ContextMenuConfig {
     read_saved_ctx_config()
@@ -1284,6 +1469,7 @@ pub(crate) fn set_context_menu_config(
         supported: cfg!(target_os = "windows"),
         enabled: config.enabled,
         matches_current_exe: false,
+        smart: config.smart,
         no_fg: config.no_fg,
         with_fg: config.with_fg,
         update: config.update,

@@ -37,7 +37,7 @@
   };
   const SCOPE_LABEL = { action: "Действия", content: "Игры и файлы", settings: "Настройки" };
   const SCOPE_PREFIX = { action: ">", content: "#", settings: "@" };
-  // Действия из поиска вызывают существующие кнопки со всеми проверками и подтверждениями
+  // Действия из поиска вызывают существующие кнопки или прямые команды со всеми проверками и подтверждениями
   const ACTIONS = [
     { key: "telegram", selector: "#open-telegram-hub", title: "Соцсети", keys: "telegram телеграм тг каналы соцсети discord дискорд", stay: true },
     { key: "ac-scan", selector: "#ac-scan-button", title: "Сканировать античиты", keys: "anticheat scan проверить античит" },
@@ -56,6 +56,137 @@
     { key: "splash", selector: "#replay-splash-button", title: "Посмотреть заставку", keys: "splash intro заставка", stay: true },
     { key: "update", selector: "#check-update-button", title: "Проверить обновления", keys: "update version обновление версия" },
     { key: "home-customize", selector: "#home-customize", title: "Настроить главную", keys: "home главная блоки" },
+    // Глобальные программные действия: работают из любого раздела, даже если кнопка скрыта
+    {
+      key: "steam-close",
+      direct: true,
+      title: "Закрыть Steam",
+      hint: "Завершить запущенный процесс Steam",
+      keys: "steam close exit стим закрыть остановить",
+      confirm: { title: "Закрыть Steam?", text: "Steam и запущенные через него игры будут закрыты.", ok: "Закрыть Steam" },
+      run: async () => {
+        const call = window.cgsApi?.invoke;
+        if (!call) { toast(t("Действие сейчас недоступно"), "error"); return; }
+        const steamPath = read("luaSteamPath", "") || null;
+        try {
+          const result = await call("luatools_close_steam", { steamPath });
+          toast(result?.message || t("Steam закрыт"), result?.ok === false ? "error" : "success");
+          window.cgsHome?.refreshHealth?.();
+        } catch (error) {
+          toast(String(error?.message || error), "error");
+        }
+      },
+    },
+    {
+      key: "opti-clear-cache",
+      direct: true,
+      title: "Очистить кэш OptiScaler",
+      hint: "Удалить загруженные архивы без удаления профилей игр",
+      keys: "optiscaler cache clear кэш очистить",
+      confirm: { title: "Очистить кэш OptiScaler?", text: "Временные архивы и распакованные файлы кэша будут удалены. Установленные в играх файлы и резервные копии INI сохранятся.", ok: "Очистить" },
+      run: async () => {
+        const call = window.cgsApi?.invoke;
+        if (!call) { toast(t("Действие сейчас недоступно"), "error"); return; }
+        try {
+          await call("optiscaler_clear_cache");
+          toast(t("Кэш OptiScaler очищен"), "success");
+          window.cgsHome?.refreshHealth?.();
+        } catch (error) {
+          toast(String(error?.message || error), "error");
+        }
+      },
+    },
+    {
+      key: "open-data-dir",
+      direct: true,
+      title: "Открыть папку данных",
+      hint: "Открыть каталог настроек и кэша в Проводнике",
+      keys: "data folder appdata папка данных проводник логи",
+      run: async () => {
+        const call = window.cgsApi?.invoke;
+        if (!call) { toast(t("Действие сейчас недоступно"), "error"); return; }
+        try { await call("tray_popup_action", { id: "openDataDir" }); }
+        catch (error) { toast(String(error?.message || error), "error"); }
+      },
+    },
+    {
+      key: "toggle-compact",
+      direct: true,
+      title: "Переключить компактный режим",
+      hint: "Сжать или вернуть стандартные отступы интерфейса",
+      keys: "compact mode компактный плотный режим",
+      run: () => {
+        const toggle = $("#compact-mode");
+        if (!toggle) { toast(t("Действие сейчас недоступно"), "error"); return; }
+        toggle.checked = !toggle.checked;
+        toggle.dispatchEvent(new Event("change", { bubbles: true }));
+        toast(toggle.checked ? t("Компактный режим включён") : t("Компактный режим выключен"), "success");
+      },
+    },
+    {
+      key: "toggle-language",
+      direct: true,
+      title: "Переключить язык RU / EN",
+      hint: "Сменить язык интерфейса между русским и английским",
+      keys: "language lang язык ru en english русский английский",
+      run: () => {
+        const i18n = window.cgsI18n;
+        if (!i18n?.setLanguage) { toast(t("Действие сейчас недоступно"), "error"); return; }
+        const next = i18n.language === "en" ? "ru" : "en";
+        i18n.setLanguage(next);
+        toast(next === "en" ? "Language switched to English" : "Язык переключён на русский", "success");
+      },
+    },
+    {
+      key: "refresh-health",
+      direct: true,
+      title: "Обновить индикаторы на Главной",
+      hint: "Перепроверить Steam, загрузчик, плагин, VBS и права",
+      keys: "health status refresh обновить индикаторы статус главная",
+      run: () => {
+        if (!window.cgsHome?.refreshHealth) { toast(t("Действие сейчас недоступно"), "error"); return; }
+        window.cgsHome.refreshHealth();
+        toast(t("Индикаторы обновлены"), "success");
+      },
+    },
+    {
+      key: "minimize-to-tray",
+      direct: true,
+      title: "Свернуть в трей",
+      hint: "Скрыть окно в фоновый режим без выхода из программы",
+      keys: "tray hide minimize трей свернуть фон скрыть",
+      run: async () => {
+        const call = window.cgsApi?.invoke;
+        if (!call) { toast(t("Действие сейчас недоступно"), "error"); return; }
+        try {
+          const cfg = await call("tray_get_settings");
+          if (!cfg?.enabled) {
+            toast(t("Сначала включите фоновый режим (трей) в настройках"), "error");
+            return;
+          }
+          if (cfg.hideOnMinimize) await call("minimize_window");
+          else if (cfg.hideOnClose) await call("close_window");
+          else toast(t("Включите сворачивание в трей для кнопки × или − в настройках"), "error");
+        } catch (error) {
+          toast(String(error?.message || error), "error");
+        }
+      },
+    },
+    {
+      key: "exit-app",
+      direct: true,
+      danger: true,
+      title: "Выйти из Eclipse Studio",
+      hint: "Остановить фоновый режим и полностью закрыть программу",
+      keys: "quit exit close выйти закрыть выход",
+      confirm: { title: "Выйти из Eclipse Studio?", text: "Фоновый режим будет остановлен, и программа полностью закроется.", ok: "Выйти" },
+      run: async () => {
+        const call = window.cgsApi?.invoke;
+        if (!call) { toast(t("Действие сейчас недоступно"), "error"); return; }
+        try { await call("exit_app"); }
+        catch (error) { toast(String(error?.message || error), "error"); }
+      },
+    },
   ];
   // Синонимы: слово из группы находит пункты с любым другим словом группы
   const SYNONYMS = [
@@ -557,8 +688,22 @@
       });
     }
 
-    // Действия — только доступные сейчас кнопки
+    // Действия — прямые команды и доступные сейчас кнопки
     for (const def of ACTIONS) {
+      if (def.direct && typeof def.run === "function") {
+        add({
+          kind: "action",
+          id: `act:${def.key}`,
+          title: t(def.title),
+          hint: def.hint ? t(def.hint) : "",
+          path: [],
+          keys: `${def.keys} ${def.title}`,
+          icon: svgFrom(ICONS.action),
+          run: () => runAction(def),
+          danger: Boolean(def.confirm || def.danger),
+        });
+        continue;
+      }
       const button = $(def.selector);
       if (!button || button.disabled || button.closest(".hidden")) continue;
       const go = def.stay ? null : placeOf(button);
@@ -1389,6 +1534,16 @@
   }
 
   async function runAction(def) {
+    if (def.direct && typeof def.run === "function") {
+      if (def.confirm) {
+        const accepted = typeof window.cgsShowModal === "function"
+          ? await window.cgsShowModal(t(def.confirm.title), t(def.confirm.text), { confirm: true, confirmText: t(def.confirm.ok), cancelText: t("Отмена"), symbol: "!" })
+          : window.confirm(t(def.confirm.text));
+        if (!accepted) return;
+      }
+      await def.run();
+      return;
+    }
     const button = $(def.selector);
     if (!button || button.disabled || button.closest(".hidden")) {
       toast(t("Действие сейчас недоступно"), "error");

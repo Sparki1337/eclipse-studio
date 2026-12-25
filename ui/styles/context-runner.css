@@ -447,3 +447,90 @@ html[data-theme="light"] #korona .ctx-chip {
 html[data-theme="light"] #korona .ctx-chip:hover {
   background: rgba(var(--accent-rgb), .08);
 }
+
+/* Раздел «Системный трей и фон»: ровные строки, конструктор меню и поле своей подсказки */
+#korona #tray-settings-group .pref-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 18px !important;
+  width: 100% !important;
+}
+#korona #tray-settings-group .pref-row > div:first-child {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+#korona #tray-settings-group .pref-row > .switch,
+#korona #tray-settings-group .pref-row > select,
+#korona #tray-settings-group .pref-row > .custom-select-wrap,
+#korona #tray-settings-group .pref-row > .cgs-select,
+#korona #tray-settings-group .pref-row > input {
+  flex: 0 0 auto !important;
+}
+#korona #tray-settings-group .pref-row > .cgs-select,
+#korona #tray-settings-group .pref-row > .custom-select-wrap,
+#korona #tray-settings-group .pref-row > select {
+  min-width: 190px;
+}
+#korona #tray-settings-group .pref-row.hidden {
+  display: none !important;
+}
+#korona #tray-menu-builder {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--k-border, rgba(255, 255, 255, .08));
+}
+#korona #tray-menu-builder .ctx-group-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  margin-bottom: 10px;
+}
+#korona #tray-reset-menu {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+  white-space: nowrap !important;
+}
+#korona #tray-menu-chips {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+#korona #tray-menu-chips .ctx-chip {
+  transition: border-color .15s ease, background-color .15s ease, opacity .15s ease;
+}
+#korona #tray-menu-chips .ctx-chip:has(input:checked) {
+  border-color: rgba(var(--accent-rgb), .38);
+  background: rgba(var(--accent-rgb), .09);
+  color: var(--text);
+}
+#korona #tray-menu-chips .ctx-chip:not(:has(input:checked)) {
+  opacity: .62;
+}
+#korona #tray-menu-chips .ctx-chip:not(:has(input:checked)):hover {
+  opacity: .92;
+}
+#korona #tray-tooltip-text {
+  width: 220px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--k-border, rgba(255, 255, 255, .12));
+  background: var(--panel-soft, rgba(255, 255, 255, .04));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+#korona #tray-tooltip-text:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+#korona #collapse-storage-tray .sidebar-settings-actions {
+  margin-top: 16px;
+}

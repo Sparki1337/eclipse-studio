@@ -1012,7 +1012,7 @@ fn is_admin() -> bool {
     crate::elevation::is_elevated().unwrap_or(false)
 }
 
-fn process_name_running(name: &str) -> Result<bool, String> {
+pub(crate) fn process_name_running(name: &str) -> Result<bool, String> {
     let output = crate::process_util::hidden_command("tasklist.exe")
         .arg("/FO")
         .arg("CSV")

@@ -46,6 +46,7 @@ mod steam_library;
 mod steam_patch;
 #[cfg(windows)]
 mod system_lock;
+mod tray;
 #[cfg(windows)]
 mod uefi_bcd;
 mod uefi_files;
@@ -224,7 +225,13 @@ fn open_external(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn minimize_window(window: WebviewWindow) -> Result<(), String> {
+fn minimize_window(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    let context_mode = app
+        .try_state::<context_menu::ContextLaunchState>()
+        .is_some_and(|state| state.payload.is_some());
+    if window.label() == "main" && !context_mode && tray::should_hide_on_minimize(&app) {
+        return window.hide().map_err(|error| error.to_string());
+    }
     window.minimize().map_err(|error| error.to_string())
 }
 
@@ -238,7 +245,14 @@ fn toggle_maximize_window(window: WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn close_window(window: WebviewWindow) -> Result<(), String> {
+fn close_window(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    // Быстрый запуск из контекстного меню использует главное окно, его закрываем как обычно
+    let context_mode = app
+        .try_state::<context_menu::ContextLaunchState>()
+        .is_some_and(|state| state.payload.is_some());
+    if window.label() == "main" && !context_mode && tray::should_hide_on_close(&app) {
+        return window.hide().map_err(|error| error.to_string());
+    }
     window.close().map_err(|error| error.to_string())
 }
 
@@ -305,7 +319,7 @@ fn relaunch_as_admin(app: AppHandle) -> Result<(), String> {
         .chain(std::iter::once(0))
         .collect();
     let verb: Vec<u16> = "runas".encode_utf16().chain(std::iter::once(0)).collect();
-    let arguments: Vec<u16> = "--elevated-handoff"
+    let arguments: Vec<u16> = "--elevated-handoff --relaunch"
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
@@ -387,10 +401,49 @@ pub fn run() {
     updates::init_launch_context();
     let context_payload = context_menu::parse_context_launch_args();
     let context_badge = context_payload.as_ref().map(|c| c.section_badge.clone());
+    let smart_target = optiscaler::smart_menu::parse_cli_smart_menu();
+    let is_smart = smart_target.is_some();
+    let is_context = context_payload.is_some();
+    // Защита от повторного запуска действует только для обычного главного окна:
+    // быстрые окна из контекстного меню и умное меню работают отдельными процессами
+    let single_instance_guard = if is_smart || is_context {
+        None
+    } else {
+        let wait_for_relaunch = updates::has_launch_context()
+            || std::env::args()
+                .any(|argument| argument == "--relaunch" || argument == "--elevated-handoff");
+        match tray::acquire_single_instance(wait_for_relaunch) {
+            Some(guard) => Some(guard),
+            None => return,
+        }
+    };
+    let mut single_instance_guard = single_instance_guard;
+    let mut tauri_context = tauri::generate_context!();
+    if is_smart {
+        // Для умного меню главное окно не создаётся — открывается только мини-окно у курсора
+        tauri_context.config_mut().app.windows.clear();
+    }
     tauri::Builder::default()
         .manage(context_menu::ContextLaunchState {
             payload: context_payload,
             started: std::sync::Mutex::new(false),
+        })
+        .manage(optiscaler::smart_menu::SmartState(std::sync::Mutex::new(
+            smart_target,
+        )))
+        .manage(tray::TrayState::new(tray::TraySettings::default()))
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    let context_mode = window
+                        .try_state::<context_menu::ContextLaunchState>()
+                        .is_some_and(|state| state.payload.is_some());
+                    if !context_mode && tray::should_hide_on_close(window.app_handle()) {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             pick_game_directory,
@@ -419,6 +472,7 @@ pub fn run() {
             game_artwork::game_artwork,
             game_artwork::game_artwork_store_url,
             saves::scan_save_locations,
+            saves::open_save_directory,
             saves::save_add_location,
             saves::save_exclude_location,
             saves::preview_save_backup,
@@ -465,6 +519,10 @@ pub fn run() {
             steam_patch::steam_patch_restore,
             loader_updates::luatools_check_loader_updates,
             lua_loader::luatools_loader_info,
+            millennium::millennium_install_opti,
+            millennium::millennium_opti_status,
+            millennium::millennium_migrate_opti_from_croc,
+            millennium::millennium_remove_opti,
             millennium::millennium_plugin_status,
             millennium::millennium_install_plugin,
             millennium::millennium_remove_plugin,
@@ -540,6 +598,10 @@ pub fn run() {
             local_cloud::local_cloud_pick_folder,
             optiscaler::optiscaler_releases,
             optiscaler::optiscaler_inspect,
+            optiscaler::optiscaler_scene_feed,
+            optiscaler::optiscaler_scene_latest,
+            optiscaler::optiscaler_bridge_latest,
+            optiscaler::optiscaler_scene_update,
             optiscaler::optiscaler_scan_launchers,
             optiscaler::optiscaler_scan_badges,
             optiscaler::optiscaler_install,
@@ -555,6 +617,27 @@ pub fn run() {
             optiscaler::optiscaler_cache_info,
             optiscaler::optiscaler_clear_cache,
             optiscaler::optiscaler_pick_archive,
+            optiscaler::ray_reconstruction::rr_status,
+            optiscaler::ray_reconstruction::rr_latest,
+            optiscaler::ray_reconstruction::rr_apply,
+            optiscaler::smart_menu::optiscaler_fg_change,
+            optiscaler::smart_menu::smart_info,
+            optiscaler::smart_menu::smart_height,
+            optiscaler::smart_menu::smart_drag_start,
+            optiscaler::smart_menu::smart_drag_move,
+            optiscaler::smart_menu::smart_drag_end,
+            optiscaler::smart_menu::smart_action,
+            optiscaler::smart_menu::smart_operation,
+            optiscaler::smart_menu::smart_restore,
+            optiscaler::smart_menu::smart_rr_apply,
+            tray::tray_get_settings,
+            tray::tray_set_settings,
+            tray::tray_refresh,
+            tray::tray_popup_info,
+            tray::tray_popup_action,
+            tray::tray_popup_hide,
+            tray::tray_popup_height,
+            tray::exit_app,
             context_menu::context_menu_status,
             context_menu::context_menu_set_enabled,
             context_menu::context_menu_config,
@@ -563,7 +646,16 @@ pub fn run() {
             context_menu::context_launch_run,
         ])
         .setup(move |app| {
-            jobs::init(app.handle()).map_err(std::io::Error::other)?;
+            if let Ok(base) = app.path().app_local_data_dir() {
+                optiscaler::init_cache(base);
+            }
+            if !is_smart && !is_context {
+                jobs::init(app.handle()).map_err(std::io::Error::other)?;
+            }
+            if is_smart {
+                optiscaler::smart_menu::show(app.handle())?;
+                return Ok(());
+            }
             if let Some(ref badge) = context_badge {
                 // Компактный режим быстрого действия из контекстного меню Windows
                 if let Some(window) = app.get_webview_window("main") {
@@ -583,16 +675,29 @@ pub fn run() {
                 return Ok(());
             }
 
+            // Слушатель пробуждения: повторный запуск ярлыка показывает уже открытое окно
+            if let Some(guard) = single_instance_guard.take() {
+                tray::spawn_wakeup_listener(guard, app.handle().clone());
+            }
+            let tray_cfg = tray::load_settings(app.handle());
+            app.state::<tray::TrayState>().set(tray_cfg.clone());
+            if let Err(error) = tray::sync_tray_icon(app.handle(), &tray_cfg) {
+                eprintln!("System Tray: {error}");
+            }
+
             // Показываем окно после первого кадра заставки; таймер страхует от задержки WebView2
             if let Some(window) = app.get_webview_window("main") {
                 // Одиночный Alt не уводит окно в невидимый режим меню (см. key_menu.rs)
                 key_menu::install(&window);
-                let win = window.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(2500));
-                    let _ = win.show();
-                    let _ = win.set_focus();
-                });
+                // При запуске свёрнутым в фон окно остаётся скрытым до открытия из трея или ярлыка
+                if !(tray_cfg.enabled && tray_cfg.start_minimized) {
+                    let win = window.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(2500));
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    });
+                }
             }
 
             // Фоновая автоматическая очистка старых версий программы, временных файлов и обновление пути контекстного меню
@@ -614,8 +719,8 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running CrocodileGena Studio");
+        .run(tauri_context)
+        .expect("error while running Eclipse Studio");
 }
 
 fn extract_embedded(

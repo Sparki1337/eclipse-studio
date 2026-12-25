@@ -12,10 +12,14 @@ use walkdir::{DirEntry, WalkDir};
 
 const SAVE_MANIFEST_NAME: &str = "cgs-save-manifest.json";
 const MAX_RESTORE_FILES: usize = 250_000;
+const MAX_RESTORE_BYTES: u64 = 10 * 1024 * 1024 * 1024;
 const MAX_GAME_BACKUPS: usize = 5;
 
 #[path = "save_safety.rs"]
 mod save_safety;
+
+#[path = "quick_restore.rs"]
+pub(crate) mod quick_restore;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -131,6 +135,8 @@ fn ignored_save_directory_name(name: &OsStr) -> bool {
     matches!(
         name.as_str(),
         "cache"
+            | "crocodile gena backups"
+            | "eclipse studio backups"
             | "caches"
             | "cache_data"
             | "code cache"
@@ -833,6 +839,44 @@ fn directory_stats(path: &Path) -> (u64, u64, Option<u64>) {
         }
     }
     (files, bytes, modified)
+}
+
+/// Открывает папку сохранения в Проводнике (или выделяет файл, если передан путь к файлу).
+#[tauri::command]
+pub fn open_save_directory(path: String) -> Result<(), String> {
+    let target = PathBuf::from(path.trim());
+    if !target.exists() {
+        return Err("Папка сохранения не найдена".into());
+    }
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        use std::process::Command;
+        let mut command = Command::new("explorer.exe");
+        if target.is_dir() {
+            command.arg(&target);
+        } else {
+            command.arg(format!("/select,{}", target.display()));
+        }
+        command
+    };
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        use std::process::Command;
+        let mut command = Command::new("xdg-open");
+        command.arg(&target);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        use std::process::Command;
+        let mut command = Command::new("open");
+        command.arg(&target);
+        command
+    };
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Не удалось открыть папку: {error}"))
 }
 
 #[tauri::command]
@@ -2102,6 +2146,22 @@ mod tests {
     }
 
     #[test]
+    fn shared_library_names_are_not_game_saves() {
+        let keys = build_game_match_keys("Titanfall 2", Some(Path::new("Games")));
+        assert!(dir_name_matches_game("Titanfall2", &keys));
+        assert!(build_game_match_keys("Games", None).is_empty());
+        for folder in ["Epic Games", "My games", "keen games", "Saved Games"] {
+            assert!(!dir_name_matches_game(folder, &keys));
+        }
+        assert!(ignored_save_directory_name(OsStr::new(
+            "Crocodile Gena Backups"
+        )));
+        assert!(ignored_save_directory_name(OsStr::new(
+            "Eclipse Studio Backups"
+        )));
+    }
+
+    #[test]
     fn game_save_name_matching_and_rotation_work() {
         let keys = build_game_match_keys("Ghost of Tsushima DIRECTOR'S CUT", None);
         assert!(dir_name_matches_game("Ghost of Tsushima", &keys));
@@ -2218,6 +2278,32 @@ fn strip_edition_suffixes(name: &str) -> String {
     s
 }
 
+/// Общие контейнеры папок, которые не являются названием конкретной игры.
+fn shared_save_container(token: &str) -> bool {
+    matches!(
+        token,
+        "games"
+            | "mygames"
+            | "savedgames"
+            | "epicgames"
+            | "keengames"
+            | "steamapps"
+            | "steamlibrary"
+            | "common"
+            | "documents"
+            | "steam"
+            | "userdata"
+            | "win64"
+            | "win32"
+            | "binaries"
+            | "bin"
+            | "x64"
+            | "x86"
+            | "saves"
+            | "savegames"
+    )
+}
+
 fn build_game_match_keys(game_name: &str, game_dir: Option<&Path>) -> Vec<String> {
     let mut keys = Vec::new();
     let mut push = |raw: &str| {
@@ -2252,12 +2338,13 @@ fn build_game_match_keys(game_name: &str, game_dir: Option<&Path>) -> Vec<String
         }
     }
 
+    keys.retain(|key| !shared_save_container(key));
     keys
 }
 
 fn dir_name_matches_game(dir_name: &str, keys: &[String]) -> bool {
     let norm = normalize_game_token(dir_name);
-    if norm.len() < 3 {
+    if norm.len() < 3 || shared_save_container(&norm) {
         return false;
     }
     for key in keys {
@@ -2657,6 +2744,15 @@ fn format_utc_stamp() -> String {
     format!("{yr:04}-{mo:02}-{d:02}_{h:02}-{m:02}-{s:02}")
 }
 
+/// Папка резервных копий конкретной игры в документах пользователя.
+fn game_backup_dir(game_name: &str) -> PathBuf {
+    env_path("USERPROFILE")
+        .map(|u| u.join("Documents"))
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Eclipse Studio Backups")
+        .join(sanitize_backup_name(game_name))
+}
+
 /// Быстро архивирует сохранения указанной игры в Documents\Eclipse Studio Backups\<Игра> (до 5 копий)
 pub(crate) fn backup_game_saves(
     game_name: &str,
@@ -2677,10 +2773,7 @@ pub(crate) fn backup_game_saves(
     save_safety::validate_sources(&raw_paths)?;
 
     let safe_name = sanitize_backup_name(game_name);
-    let base_docs = env_path("USERPROFILE")
-        .map(|u| u.join("Documents"))
-        .unwrap_or_else(std::env::temp_dir);
-    let backup_dir = base_docs.join("Eclipse Studio Backups").join(&safe_name);
+    let backup_dir = game_backup_dir(game_name);
     fs::create_dir_all(&backup_dir)
         .map_err(|e| format!("Не удалось создать папку бэкапов: {e}"))?;
 

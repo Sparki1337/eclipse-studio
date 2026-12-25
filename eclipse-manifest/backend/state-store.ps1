@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][ValidateSet('Read', 'Write')][string]$Action,
     [string]$StateRoot = '', [string]$LegacyRoot = '', [string]$ReplyPath = '', [string]$RequestPath = ''
 )
@@ -34,11 +34,14 @@ function Commit-State([byte[]]$Plain) {
 try {
     $mutex = Lock-Root $StateRoot 'state'
     if ($Action -eq 'Read') {
-        $legacy = @(@((Get-ChildPath $StateRoot 'state.json'), (Get-ChildPath $LegacyRoot 'state.json')) | Where-Object { [IO.File]::Exists($_) })
+        $ownLegacy = Get-ChildPath $StateRoot 'state.json'
+        $legacy = @(@($ownLegacy, (Get-ChildPath $LegacyRoot 'state.json')) | Where-Object { [IO.File]::Exists($_) })
         $loaded = $null
         if ([IO.File]::Exists($path)) {
             $loaded = Unprotect-State ([IO.File]::ReadAllBytes($path))
-            # Remove a leftover migration input only if its exact content was encrypted.
+            # Если DPAPI-файл EclipseManifest уже существует, отдельный state.json от форка CrocodileManifest
+            # не должен блокировать работу плагина — проверяем только локальный остаток миграции.
+            $legacy = @(@($ownLegacy) | Where-Object { [IO.File]::Exists($_) })
             foreach ($old in $legacy) {
                 [void](Read-Json $old)
                 if ((Get-HashFile $old) -ne (Get-HashBytes $loaded.bytes)) { throw 'Conflicting plaintext state; manual review required' }

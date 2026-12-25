@@ -248,6 +248,23 @@ pub fn get(app: &AppHandle, key: &str) -> Result<Option<String>, String> {
     let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
     Ok(load(app)?.values.get(key).cloned())
 }
+/// Читает несколько несекретных ключей за одну расшифровку хранилища.
+pub fn get_many(app: &AppHandle, keys: &[&str]) -> Result<BTreeMap<String, String>, String> {
+    for key in keys {
+        if SECRET_KEYS.contains(key) {
+            return Err("Секрет недоступен через обычное чтение".into());
+        }
+    }
+    let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
+    let state = load(app)?;
+    let mut out = BTreeMap::new();
+    for key in keys {
+        if let Some(value) = state.values.get(*key) {
+            out.insert((*key).into(), value.clone());
+        }
+    }
+    Ok(out)
+}
 pub fn set(app: &AppHandle, key: &str, value: &str) -> Result<(), String> {
     if SECRET_KEYS.contains(&key) {
         return Err("Секрет недоступен через обычную запись".into());

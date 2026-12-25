@@ -144,15 +144,23 @@ local function download_package(url, output, headers, timeout)
 end
 
 local VALID_THEMES = {
-    graphite = true, oled = true, steel = true, light = true,
+    oled = true, graphite = true, steel = true, light = true,
     ruby = true, amber = true, gold = true, forest = true,
-    cyan = true, midnight = true, cosmos = true, rose = true
+    cyan = true, midnight = true, cosmos = true, rose = true,
+    wine = true, coffee = true
+}
+
+local VALID_ACCENTS = {
+    white = true, red = true, orange = true, amber = true,
+    gold = true, lime = true, mint = true, cyan = true,
+    blue = true, violet = true, pink = true, rose = true
 }
 
 local function default_state()
     return {
         cardMode = "full",
-        theme = "midnight",
+        theme = "graphite",
+        accent = "mint",
         service = "ryuu",
         ryuuKey = "",
         hubcapKey = "",
@@ -206,7 +214,8 @@ local function load_state()
     if decoded.cardMode ~= "full" and decoded.cardMode ~= "button" and decoded.cardMode ~= "crocodile" and decoded.cardMode ~= "eclipse" then
         decoded.cardMode = decoded.compactMode == true and "button" or "full"
     end
-    if not VALID_THEMES[decoded.theme] then decoded.theme = "midnight" end
+    if not VALID_THEMES[decoded.theme] then decoded.theme = "graphite" end
+    if not VALID_ACCENTS[decoded.accent] then decoded.accent = "mint" end
     if decoded.service ~= "ryuu" and decoded.service ~= "hubcap" then decoded.service = "ryuu" end
     decoded.compactMode = nil
     state_revisions[decoded] = result.revision
@@ -810,6 +819,7 @@ function get_game_status(appid)
         state = game_state,
         cardMode = state.cardMode,
         theme = state.theme,
+        accent = state.accent,
         service = service,
         configured = configured,
         installed = installed_path ~= nil,
@@ -898,6 +908,8 @@ function get_plugin_state()
     return reply(true, "Состояние загружено", {
         cardMode = state.cardMode,
         theme = state.theme,
+        accent = state.accent,
+        storageOk = state_ok,
         service = state.service,
         hasRyuuKey = utils.trim(tostring(state.ryuuKey or "")) ~= "",
         hasHubcapKey = utils.trim(tostring(state.hubcapKey or "")) ~= "",
@@ -987,6 +999,24 @@ function set_theme(theme_name)
     end
     return reply(true, "Тема оформления изменена", {
         theme = state.theme
+    })
+end
+
+function set_accent(accent_name)
+    local raw = type(accent_name) == "table" and (accent_name.accent or accent_name[1]) or accent_name
+    local clean = tostring(raw or ""):lower()
+    if clean == "ice" then clean = "white" end
+    if not VALID_ACCENTS[clean] then
+        return reply(false, "Неизвестный акцентный цвет")
+    end
+    local state = load_state()
+    state.accent = clean
+    local ok, err = save_state(state)
+    if not ok then
+        return reply(false, "Не удалось сохранить акцент: " .. tostring(err))
+    end
+    return reply(true, "Акцентный цвет изменён", {
+        accent = state.accent
     })
 end
 
@@ -1175,7 +1205,7 @@ end
 
 -- Ошибки чтения/миграции не превращаются в запись пустого состояния.
 for _, name in ipairs({ "install_manifest", "get_game_status", "restore_manifest_cache", "get_plugin_state",
-    "set_service_settings", "set_card_mode", "set_theme", "remove_manifest", "clear_history", "restart_steam" }) do
+    "set_service_settings", "set_card_mode", "set_theme", "set_accent", "remove_manifest", "clear_history", "restart_steam" }) do
     local action = _G[name]
     _G[name] = function(...)
         local ok, result = pcall(action, ...)
