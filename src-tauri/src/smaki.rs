@@ -161,7 +161,9 @@ pub(crate) fn executables(game: &Path) -> Vec<GameExecutable> {
         }) {
             continue;
         }
-        let dir = item.path().parent().unwrap();
+        let Some(dir) = item.path().parent() else {
+            continue;
+        };
         let journal = read_journal(dir).ok().flatten();
         let config = journal
             .as_ref()
@@ -320,7 +322,7 @@ fn install(request: &SmakiRequest) -> Result<String, String> {
         proxy: request.proxy.clone(),
         exe: Path::new(&request.exe_path)
             .file_name()
-            .unwrap()
+            .ok_or("Не удалось определить имя EXE")?
             .to_string_lossy()
             .into(),
         config: config.clone(),

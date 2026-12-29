@@ -7,6 +7,13 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
+  // Версия берётся из DOM (её обновляет bump_version.py), запасная — для раннего запуска
+  function domVersion() {
+    return $(".titlebar-version")?.textContent?.trim()
+      || $("#update-current-version")?.textContent?.trim()
+      || "";
+  }
+
   // Текущие операции разделов: обновление программы не начинается, пока они не завершены
   // id → источник: "button" (кнопка с setBusy) или "module" (сообщение раздела через cgsReportBusy)
   const activeOperations = new Map();
@@ -20,7 +27,7 @@
   window.addEventListener("cgs:busy-changed", ({ detail }) => reportOperation(detail?.id, detail?.busy, "button"));
 
   const state = {
-    version: "11.1.0",
+    version: "12.0.0",
     gameDir: "",
     appid: null,
     gameName: "",
@@ -168,6 +175,7 @@
     msg.append(icon, text);
     entry.append(time, msg);
     container.appendChild(entry);
+    while (container.childElementCount > 500) container.firstElementChild.remove();
     container.scrollTop = container.scrollHeight;
   }
 
@@ -214,18 +222,44 @@
     return invoke(command, args);
   }
 
+  const busyLabels = new WeakMap();
   function setBusy(button, busy, label) {
     if (!button) return;
     if (busy) {
-      button.dataset.original = button.innerHTML;
+      if (!button.classList.contains("busy")) {
+        // Запоминаем исходную подпись один раз, не трогая вложенные узлы и их обработчики
+        const span = [...button.children].find((node) => node.tagName === "SPAN");
+        const textNode = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue.trim());
+        if (span) busyLabels.set(button, { node: span, text: span.textContent });
+        else if (textNode) busyLabels.set(button, { node: textNode, text: textNode.nodeValue });
+        else busyLabels.set(button, { node: null, text: button.textContent, ariaLabel: button.getAttribute("aria-label") });
+      }
       button.classList.add("busy");
       button.disabled = true;
-      if (label) button.innerHTML = `<span>${label}</span>`;
+      if (label) {
+        const saved = busyLabels.get(button);
+        if (saved?.node) {
+          if (saved.node.nodeType === Node.TEXT_NODE) saved.node.nodeValue = label;
+          else saved.node.textContent = label;
+        } else if (saved) {
+          // Иконочная кнопка без текста: не стираем SVG, меняем только доступное имя
+          button.setAttribute("aria-label", label);
+        }
+      }
     } else {
       button.classList.remove("busy");
       button.disabled = false;
-      if (button.dataset.original) button.innerHTML = button.dataset.original;
-      delete button.dataset.original;
+      const saved = busyLabels.get(button);
+      if (saved) {
+        if (saved.node?.isConnected) {
+          if (saved.node.nodeType === Node.TEXT_NODE) saved.node.nodeValue = saved.text;
+          else saved.node.textContent = saved.text;
+        } else if (!saved.node) {
+          if (saved.ariaLabel === null) button.removeAttribute("aria-label");
+          else button.setAttribute("aria-label", saved.ariaLabel);
+        }
+        busyLabels.delete(button);
+      }
     }
     window.dispatchEvent(new CustomEvent("cgs:busy-changed", { detail: { id: button.id, busy } }));
   }
@@ -236,7 +270,12 @@
     if (state.updates.installing && name !== "settings") return;
     if (!viewMeta[name]) return;
     $$("[data-view-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.viewPanel === name));
-    $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === name));
+    $$(".nav-item").forEach((item) => {
+      const active = item.dataset.view === name;
+      item.classList.toggle("active", active);
+      if (active) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    });
     $("#page-eyebrow").textContent = viewMeta[name][0];
     $("#page-title").textContent = viewMeta[name][1];
     if (name === "lua" || name === "settings") {
@@ -257,6 +296,57 @@
 
   window.cgsShowModal = showModal;
   window.cgsToast = toast;
+
+  // Общая доступность модалок: фон inert, фокус внутри, возврат фокуса при закрытии
+  const modalInertStates = new Map();
+  function modalDialog(backdrop) {
+    return backdrop?.querySelector('[role="dialog"]') || backdrop;
+  }
+  function modalFocusables(backdrop) {
+    const dialog = modalDialog(backdrop);
+    if (!dialog) return [];
+    return [...dialog.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])')]
+      .filter((node) => node.getClientRects().length);
+  }
+  function openModalA11y(backdrop, preferred) {
+    if (!backdrop) return;
+    if (!modalInertStates.has(backdrop)) {
+      const states = [...document.body.children]
+        .filter((node) => node !== backdrop && !["SCRIPT", "STYLE"].includes(node.tagName))
+        .map((node) => [node, node.inert]);
+      states.forEach(([node]) => { node.inert = true; });
+      modalInertStates.set(backdrop, { states, previous: document.activeElement });
+    }
+    const dialog = modalDialog(backdrop);
+    if (dialog && !dialog.hasAttribute("tabindex")) dialog.tabIndex = -1;
+    const target = preferred || modalFocusables(backdrop)[0] || dialog;
+    target?.focus?.({ preventScroll: true });
+  }
+  function closeModalA11y(backdrop) {
+    const entry = modalInertStates.get(backdrop);
+    if (!entry) return;
+    entry.states.forEach(([node, previous]) => { node.inert = previous; });
+    modalInertStates.delete(backdrop);
+    if (entry.previous?.isConnected && !entry.previous.closest("[inert]")) entry.previous.focus?.({ preventScroll: true });
+  }
+  function trapModalTab(event, backdrop) {
+    const controls = modalFocusables(backdrop);
+    if (!controls.length) {
+      event.preventDefault();
+      modalDialog(backdrop)?.focus?.({ preventScroll: true });
+      return;
+    }
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+  window.cgsModalA11y = { open: openModalA11y, close: closeModalA11y, focusables: modalFocusables };
 
   function basename(path) {
     return String(path || "").split(/[\\/]/).filter(Boolean).pop() || "Неизвестная игра";
@@ -288,8 +378,12 @@
   let luaSearchTimer = null;
   // Отложенный ввод в поиске по добавленным играм
   let luaLibraryTimer = null;
+  let dlcLibraryTimer = null;
+  let dlcSearchTimer = null;
   const secretSaveTimers = {};
   let hubcapKeyTimer = null;
+  let hubcapStatusTimer = null;
+  let hubcapUsageTimer = null;
 
   const {
     dlcExe, dlcInstalled, dlcShowDetail, renderDlcLibrary, scanDlcLibrary,
@@ -392,7 +486,10 @@
     renderDlcs();
   }
 
+  let chooseDirectoryBusy = false;
   async function chooseDirectory() {
+    if (chooseDirectoryBusy) return;
+    chooseDirectoryBusy = true;
     const button = $("#browse-button");
     setBusy(button, true, "Открываем…");
     try {
@@ -400,13 +497,14 @@
       if (path) {
         $("#game-path").value = path;
         window.cgsStorage.setItem("lastGamePath", path);
-    window.cgsHome?.recordGame(path);
+        window.cgsHome?.recordGame(path);
         await scanDirectory(path);
       }
     } catch (error) {
       log(`Ошибка выбора папки: ${errorText(error)}`, "error");
       toast(errorText(error), "error");
     } finally {
+      chooseDirectoryBusy = false;
       setBusy(button, false);
     }
   }
@@ -463,9 +561,12 @@
     }
   }
 
+  let manualSearchBusy = false;
   async function manualSearch() {
+    if (manualSearchBusy) return;
     const query = $("#manual-query").value.trim();
     if (!query) return toast("Введите название игры", "error");
+    manualSearchBusy = true;
     const button = $("#manual-search-button");
     setBusy(button, true, "Поиск…");
     log(`Ручной поиск в Steam: «${query}»`, "system");
@@ -484,6 +585,7 @@
       log(`Ошибка поиска: ${errorText(error)}`, "error");
       toast(errorText(error), "error");
     } finally {
+      manualSearchBusy = false;
       setBusy(button, false);
     }
   }
@@ -493,7 +595,10 @@
     const skipped = [...new Set([...(result.skipped || []), ...(result.failed || [])])];
     skipped.forEach(message => log("Пропущено: " + message, "error"));
     const complete = result.success === true && result.status !== "partial" && !skipped.length;
-    const message = result.status === "partial" && !String(result.message).includes("частично") ? "Выполнено частично. " + result.message : result.message;
+    const raw = result.message ?? "";
+    const message = result.status === "partial" && !String(raw).includes("частично")
+      ? "Выполнено частично. " + (raw || "Проверьте список пропусков.")
+      : raw;
     log(message, complete ? "success" : "error");
     toast(message, complete ? "success" : "error");
     return complete;
@@ -598,7 +703,6 @@
   }
 
   function applyAccent(name) {
-    // Палитра и адаптация к светлой теме — в bootstrap.js (window.cgsAccent)
     const accent = window.cgsAccent.apply(name);
     $$(".accent").forEach((button) => {
       const active = button.dataset.accent === accent.name;
@@ -615,22 +719,20 @@
   }
 
   async function updateAboutInfo() {
-    // Версия без суффикса Portable x64 — других сборок нет
     const appVerEl = $("#about-app-version");
     if (appVerEl) {
-      const currentVer = state.version || $("#update-current-version")?.textContent?.trim() || $(".titlebar-version")?.textContent?.trim() || "11.1.0";
+      const currentVer = domVersion() || state.version || "12.0.0";
       state.version = currentVer;
       appVerEl.textContent = currentVer;
     }
 
-    // Версия Eclipse HV без буквы v
     const hvVerEl = $("#about-hv-version");
     if (hvVerEl) {
       if (invoke) {
         try {
           const hvStatus = await call("eclipse_hv_status");
           if (hvStatus && hvStatus.installed) {
-            const rawVer = hvStatus.version || "11.1.0";
+            const rawVer = hvStatus.version || domVersion() || state.version || "12.0.0";
             hvVerEl.textContent = rawVer.replace(/^v/i, "");
           } else {
             hvVerEl.textContent = "Не установлен";
@@ -680,7 +782,15 @@
       window.cgsI18n?.translate($("#lua-games"));
     });
 
-    document.addEventListener("contextmenu", (event) => event.preventDefault(), { capture: true });
+    document.addEventListener("contextmenu", (event) => {
+      const target = event.target;
+      if (target instanceof Element) {
+        const field = target.closest("input, textarea");
+        if (field && !["checkbox", "radio", "range", "button", "submit", "file", "color"].includes(field.type)) return;
+        if (target.isContentEditable) return;
+      }
+      event.preventDefault();
+    }, { capture: true });
     document.addEventListener("auxclick", (event) => {
       if (event.button === 2) event.preventDefault();
     }, { capture: true });
@@ -725,14 +835,16 @@
 
     $("#dlc-browse-button").addEventListener("click", chooseDlcDirectory);
     $("#dlc-library-scan").addEventListener("click", scanDlcLibrary);
-    $("#dlc-library-search").addEventListener("input", renderDlcLibrary);
+    $("#dlc-library-search").addEventListener("input", () => {
+      clearTimeout(dlcLibraryTimer);
+      dlcLibraryTimer = setTimeout(renderDlcLibrary, 160);
+    });
     $("#dlc-library-folder").addEventListener("click", async () => {
       if (state.dlc.libraryScanning || state.dlc.operating) return;
       try {
         const path = await call("pick_game_directory");
         if (!path) return;
         state.dlc.extraLibrary = path;
-        // Папку проверяем до сохранения пути
         const result = await call("scan_installed_steam_games", { steamPath: state.lua.steamPath || null, libraryPath: path });
         state.dlc.games = result.games || []; state.dlc.libraryScanned = true;
         window.cgsStorage.setItem("dlcExtraLibrary", path);
@@ -772,7 +884,10 @@
     $("#dlc-path").addEventListener("keydown", (event) => { if (event.key === "Enter") scanDlcDirectory(event.currentTarget.value); });
     $("#dlc-manual-query").addEventListener("keydown", (event) => { if (event.key === "Enter") dlcManualSearch(); });
     $("#dlc-manual-button").addEventListener("click", dlcManualSearch);
-    $("#dlc-search").addEventListener("input", (event) => renderDlcCatalog(event.currentTarget.value));
+    $("#dlc-search").addEventListener("input", () => {
+      clearTimeout(dlcSearchTimer);
+      dlcSearchTimer = setTimeout(() => renderDlcCatalog($("#dlc-search").value), 160);
+    });
     $("#dlc-unlock-all").addEventListener("change", updateDlcSelection);
     $("#dlc-toggle-selection").addEventListener("click", () => {
       const shouldSelect = state.dlc.catalog.some((item) => !item.enabled);
@@ -900,6 +1015,7 @@
       setTimeout(() => {
         luaDetail.classList.add("hidden");
         luaDetail.classList.remove("closing");
+        closeModalA11y(luaDetail);
       }, 190);
     };
     $("#lua-detail-close")?.addEventListener("click", closeLuaDetail);
@@ -909,6 +1025,10 @@
     luaSearchInput.addEventListener("input", (event) => {
       clearTimeout(luaSearchTimer);
       const value = event.currentTarget.value;
+      if (!value.trim()) {
+        luaSearch("");
+        return;
+      }
       luaSearchTimer = setTimeout(() => luaSearch(value), 280);
     });
     luaSearchInput.addEventListener("focus", () => {
@@ -932,6 +1052,7 @@
       if (!telegramModal) return;
       telegramModal.classList.remove("hidden", "closing");
       telegramClosing = false;
+      openModalA11y(telegramModal, $("#telegram-hub-close"));
     };
     const closeTelegramHub = () => {
       if (!telegramModal || telegramClosing || telegramModal.classList.contains("hidden")) return;
@@ -941,6 +1062,7 @@
         telegramModal.classList.add("hidden");
         telegramModal.classList.remove("closing");
         telegramClosing = false;
+        closeModalA11y(telegramModal);
       }, 190);
     };
 
@@ -965,6 +1087,13 @@
         if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement))) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement))) { event.preventDefault(); first?.focus(); }
         return;
+      }
+      if (event.key === "Tab") {
+        const activeModal = [loaderModalBackdrop, telegramModal, luaDetail].find((node) => node && !node.classList.contains("hidden") && !node.classList.contains("closing"));
+        if (activeModal) {
+          trapModalTab(event, activeModal);
+          return;
+        }
       }
       if (event.key === "Escape") {
         if (window.cgsLocalCloud?.updateOpen?.()) {
@@ -1015,7 +1144,6 @@
       });
     });
 
-    // ── Загрузчик OpenSteamTool
     $$(".loader-option").forEach((button) => {
       button.addEventListener("click", () => applyLoaderSource(button.dataset.loaderSource));
       button.addEventListener("keydown", (event) => {
@@ -1048,7 +1176,6 @@
       if (event.target === loaderModalBackdrop) closeLoaderUpdateModal();
     });
 
-    // Радиокнопки режима комбинированного обновления
     $$("input[name='app-update-scope']").forEach((radio) => {
       radio.addEventListener("change", () => {
         $$(".loader-choice").forEach((choice) => {
@@ -1058,11 +1185,20 @@
       });
     });
     $("#hubcap-key").addEventListener("input", (event) => {
-      state.lua.hubcapKey = event.currentTarget.value.trim();
-      clearTimeout(secretSaveTimers.hubcap); secretSaveTimers.hubcap = setTimeout(() => saveApiSecret("hubcap", event.target).catch(() => {}), 500);
-      updateHubcapKeyStatus();
+      const input = event.currentTarget;
+      state.lua.hubcapKey = input.value.trim();
+      clearTimeout(secretSaveTimers.hubcap);
+      secretSaveTimers.hubcap = setTimeout(() => saveApiSecret("hubcap", input).catch(() => {}), 500);
+      clearTimeout(hubcapStatusTimer);
+      hubcapStatusTimer = setTimeout(() => {
+        hubcapStatusTimer = null;
+        updateHubcapKeyStatus();
+      }, 200);
       clearTimeout(hubcapKeyTimer);
-      hubcapKeyTimer = setTimeout(() => refreshHubcapUsage(), 650);
+      hubcapKeyTimer = setTimeout(() => {
+        hubcapKeyTimer = null;
+        refreshHubcapUsage();
+      }, 650);
     });
     $("#hubcap-key-visibility")?.addEventListener("click", () => {
       const input = $("#hubcap-key");
@@ -1407,7 +1543,6 @@
       save("menu");
     });
 
-    // Перестраиваем пункты меню трея при смене языка интерфейса
     window.addEventListener("cgs:language-changed", () => {
       if (invoke) call("tray_refresh").catch(() => {});
     });
@@ -1418,11 +1553,9 @@
 
   async function boot() {
     bindEvents();
-    // Замеры включаются запуском приложения с флагом --perf
     try {
       if (await call("perf_mode_enabled")) window.cgsPerf?.setEnabled(true);
     } catch (_) {
-      // В сборке без команды замеры просто выключены
     }
     // Сигнал здоровья после обновления и счётчик откладываний — до фоновой проверки версий
     // Проверка обновлений не мешает первому кадру: запускаем в простое
@@ -1432,12 +1565,7 @@
     if ("requestIdleCallback" in window) requestIdleCallback(startUpdateCheck, { timeout: 1500 });
     else setTimeout(startUpdateCheck, 400);
     applyAccent(window.cgsStorage.getItem("accent") || "white");
-    // Раздел при запуске: ?view= в адресе важнее настройки «Открывать при запуске»
-    const requestedView = new URLSearchParams(window.location.search).get("view");
-    const start = requestedView && viewMeta[requestedView] ? { view: requestedView, tab: "" }
-      : window.cgsHome?.startTarget?.(Object.keys(viewMeta)) || { view: "home", tab: "" };
-    switchView(viewMeta[start.view] ? start.view : "home");
-    if (start.tab) $(`[data-hv-tab="${start.tab}"]`)?.click();
+    // Состояние Manifest восстанавливаем до switchView: первый запрос статуса уже знает путь Steam
     const lastPath = window.cgsStorage.getItem("lastGamePath");
     if (lastPath) $("#game-path").value = lastPath;
     state.lua.steamPath = window.cgsStorage.getItem("luaSteamPath") || "";
@@ -1454,14 +1582,18 @@
     updateHubcapKeyStatus();
     updateRyuuKeyStatus();
     renderLoaderInfo();
+    // Раздел при запуске: ?view= в адресе важнее настройки «Открывать при запуске»
+    const requestedView = new URLSearchParams(window.location.search).get("view");
+    const start = requestedView && viewMeta[requestedView] ? { view: requestedView, tab: "" }
+      : window.cgsHome?.startTarget?.(Object.keys(viewMeta)) || { view: "home", tab: "" };
+    switchView(viewMeta[start.view] ? start.view : "home");
+    if (start.tab) $(`[data-hv-tab="${start.tab}"]`)?.click();
     updateAboutInfo();
-    log("Eclipse Studio 11.1.0 инициализирован", "system");
+    log(`Eclipse Studio ${state.version} инициализирован`, "system");
     log(invoke ? "Все компоненты готовы к работе" : "Запустите установленное приложение", invoke ? "success" : "error");
 
-    // Страховочный показ окна, если заставка отключена
     call("show_window").catch(() => {});
 
-    // Звук запуска при отключённой заставке
     if (window.cgsStorage.getItem("cgs-splash") === "0") {
       try {
         window.cgsAudio?.playStartup();
@@ -1476,9 +1608,16 @@
       const hubcapActive = () => state.lua.service === "hubcap" && Boolean(state.lua.hubcapKey.trim());
       if (hubcapActive()) refreshHubcapUsage();
       if (invoke) checkForUpdates(false);
-      setInterval(() => {
+      clearInterval(hubcapUsageTimer);
+      hubcapUsageTimer = setInterval(() => {
         if (hubcapActive() && !document.hidden) refreshHubcapUsage();
       }, 30_000);
+      const stopHubcapTimer = () => {
+        clearInterval(hubcapUsageTimer);
+        hubcapUsageTimer = null;
+      };
+      window.addEventListener("pagehide", stopHubcapTimer, { once: true });
+      window.addEventListener("beforeunload", stopHubcapTimer, { once: true });
       // Вместо постоянного 4-секундного опроса обновляем статус плагина при возврате фокуса окна
       let lastFocusRefresh = 0;
       document.addEventListener("visibilitychange", () => {
@@ -1497,7 +1636,6 @@
       window.addEventListener("splash-finished", () => {
         setTimeout(scheduleIdleTasks, 800);
       }, { once: true });
-      // Страховочный таймер на случай зависания заставки
       setTimeout(scheduleIdleTasks, 5500);
     }
   }
@@ -1525,7 +1663,6 @@
       switchView("lua");
       luaOpenDetail(String(appid));
     },
-    // Эквивалент клика по карточке игры в библиотеке Steam раздела DLC
     openSteam(game) {
       if (!game?.gameDir || state.dlc.scanning || state.dlc.libraryScanning || state.dlc.operating) return false;
       switchView("dlc");

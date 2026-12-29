@@ -125,12 +125,29 @@
   }
 
   function play(element, className, duration = 700) {
-    if (!element || !enabled()) return;
-    removeClassRun(element, className);
-    void element.offsetWidth;
-    element.classList.add(className);
-    if (!classRuns.has(element)) classRuns.set(element, new Map());
-    classRuns.get(element).set(className, setTimeout(() => removeClassRun(element, className), duration));
+    playBatch([{ element, className, duration }]);
+  }
+
+  // Батч: сначала читаем геометрию, затем пишем классы — без reflow на каждом элементе
+  function playBatch(entries) {
+    if (!enabled()) return;
+    const prepared = [];
+    for (const entry of entries) {
+      const { element, className, duration = 700, delay = null } = entry || {};
+      if (!element) continue;
+      const hadClass = element.classList.contains(className);
+      removeClassRun(element, className);
+      prepared.push({ element, className, duration, delay, hadClass });
+    }
+    for (const item of prepared) {
+      if (item.hadClass) void item.element.offsetWidth;
+    }
+    for (const item of prepared) {
+      if (item.delay != null) item.element.style.setProperty("--motion-delay", `${item.delay}ms`);
+      item.element.classList.add(item.className);
+      if (!classRuns.has(item.element)) classRuns.set(item.element, new Map());
+      classRuns.get(item.element).set(item.className, setTimeout(() => removeClassRun(item.element, item.className), item.duration));
+    }
   }
 
   function stopWithin(scope) {
@@ -223,12 +240,13 @@
       if (!enabled() || !visible(container) || enteringParent(container)) return;
       const previousItems = new Set((previous || "").split("|"));
       let index = 0;
+      const entries = [];
       [...container.children].slice(0, 60).forEach(child => {
         if (previous && previousItems.has(itemKey(child))) return;
         const delay = Math.min(index++, 8) * 20;
-        play(child, "motion-rise", 560 + delay);
-        child.style.setProperty("--motion-delay", `${delay}ms`);
+        entries.push({ element: child, className: "motion-rise", duration: 560 + delay, delay });
       });
+      playBatch(entries);
     }).observe(container, { childList: true });
   }
 

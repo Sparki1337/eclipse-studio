@@ -1,7 +1,6 @@
 //! Прямые запросы к Steam Store Web API: поиск, детали, DRM-метаданные.
 
 use crate::models::{DetectedGame, GameDetails, GameSummary};
-use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -222,22 +221,14 @@ fn name_cache() -> &'static Mutex<HashMap<u64, String>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-// Один клиент на процесс: соединения переиспользуются, TLS-рукопожатие
-// выполняется один раз вместо каждого запроса к Steam
-fn http_client() -> &'static Client {
-    static CLIENT: OnceLock<Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        Client::builder()
-            .timeout(Duration::from_secs(10))
-            .user_agent("Mozilla/5.0 CrocodileGenaStudio/3.0")
-            .build()
-            .unwrap_or_else(|_| Client::new())
-    })
-}
-
 fn fetch_json(url: &str) -> Result<Value, String> {
-    http_client()
+    crate::http_pool::browser_client()?
         .get(url)
+        .timeout(Duration::from_secs(10))
+        .header(
+            reqwest::header::USER_AGENT,
+            "Mozilla/5.0 CrocodileGenaStudio/3.0",
+        )
         .send()
         .and_then(|response| response.error_for_status())
         .map_err(|error| format!("Steam Store API не ответил: {error}"))?

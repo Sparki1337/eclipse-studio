@@ -10,7 +10,6 @@
   const BINDS_KEY = "cgs-search-binds";
   const DEFAULT_HOTKEY = "Ctrl+KeyK";
   const MODIFIERS = ["Ctrl", "Alt", "Shift", "Meta"];
-  // Сочетания редактирования текста и закрытия окна не перехватываем
   const RESERVED = new Set(["Ctrl+KeyA", "Ctrl+KeyC", "Ctrl+KeyV", "Ctrl+KeyX", "Ctrl+KeyZ", "Ctrl+KeyY", "Ctrl+Shift+KeyZ", "Ctrl+KeyW", "Ctrl+F4", "Alt+F4", "Alt+Tab"]);
   const ROW_SELECTOR = ".pref-row, .sidebar-module-row, .sidebar-live-edit-row, .dock-row, .svc-option, .loader-option";
   const OPTION_SELECTOR = "[data-theme-option], .accent[data-accent], [data-sidebar-mode], [data-sidebar-dock], [data-search-dock]";
@@ -56,7 +55,6 @@
     { key: "splash", selector: "#replay-splash-button", title: "Посмотреть заставку", keys: "splash intro заставка", stay: true },
     { key: "update", selector: "#check-update-button", title: "Проверить обновления", keys: "update version обновление версия" },
     { key: "home-customize", selector: "#home-customize", title: "Настроить главную", keys: "home главная блоки" },
-    // Глобальные программные действия: работают из любого раздела, даже если кнопка скрыта
     {
       key: "steam-close",
       direct: true,
@@ -188,7 +186,6 @@
       },
     },
   ];
-  // Синонимы: слово из группы находит пункты с любым другим словом группы
   const SYNONYMS = [
     ["темная", "черная", "oled", "amoled", "black", "dark"],
     ["светлая", "белая", "light", "white"],
@@ -249,7 +246,6 @@
   const toast = (message, type) => { if (typeof window.cgsToast === "function") window.cgsToast(message, type); };
   const smooth = () => !root.classList.contains("no-motion");
 
-  // Сочетание клавиш
   const isFunctionKey = (code) => /^F([1-9]|1[0-2])$/.test(code);
   const isModifierCode = (code) => /^(Control|Shift|Alt|Meta|OS)(Left|Right)?$/.test(code);
 
@@ -270,7 +266,6 @@
     return [...mods, event.code].join("+");
   }
 
-  // Причина, по которой сочетание нельзя назначить (пустая строка — можно)
   function hotkeyProblem(value) {
     const parsed = parseHotkey(value);
     if (!parsed) return "Нужна клавиша Ctrl, Alt или F1–F12";
@@ -319,7 +314,6 @@
 
   const isEnabled = () => read(ENABLED_KEY, "1") !== "0";
 
-  // Пользовательские сочетания для пунктов поиска
   function readBinds() {
     const value = readJson(BINDS_KEY, {});
     const out = {};
@@ -345,7 +339,6 @@
     if (toggle) toggle.checked = enabled;
     const row = $("#pref-row-search-hotkey");
     row?.classList.toggle("disabled", !enabled);
-    // Размер строки поиска не имеет смысла без самой строки
     const sizeRow = $("#pref-row-search-size");
     sizeRow?.classList.toggle("disabled", !enabled);
     sizeRow?.querySelectorAll("[data-search-width]").forEach((button) => { button.disabled = !enabled; });
@@ -360,7 +353,6 @@
     if (!enabled && isOpen()) close();
   }
 
-  // Список назначенных сочетаний в настройках
   function renderBindsList() {
     const list = $("#search-binds-list");
     if (!list) return;
@@ -376,7 +368,7 @@
       list.replaceChildren(empty);
       return;
     }
-    const known = new Map(buildIndex({ content: true }).map((item) => [item.id, item]));
+    const known = new Map(getIndex().map((item) => [item.id, item]));
     list.replaceChildren(...ids.map((id) => {
       const item = known.get(id);
       const li = document.createElement("li");
@@ -403,7 +395,6 @@
     }));
   }
 
-  // Запись нового сочетания для поиска
   let recording = false;
   let hintTimer = 0;
 
@@ -447,7 +438,6 @@
     const value = hotkeyFromEvent(event);
     const button = $("#search-hotkey-button");
     if (!value) {
-      // Пока зажаты только модификаторы — показываем их
       const mods = heldModifiers(event);
       if (button && mods.length) renderKeys(button, [...mods, "…"]);
       return;
@@ -457,7 +447,6 @@
       showHotkeyHint(problem);
       return;
     }
-    // Сочетание поиска важнее: снимаем его с пункта, которому оно было назначено
     const binds = readBinds();
     const owner = bindOwner(binds, value);
     if (owner) {
@@ -469,7 +458,6 @@
     stopRecording();
   }
 
-  // Частота и время последнего выбора пункта
   function readUsage() {
     const value = readJson(RECENT_KEY, {});
     return Array.isArray(value) ? {} : value;
@@ -483,7 +471,6 @@
     write(RECENT_KEY, JSON.stringify(Object.fromEntries(kept)));
   }
 
-  // Индекс
   const INLINE = new Set(["SPAN", "B", "I", "EM", "A", "MARK", "U", "S", "SUB", "SUP", "CODE", "KBD"]);
 
   function readText(node) {
@@ -497,6 +484,24 @@
         else out += INLINE.has(child.tagName) ? readText(child) : ` ${readText(child)} `;
       }
     }
+    return out.replace(/\s+/g, " ").trim();
+  }
+
+  // Текст без вложенных строк и вариантов выбора — без клонирования DOM
+  function readTextExcluding(root, selector) {
+    if (!root) return "";
+    let out = "";
+    const walk = (node) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE) out += child.nodeValue;
+        else if (child.nodeType === Node.ELEMENT_NODE) {
+          if (child.matches(selector) || ["SVG", "svg", "SCRIPT", "STYLE", "TEMPLATE", "INPUT", "SELECT", "TEXTAREA"].includes(child.tagName)) continue;
+          if (child.tagName === "BR") out += " ";
+          else out += INLINE.has(child.tagName) ? readTextExcluding(child, selector) : ` ${readTextExcluding(child, selector)} `;
+        }
+      }
+    };
+    walk(root);
     return out.replace(/\s+/g, " ").trim();
   }
 
@@ -527,7 +532,6 @@
     return readText(paragraph);
   }
 
-  // Где находится элемент: раздел, подвкладка манифестов, вкладка гипервизора и вкладка настроек
   function placeOf(node) {
     return {
       view: node?.closest("[data-view-panel]")?.dataset.viewPanel,
@@ -548,7 +552,6 @@
     return [viewTitle(go.view), readText(tab)];
   }
 
-  // Управляющий элемент строки настроек: переключатель, список, ползунок или кнопки-варианты
   function controlOf(row) {
     const boxes = $$('input[type="checkbox"]', row);
     if (boxes.length === 1) return { type: "toggle", input: boxes[0] };
@@ -560,7 +563,6 @@
     return null;
   }
 
-  // Текущее значение настройки для показа в результатах
   function valueOf(item) {
     const control = item.control;
     if (item.kind === "option") {
@@ -599,14 +601,12 @@
     };
     const settingsTitle = viewTitle("settings");
 
-    // Разделы
     $$(".navigation .nav-item[data-view]").forEach((nav) => {
       const view = nav.dataset.view;
       const panel = $(`[data-view-panel="${view}"]`);
       add({ kind: "view", id: `view:${view}`, title: viewTitle(view), hint: heroText(panel), icon: $("svg", nav), go: { view } });
     });
 
-    // Вкладки гипервизора и настроек
     $$("[data-hv-tab]").forEach((button) => {
       const tab = button.dataset.hvTab;
       add({ kind: "tab", id: `tab:hv:${tab}`, title: readText(button), hint: heroText($(`[data-hv-tab-panel="${tab}"]`)), path: [viewTitle("hypervisor")], icon: $("svg", button), go: { view: "hypervisor", hvTab: tab } });
@@ -617,7 +617,6 @@
       add({ kind: "tab", id: `tab:st:${tab}`, title: readText(button), hint: readText(panel && $(".settings-card > p", panel)), path: [settingsTitle], icon: $("svg", button), go: { view: "settings", settingsTab: tab } });
     });
 
-    // Группы настроек, их параметры и варианты выбора
     $$("#view-settings details.settings-collapsible").forEach((details, sectionIndex) => {
       const tab = details.closest("[data-tab-panel]")?.dataset.tabPanel;
       const tabTitle = readText($(`.settings-tab-btn[data-settings-tab="${tab}"]`));
@@ -628,11 +627,7 @@
       const sectionId = details.id || `${tab}:${sectionIndex}`;
       const rows = content ? $$(ROW_SELECTOR, content).filter((row) => $("strong", row)) : [];
       let keys = "";
-      if (content) {
-        const copy = content.cloneNode(true);
-        copy.querySelectorAll(`${ROW_SELECTOR}, ${OPTION_SELECTOR}`).forEach((node) => node.remove());
-        keys = readText(copy).slice(0, 400);
-      }
+      if (content) keys = readTextExcluding(content, `${ROW_SELECTOR}, ${OPTION_SELECTOR}`).slice(0, 400);
       add({ kind: "section", id: `sec:${sectionId}`, title, hint: readText($("summary small", details)), keys, path: [settingsTitle, tabTitle], icon, go, target: details, focus: $("summary", details) });
       rows.forEach((row, rowIndex) => {
         const strong = $("strong", row);
@@ -642,7 +637,6 @@
         add({ kind: "setting", id: named ? `set:${named}` : `set:${sectionId}:${rowIndex}`, title: readText(strong), hint: readText(hint), path: [settingsTitle, tabTitle, title], icon, go, target: row, control });
       });
       $$(OPTION_SELECTOR, details).forEach((option) => {
-        // Варианты положения («Слева», «Справа»…) называются вместе со строкой, к которой относятся
         const dockRow = option.closest(".dock-row");
         const ownLabel = readText(option) || option.getAttribute("aria-label") || option.title || "";
         const label = dockRow ? `${readText($("strong", dockRow))}: ${ownLabel}` : ownLabel;
@@ -655,7 +649,6 @@
       });
     });
 
-    // Блоки страниц: заголовки панелей и карточки утилит
     const seen = new Set(items.filter((item) => item.kind !== "block").map((item) => item.titleKey));
     $$('[data-view-panel]:not([data-view-panel="settings"]) h3, #view-utilities .utility-card strong').forEach((heading) => {
       if (heading.id || heading.closest('[class*="empty"], .hidden')) return;
@@ -688,7 +681,6 @@
       });
     }
 
-    // Действия — прямые команды и доступные сейчас кнопки
     for (const def of ACTIONS) {
       if (def.direct && typeof def.run === "function") {
         add({
@@ -715,7 +707,6 @@
     return items;
   }
 
-  // Списки игр пользователя: живые данные разделов, затем тихая загрузка, затем сохранённый список
   const quietLibrary = { manifest: null, steam: null };
   function readLibraryCache() {
     try {
@@ -739,7 +730,6 @@
     try { window.cgsStorage?.setItem(LIBRARY_KEY, JSON.stringify(cache)); } catch (_) {}
   }
 
-  // Содержимое разделов: недавние игры, игры Гипервизора и Manifest, копии, библиотека Steam, каталог кряков
   function buildContent(add) {
     const list = (key) => {
       try {
@@ -776,7 +766,6 @@
     });
   }
 
-  // Пункты «Искать «запрос» в …» — передают запрос в поиск нужного раздела
   function findItems(query) {
     const quoted = `«${query}»`;
     const out = [];
@@ -790,7 +779,6 @@
     return out;
   }
 
-  // Поиск
   function swapLayout(text) {
     let out = "";
     for (const char of text) {
@@ -801,14 +789,12 @@
     return out;
   }
 
-  // Префикс в начале запроса ограничивает поиск одной областью
   function parseQuery(raw) {
     const text = String(raw || "").replace(/^\s+/, "");
     const scope = PREFIXES[text[0]] || "";
     return { scope, prefix: scope ? text[0] : "", text: (scope ? text.slice(1) : text).replace(/\s+/g, " ").trim() };
   }
 
-  // Слова запроса вместе с синонимами
   function termsOf(phrase) {
     return phrase.split(" ").filter(Boolean).map((token) => {
       const alts = new Set();
@@ -820,7 +806,6 @@
     });
   }
 
-  // Расстояние Дамерау — Левенштейна не больше max (для опечаток)
   function near(a, b, max) {
     if (Math.abs(a.length - b.length) > max) return false;
     let prev2 = null;
@@ -890,7 +875,6 @@
       .sort((a, b) => b.score - a.score || b.item.used - a.item.used);
   }
 
-  // Точный поиск → другая раскладка → неточный (опечатки)
   function searchAll(items, text) {
     const phrase = fold(text);
     let results = runSearch(items, phrase);
@@ -909,7 +893,6 @@
     return { results: [], phrase, mode: "" };
   }
 
-  // Палитра
   let overlay = null;
   let input = null;
   let list = null;
@@ -917,12 +900,14 @@
   let scopeChip = null;
   let footer = null;
   let index = [];
+  let cachedIndex = null;
+  let indexDirty = true;
+  let inputTimer = 0;
   let shown = [];
   let tokensShown = [];
   let active = 0;
   let lastFocus = null;
   let lastQuery = "";
-  // Область, выбранная префиксом: сам символ убирается из поля и показывается чипом
   let scopeLock = "";
   let navMode = false; // Список листают стрелками — пробел переключает настройку
   let bindItem = null; // Пункт, для которого записывается сочетание
@@ -933,6 +918,25 @@
 
   const isOpen = () => Boolean(overlay && !overlay.hidden && !overlay.classList.contains("closing"));
 
+  function invalidateIndex() {
+    indexDirty = true;
+  }
+
+  function getIndex() {
+    if (!cachedIndex || indexDirty) {
+      cachedIndex = buildIndex();
+      indexDirty = false;
+    }
+    return cachedIndex;
+  }
+
+  function flushInputRender() {
+    if (!inputTimer) return;
+    clearTimeout(inputTimer);
+    inputTimer = 0;
+    render(currentQuery());
+  }
+
   function paletteFrame() {
     if (!overlay || overlay.hidden) return null;
     return [...overlay.querySelectorAll(".k-search-backdrop, .k-search-panel")].map(element => {
@@ -941,7 +945,6 @@
     });
   }
 
-  // Повторное открытие продолжает движение с текущего кадра
   function animatePalette(opening, previous) {
     const revision = ++paletteRevision;
     paletteAnimations.forEach(animation => animation.cancel());
@@ -1009,7 +1012,12 @@
       navMode = false;
       stickyNote = null;
       takePrefix();
-      render(currentQuery());
+      lastQuery = currentQuery();
+      clearTimeout(inputTimer);
+      inputTimer = setTimeout(() => {
+        inputTimer = 0;
+        render(currentQuery());
+      }, 160);
     });
     scopeChip.addEventListener("click", () => {
       setScope("");
@@ -1084,7 +1092,6 @@
     if (subline) {
       const sub = document.createElement("span");
       sub.className = "k-search-sub";
-      // Совпадения подсвечиваются и в пути: сразу видно, за что зацепился поиск
       highlight(sub, subline, tokens);
       if (item.path.length && item.hint) sub.title = item.hint;
       text.append(sub);
@@ -1117,10 +1124,8 @@
     }
     const badge = document.createElement("span");
     badge.className = "k-search-badge";
-    // Тип пункта определяет оттенок плашки, чтобы группы читались с одного взгляда
     badge.dataset.kind = item.kind;
     if (item.danger) {
-      // Опасное действие: перед выполнением появится окно подтверждения
       badge.classList.add("danger");
       badge.title = t("Попросит подтверждение");
     }
@@ -1134,7 +1139,6 @@
     return option;
   }
 
-  // Переотрисовка одного пункта (после переключения или назначения сочетания)
   function refreshOption(position) {
     const old = list && $(`#cgs-search-option-${position}`, list);
     const item = shown[position];
@@ -1156,7 +1160,6 @@
     else note.append(...text);
   }
 
-  // Пустой запрос: недавние и разделы; префикс без слов — всё из своей области
   function emptyGroups(scope, pool) {
     const byUse = (a, b) => b.used - a.used;
     if (!scope) {
@@ -1187,12 +1190,12 @@
     catalogTried = true;
     Promise.resolve(files.load()).catch(() => {}).then(() => {
       if (!isOpen() || !files.isLoaded?.()) return;
-      index = buildIndex();
+      invalidateIndex();
+      index = getIndex();
       render(currentQuery(), true);
     });
   }
 
-  // Списки игр Manifest и Steam подгружаются один раз за сеанс, если разделы ещё не открывались
   let libraryTried = false;
   function maybeLoadLibrary(scope, text) {
     const api = window.cgsLibrary;
@@ -1206,15 +1209,14 @@
     if (!jobs.length) return;
     Promise.allSettled(jobs).then(() => {
       if (!isOpen()) return;
-      index = buildIndex();
+      invalidateIndex();
+      index = getIndex();
       render(currentQuery(), true);
     });
   }
 
-  // Полный запрос вместе с префиксом выбранной области
   const currentQuery = () => (scopeLock ? SCOPE_PREFIX[scopeLock] : "") + (input?.value || "");
 
-  // Префикс в начале поля превращается в чип области
   function takePrefix() {
     if (scopeLock) return;
     const value = input.value.replace(/^\s+/, "");
@@ -1226,12 +1228,13 @@
   }
 
   function setScope(scope) {
+    clearTimeout(inputTimer);
+    inputTimer = 0;
     scopeLock = scope;
     navMode = false;
     render(currentQuery());
   }
 
-  // Восстановление прошлого запроса при открытии
   function setQuery(raw) {
     scopeLock = "";
     input.value = raw || "";
@@ -1268,7 +1271,6 @@
     }
     tokensShown = tokens;
 
-    // Подсказка под строкой: исправленная раскладка или неточные совпадения
     if (stickyNote) setNote(stickyNote.text, stickyNote.tone);
     else if (found.mode === "layout") setNote([Object.assign(document.createElement("span"), { textContent: "Показаны результаты для" }), document.createTextNode(" "), Object.assign(document.createElement("b"), { textContent: `«${found.phrase}»` })]);
     else if (found.mode) setNote([Object.assign(document.createElement("span"), { textContent: "Точных совпадений нет — показаны похожие" }), ...(found.mode === "fuzzy-layout" ? [document.createTextNode(" "), Object.assign(document.createElement("b"), { textContent: `«${found.phrase}»` })] : [])]);
@@ -1282,7 +1284,6 @@
       header.className = "k-search-group";
       header.setAttribute("role", "presentation");
       header.textContent = group.name;
-      // Количество пунктов в группе рисует CSS по атрибуту: текст заголовка не меняется
       header.dataset.count = String(group.items.length);
       fragment.append(header);
       for (const item of group.items) {
@@ -1307,7 +1308,6 @@
       fragment.append(empty);
     }
     if (!text && !scope) {
-      // Подсказка о префиксах — первой строкой, чтобы её было видно сразу
       const tips = document.createElement("div");
       tips.className = "k-search-tips";
       tips.append(Object.assign(document.createElement("span"), { textContent: "Только:" }));
@@ -1349,7 +1349,6 @@
     schedulePreview(shown[active]);
   }
 
-  // Предпросмотр темы и акцента
   let previewTimer = 0;
   let previewBase = null;
 
@@ -1403,7 +1402,9 @@
     navMode = false;
     bindItem = null;
     stickyNote = null;
-    index = buildIndex();
+    clearTimeout(inputTimer);
+    inputTimer = 0;
+    index = getIndex();
     overlay.hidden = false;
     overlay.inert = false;
     overlay.removeAttribute("aria-hidden");
@@ -1420,6 +1421,8 @@
 
   function close(restoreFocus = true) {
     if (!isOpen()) return;
+    clearTimeout(inputTimer);
+    inputTimer = 0;
     const previous = paletteFrame();
     endPreview();
     bindItem = null;
@@ -1436,7 +1439,6 @@
     animatePalette(false, previous);
   }
 
-  // Выполнение
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const visible = (node) => (node && node.isConnected && node.getClientRects().length ? node : null);
 
@@ -1472,7 +1474,6 @@
     flash(target);
   }
 
-  // Переход к разделу, вкладке или настройке с подсветкой
   async function goTo(item) {
     const { view, luaTab, hvTab, settingsTab } = item.go || {};
     navigate(item.go);
@@ -1482,7 +1483,6 @@
       if (main && view && !luaTab && !hvTab && !settingsTab) main.scrollTop = 0;
       return;
     }
-    // Раскрываем свёрнутые группы, в которых лежит найденный элемент
     for (let node = target.closest("details"); node; node = node.parentElement?.closest("details")) {
       if (!node.open) node.open = true;
     }
@@ -1501,7 +1501,6 @@
     return true;
   }
 
-  // Основное действие выполняет пункт; secondary открывает соответствующую настройку
   async function perform(item, mode = "primary") {
     remember(item.id);
     if (mode === "primary" && item.kind === "option" && item.target) {
@@ -1518,7 +1517,6 @@
   async function choose(position, mode = "primary") {
     const item = shown[position];
     if (!item) return;
-    // Переключатель меняется прямо в списке, палитра остаётся открытой
     if (mode === "primary" && isToggle(item)) {
       remember(item.id);
       if (flipToggle(item)) {
@@ -1577,7 +1575,6 @@
     if (card) reveal(card);
   }
 
-  // Игра Гипервизора: выбор, как нажатием на карточку, и подсветка карточки в библиотеке
   async function openHvGame(game) {
     navigate({ view: "hypervisor", hvTab: "hypervisor" });
     await window.cgsHypervisor?.select?.(game.id);
@@ -1591,7 +1588,6 @@
     navigate({ view: "dlc" });
     const back = $("#dlc-back");
     if (visible(back)) back.click();
-    // Библиотека в разделе ещё не сканировалась: открываем игру по сохранённой папке
     if (!Array.isArray(window.cgsLibrary?.steam?.()) && window.cgsLibrary?.openSteam?.(game)) return;
     const find = () => visible($$("#dlc-game-list .dlc-library-game").find((button) => readText($("strong", button)) === name && (!appid || readText($("small", button)).includes(appid))));
     let button = await waitFor(find, 600);
@@ -1628,18 +1624,46 @@
   // Отдельный слой подсветки следует за найденным элементом при прокрутке
   let flashLayer = null;
   let flashFrame = 0;
+  let flashTimer = 0;
   let flashTarget = null;
-  // Подсветка держится достаточно долго, чтобы элемент успели найти глазами, и плавно гаснет.
+  let flashArea = null;
   // Длительность совпадает с animation у .k-search-flash в korona.css (2.4s).
   const FLASH_MS = 2400;
 
   function clearFlash() {
     cancelAnimationFrame(flashFrame);
+    clearTimeout(flashTimer);
+    window.removeEventListener("scroll", onFlashScroll, true);
+    window.removeEventListener("resize", onFlashScroll);
     flashLayer?.remove();
     flashTarget?.classList.remove("k-search-hit");
     flashLayer = null;
     flashTarget = null;
+    flashArea = null;
     flashFrame = 0;
+    flashTimer = 0;
+  }
+
+  function positionFlash() {
+    if (!flashLayer || !flashTarget) return;
+    if (!visible(flashTarget)) {
+      clearFlash();
+      return;
+    }
+    const rect = flashTarget.getBoundingClientRect();
+    const area = flashArea?.getBoundingClientRect() || { top: 0, bottom: innerHeight, left: 0, right: innerWidth };
+    flashLayer.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
+    flashLayer.style.width = `${rect.width}px`;
+    flashLayer.style.height = `${rect.height}px`;
+    flashLayer.style.clipPath = `inset(${Math.max(0, area.top - rect.top)}px ${Math.max(0, rect.right - area.right)}px ${Math.max(0, area.bottom - rect.bottom)}px ${Math.max(0, area.left - rect.left)}px)`;
+  }
+
+  function onFlashScroll() {
+    if (flashFrame) return;
+    flashFrame = requestAnimationFrame(() => {
+      flashFrame = 0;
+      positionFlash();
+    });
   }
 
   function flash(target) {
@@ -1651,31 +1675,18 @@
     layer.setAttribute("aria-hidden", "true");
     const radius = getComputedStyle(target).borderRadius;
     if (radius !== "0px") layer.style.borderRadius = radius;
+    layer.style.left = "0";
+    layer.style.top = "0";
     flashLayer = layer;
     flashTarget = target;
-    const started = performance.now();
-    const step = (time) => {
-      if (flashLayer !== layer) return;
-      if (!visible(target) || time - started >= FLASH_MS) {
-        clearFlash();
-        return;
-      }
-      const rect = target.getBoundingClientRect();
-      const area = $(".main-area")?.getBoundingClientRect() || { top: 0, bottom: innerHeight, left: 0, right: innerWidth };
-      Object.assign(layer.style, {
-        left: `${rect.left}px`,
-        top: `${rect.top}px`,
-        width: `${rect.width}px`,
-        height: `${rect.height}px`,
-        clipPath: `inset(${Math.max(0, area.top - rect.top)}px ${Math.max(0, rect.right - area.right)}px ${Math.max(0, rect.bottom - area.bottom)}px ${Math.max(0, area.left - rect.left)}px)`,
-      });
-      flashFrame = requestAnimationFrame(step);
-    };
-    step(started);
+    flashArea = $(".main-area");
     document.body.append(layer);
+    positionFlash();
+    window.addEventListener("scroll", onFlashScroll, true);
+    window.addEventListener("resize", onFlashScroll);
+    flashTimer = setTimeout(clearFlash, FLASH_MS);
   }
 
-  // Сочетания для пунктов
   function startBind() {
     const item = shown[active];
     if (!item || item.kind === "find") return;
@@ -1739,7 +1750,7 @@
   }
 
   async function runBinding(id) {
-    const item = buildIndex().find((entry) => entry.id === id);
+    const item = getIndex().find((entry) => entry.id === id);
     if (!item) {
       toast(t("Пункт для этого сочетания сейчас недоступен"), "error");
       return;
@@ -1753,7 +1764,6 @@
     await perform(item, "primary");
   }
 
-  // Клавиатура
   function onKeydown(event) {
     if (recording) {
       recordKey(event);
@@ -1774,6 +1784,7 @@
       if (key === "Enter" && event.altKey) {
         event.preventDefault();
         event.stopPropagation();
+        flushInputRender();
         startBind();
         return;
       }
@@ -1785,6 +1796,7 @@
       if (key === "ArrowDown" || key === "ArrowUp" || key === "Tab") {
         event.preventDefault();
         event.stopPropagation();
+        flushInputRender();
         navMode = true;
         const down = key === "ArrowDown" || (key === "Tab" && !event.shiftKey);
         if (shown.length) setActive((active + (down ? 1 : -1) + shown.length) % shown.length, true);
@@ -1792,21 +1804,23 @@
       }
       if (key === "PageDown" || key === "PageUp" || (event.ctrlKey && (key === "Home" || key === "End"))) {
         event.preventDefault();
+        flushInputRender();
         navMode = true;
         const last = shown.length - 1;
         setActive(key === "PageDown" ? active + 5 : key === "PageUp" ? active - 5 : key === "Home" ? 0 : last, true);
         return;
       }
-      // Пробел после выбора стрелками переключает настройку, иначе — обычный пробел в запросе
       if (key === " " && navMode && isToggle(shown[active]) && !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
         event.stopPropagation();
+        flushInputRender();
         choose(active, "primary");
         return;
       }
       if (key === "Enter") {
         event.preventDefault();
         event.stopPropagation();
+        flushInputRender();
         choose(active, event.shiftKey ? "secondary" : "primary");
         return;
       }
@@ -1839,7 +1853,6 @@
     window.addEventListener("keydown", onKeydown, true);
     const trigger = $("#titlebar-search");
     if (trigger) {
-      // Заголовок окна запускает перетаскивание по mousedown — кнопке поиска это не нужно
       trigger.addEventListener("mousedown", (event) => event.stopPropagation());
       trigger.addEventListener("dblclick", (event) => event.stopPropagation());
       trigger.addEventListener("click", () => open());
@@ -1875,12 +1888,17 @@
       renderBindsList();
     });
     window.addEventListener("cgs:view-changed", (event) => {
+      invalidateIndex();
       if (event.detail === "settings") renderBindsList();
     });
+    document.addEventListener("cgs:settings-tab-changed", invalidateIndex);
+    window.addEventListener("cgs:sidebar-changed", invalidateIndex);
+    window.addEventListener("cgs:layout-changed", invalidateIndex);
     window.addEventListener("cgs:language-changed", () => {
+      invalidateIndex();
       renderBindsList();
       if (isOpen()) {
-        index = buildIndex();
+        index = getIndex();
         render(currentQuery(), true);
       }
     });

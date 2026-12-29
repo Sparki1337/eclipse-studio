@@ -212,6 +212,8 @@ E:\Projects\eclipse-studio\
 
 ├── eclipse-manifest\                   # Millennium plugin "Eclipse Manifest" (own npm project)
 
+├── eclipse-optiscaler\                 # Millennium plugin "Eclipse OptiScaler" (own npm project)
+
 │   ├── plugin.json, package.json       # Plugin metadata; npm scripts build / typecheck
 
 │   ├── frontend\, webkit\              # TypeScript sources (index.tsx)
@@ -247,6 +249,10 @@ E:\Projects\eclipse-studio\
 │   ├── capture_all_screenshots.js      # /docsupd: headless screenshots for docs\
 
 │   ├── dev-mock.cjs                    # Shared Tauri mock bootstrap (dev server, screenshots)
+
+│   ├── check-i18n.cjs                  # Static check of EN dictionary, PATTERNS duplicates & UI coverage
+
+│   ├── optiscaler-integrity.cjs        # SHA-256 map: eclipse-optiscaler sources ↔ Dist
 
 │   └── plugin-integrity.cjs            # SHA-256 map: eclipse-manifest sources ↔ Dist
 
@@ -322,7 +328,7 @@ E:\Projects\eclipse-studio\
 
 - **Fixed locations:** `docs/` (GitHub Pages) and `millenium/` (external Millennium assets) must not be moved.
 
-- **Separate projects** with their own `Cargo.toml` / `package.json` live at the root: `eclipse-hv/`, `eclipse-manifest/`.
+- **Separate projects** with their own `Cargo.toml` / `package.json` live at the root: `eclipse-hv/`, `eclipse-manifest/`, `eclipse-optiscaler/`.
 
 - **Binary payloads** of the app (`include_bytes!` or Tauri `bundle.resources`) go to `src-tauri/resources/<component>/` with lowercase folder names. `src-tauri/src/` contains Rust sources only.
 
@@ -486,9 +492,9 @@ All scripts are started from the repository root; paths inside them are resolved
 
 | :--- | :--- |
 
-| **`build.py`** | Automated build script (`python scripts/build.py`). Supports interactive menu or CLI flags (`--type portable/nsis/all/debug`, `--out <dir>`, `--clean`, `--no-open`). Saves output path in `scripts/build_config.json` (defaults to `C:\Users\Sparki\Desktop\Programms\Hypervisor`), checks prerequisites, calculates SHA-256 hashes, and offers to open Windows Explorer. |
+| **`build.py`** | Automated build script (`python scripts/build.py`). Supports interactive menu or CLI flags (`--type portable/nsis/all/debug`, `--out <dir>`, `--clean`, `--no-open`, `--skip-quality` for dev-only builds). Saves output path in `scripts/build_config.json` (defaults to `C:\Users\Sparki\Desktop\Programms\Hypervisor`), checks prerequisites, calculates SHA-256 hashes, and offers to open Windows Explorer. |
 
-| **`bump_version.py`** | Updates the project version across the repository (`python scripts/bump_version.py 11.1.0`): `tauri.conf.json`, `Cargo.toml`, `package.json`, `package-lock.json`, `ui/index.html`, `ui/core/app.js`, `ui/core/i18n.js`, `dlc_catalog.rs`, `files.rs`, `tauri-mock.js`, `ui.test.js`, `README.md`, `BUILD.md`, `docs/`, the scripts in `scripts/` and `.agents/skills/build/SKILL.md`. Refreshes `Cargo.lock` automatically. |
+| **`bump_version.py`** | Updates the project version across the repository (`python scripts/bump_version.py 12.0.0`): `tauri.conf.json`, `Cargo.toml`, `package.json`, `package-lock.json`, `ui/index.html`, `ui/core/app.js`, `ui/core/i18n.js`, `dlc_catalog.rs`, `files.rs`, `tauri-mock.js`, `ui.test.js`, `README.md`, `README.ru.md`, `BUILD.md`, `docs/`, `scripts/capture_all_screenshots.js`, `scripts/ui_dev_server.js`, and `.agents/skills/build/SKILL.md`. Verifies that `build.py` and `release.py` do not contain hardcoded version fallbacks. Refreshes `Cargo.lock` automatically. |
 
 | **`build_local_cloud.ps1`** | Rebuilds `src-tauri/resources/local-cloud/cgs_cloud_redirect.dll` from `third_party/cloudredirect` (port of upstream `tools/Build-LocalCloud.ps1`; run from an x64 Developer PowerShell, needs `cl.exe`, C++20, Windows SDK; static CRT). Copies the MIT license and prints the SHA-256. Not needed for regular builds. |
 
@@ -499,6 +505,10 @@ All scripts are started from the repository root; paths inside them are resolved
 | **`capture_all_screenshots.js`** | `/docsupd` skill (`node scripts/capture_all_screenshots.js`): headless Edge via `puppeteer-core`, refreshes `docs/screenshots/` and `docs/assets/compare-eclipse.png`. |
 
 | **`dev-mock.cjs`** | Builds the mock bootstrap from `src-tauri/src/lib.rs` commands and `tests/tauri-mock.js` (single source of mock behavior). |
+
+| **`check-i18n.cjs`** | Static check of `ui/core/i18n.js` (`EN` and `PATTERNS` duplicates) and Russian UI strings coverage across `ui/`. Invoked by `tests/contracts.cjs`. |
+
+| **`optiscaler-integrity.cjs`** | `write` / `check` the SHA-256 map of `eclipse-optiscaler` sources and Dist bundle (`scripts/quality.cjs` and release `build.rs`). |
 
 | **`plugin-integrity.cjs`** | `write` / `check` the SHA-256 map of `eclipse-manifest` sources, lock file and Dist bundles (`npm run check:plugin`). |
 
@@ -674,7 +684,7 @@ python scripts/bump_version.py
 
 # Or pass the new version directly:
 
-python scripts/bump_version.py 11.1.0
+python scripts/bump_version.py 12.0.0
 
 ```
 

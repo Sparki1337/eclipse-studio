@@ -144,13 +144,22 @@ pub(super) fn upgrade(
         && dir.join(INI_FILE).is_file()
     {
         // Аддоны Unity могут обновляться между Nightly-сборками — не скачиваем повторно базовый архив
-        let bundle = unity::Bundle::prepare(true, app)?;
+        let bundle = unity::Bundle::prepare(
+            true,
+            app,
+            req.unity_bridge_version.as_deref(),
+            req.unity_mfg_version.as_deref(),
+            req.unity_xefg_version.as_deref(),
+        )?;
         let mut m = old.clone();
         m.bridge_version = bundle.bridge_version;
         m.installed_files.clear();
         for (rel, src) in bundle.files {
             let dst = root.join(&rel);
-            fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
+            let parent = dst
+                .parent()
+                .ok_or_else(|| format!("Недопустимый путь {rel}"))?;
+            fs::create_dir_all(parent).map_err(err)?;
             fs::copy(src, dst).map_err(err)?;
             m.installed_files.push(rel);
         }
@@ -197,7 +206,10 @@ pub(super) fn upgrade(
                 continue;
             }
         }
-        fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
+        let parent = dst
+            .parent()
+            .ok_or_else(|| format!("Недопустимый путь {rel}"))?;
+        fs::create_dir_all(parent).map_err(err)?;
         changed.push(rel.clone());
         entries.push((PathBuf::from(rel), Some(src)));
     }
@@ -246,6 +258,7 @@ pub(super) fn addon(
     archive: &Path,
     version: &str,
     mfg: bool,
+    source: &str,
 ) -> Result<OptiActionResult, String> {
     smart_menu::ensure_active(dir, old)?;
     if !Profile::installed(dir, old).independent_addons() {
@@ -275,7 +288,7 @@ pub(super) fn addon(
         }
         install_mfg_unlocker_from_archive(root, archive, version)?
     } else {
-        install_xefg_from_archive(root, archive, version)?
+        install_xefg_from_archive(root, archive, version, source)?
     };
     for e in WalkDir::new(root).into_iter() {
         let entry = e.map_err(err)?;
@@ -308,16 +321,21 @@ pub(super) fn addon(
         if dst.is_file() && hash(&dst)? == hash(src)? {
             continue;
         }
-        fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
+        let parent = dst
+            .parent()
+            .ok_or_else(|| format!("Недопустимый путь {rel}"))?;
+        fs::create_dir_all(parent).map_err(err)?;
         entries.push((PathBuf::from(&rel), Some(src.to_owned())));
     }
     if !mfg {
         for rel in &old.installed_files {
             let name = rel.to_ascii_lowercase();
-            if name.starts_with("optiscaler/custom/fakemichau/dlssg/")
-                && name.ends_with(".dll")
-                && !files.iter().any(|f| f.eq_ignore_ascii_case(rel))
-            {
+            let is_xefg_dll = name.ends_with(".dll")
+                && (name.starts_with("optiscaler/custom/fakemichau/dlssg/")
+                    || name.starts_with("optiscaler/custom/dlssg-to-xefg-vlck/")
+                    || name.starts_with("optiscaler/custom/dlssg-to-xefg/")
+                    || name.starts_with("optiscaler/custom/fake/michau/dlssg/"));
+            if is_xefg_dll && !files.iter().any(|f| f.eq_ignore_ascii_case(rel)) {
                 if safe_target(dir, rel)?.is_file() {
                     entries.push((PathBuf::from(rel), None));
                 }

@@ -1,8 +1,10 @@
 //! Рабочее пространство Hypervisor: профили игр, развёртывание Eclipse-HV, ярлыки и запуск.
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     env, fs,
+    io::Read,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -25,11 +27,97 @@ use windows::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const ECLIPSE_HV_LAUNCHER_ID: &str = "eclipse_hv";
+const RELEASE_REPO: &str = "Sparki1337/eclipse-studio";
+const MAX_ECLIPSE_HV_BYTES: u64 = 64 * 1024 * 1024;
 
-const EMBEDDED_ECLIPSE_HV: &[u8] = include_bytes!("../resources/hypervisor/Eclipse-HV.exe");
+pub(crate) const EMBEDDED_ECLIPSE_HV: &[u8] =
+    include_bytes!("../resources/hypervisor/Eclipse-HV.exe");
 const HELPER_NAME: &str = "Eclipse-HV.exe";
 
-// Проверка, что Steam закрыт перед операцией настройки параметров запуска
+pub(crate) fn embedded_eclipse_hv_hash() -> String {
+    format!("{:x}", Sha256::digest(EMBEDDED_ECLIPSE_HV))
+}
+
+pub(crate) fn write_embedded_eclipse_hv(target: &Path) -> Result<(), String> {
+    if EMBEDDED_ECLIPSE_HV.is_empty() {
+        return Err("Встроенный Eclipse-HV.exe отсутствует".into());
+    }
+    crate::durable::write(target, EMBEDDED_ECLIPSE_HV)?;
+    if crate::durable::hash_file(target)? != embedded_eclipse_hv_hash() {
+        return Err("Проверка SHA-256 Eclipse-HV.exe после записи не пройдена".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn fetch_eclipse_hv_digest() -> Result<(String, String), String> {
+    let client = crate::http_pool::client()?;
+    let response = client
+        .get(format!("https://github.com/{RELEASE_REPO}/releases/latest"))
+        .send()
+        .map_err(|e| format!("Не удалось получить последний релиз Eclipse Studio: {e}"))?;
+    let final_url = response.url().as_str().to_string();
+    let tag = final_url
+        .split("/releases/tag/")
+        .nth(1)
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .ok_or("Не удалось определить версию последнего релиза Eclipse Studio")?
+        .to_string();
+    let html = client
+        .get(format!(
+            "https://github.com/{RELEASE_REPO}/releases/expanded_assets/{tag}"
+        ))
+        .send()
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("Не удалось получить список файлов релиза: {e}"))?
+        .text()
+        .map_err(|e| format!("Не удалось прочитать список файлов релиза: {e}"))?;
+    let digest = crate::update_core::asset_digest(&html, RELEASE_REPO, &tag, HELPER_NAME)
+        .ok_or_else(|| format!("GitHub не опубликовал SHA-256 для {HELPER_NAME}"))?;
+    Ok((tag, digest))
+}
+
+pub(crate) fn download_eclipse_hv_verified(
+    dest: &Path,
+    tag: &str,
+    digest: &str,
+) -> Result<(), String> {
+    let expected =
+        crate::download::normalize_sha256(digest).ok_or("Некорректная SHA-256 Eclipse-HV.exe")?;
+    let url = format!("https://github.com/{RELEASE_REPO}/releases/download/{tag}/{HELPER_NAME}");
+    let client = crate::http_pool::client()?;
+    let response = client
+        .get(&url)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("Не удалось скачать Eclipse-HV.exe: {e}"))?;
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_ECLIPSE_HV_BYTES)
+    {
+        return Err("Файл Eclipse-HV.exe превышает допустимый размер".into());
+    }
+    let mut bytes = Vec::new();
+    response
+        .take(MAX_ECLIPSE_HV_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Ошибка чтения данных Eclipse-HV.exe: {e}"))?;
+    if bytes.len() as u64 > MAX_ECLIPSE_HV_BYTES {
+        return Err("Файл Eclipse-HV.exe превышает допустимый размер".into());
+    }
+    if bytes.len() < 100_000 || !bytes.starts_with(b"MZ") {
+        return Err("Скачанный файл Eclipse-HV.exe повреждён или некорректен".into());
+    }
+    if format!("{:x}", Sha256::digest(&bytes)) != expected {
+        return Err("SHA-256 скачанного Eclipse-HV.exe не совпадает с GitHub".into());
+    }
+    crate::durable::write(dest, &bytes)?;
+    if crate::durable::hash_file(dest)? != expected {
+        return Err("Проверка SHA-256 Eclipse-HV.exe после записи не пройдена".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn require_steam_closed() -> Result<(), String> {
     if process_name_running("steam.exe")? {
         return Err("Полностью закройте Steam через «Steam → Выход», затем повторите. Окно Steam, свёрнутое в трей, всё ещё работает.".into());
@@ -52,30 +140,46 @@ fn steam_target(id: &str) -> Result<(PathBuf, u64, PathBuf), String> {
     Ok((
         steam,
         installed.appid,
-        exe.parent().unwrap().join(HELPER_NAME),
+        exe.parent()
+            .ok_or("Не удалось определить папку игры")?
+            .join(HELPER_NAME),
     ))
 }
 
 fn ensure_helper(dir: &Path) -> Result<(), String> {
     let target = dir.join(HELPER_NAME);
-    if target.is_file() {
+    let expected = embedded_eclipse_hv_hash();
+    if target.is_file()
+        && crate::durable::hash_file(&target).ok().as_deref() == Some(expected.as_str())
+    {
         return Ok(());
     }
-    fs::write(&target, EMBEDDED_ECLIPSE_HV)
-        .map_err(|e| format!("Не удалось разместить {HELPER_NAME}: {e}"))?;
-    Ok(())
+    write_embedded_eclipse_hv(&target)
 }
 
-// Чтение аккаунтов Steam вне главного потока
-#[tauri::command(async)]
-pub(crate) fn steam_launch_accounts() -> Result<Vec<crate::steam_hv::Account>, String> {
+#[tauri::command]
+pub(crate) async fn steam_launch_accounts() -> Result<Vec<crate::steam_hv::Account>, String> {
+    tauri::async_runtime::spawn_blocking(steam_launch_accounts_inner)
+        .await
+        .map_err(|error| format!("Чтение аккаунтов Steam прервано: {error}"))?
+}
+
+pub(crate) fn steam_launch_accounts_inner() -> Result<Vec<crate::steam_hv::Account>, String> {
     let steam = crate::luatools::resolve_steam_path(None).ok_or("Папка Steam не найдена")?;
     crate::steam_hv::accounts(&steam)
 }
 
-// Проверка интеграции выбранной игры вне главного потока
-#[tauri::command(async)]
-pub(crate) fn steam_launch_status(
+#[tauri::command]
+pub(crate) async fn steam_launch_status(
+    id: String,
+    account: Option<String>,
+) -> Result<crate::steam_hv::Status, String> {
+    tauri::async_runtime::spawn_blocking(move || steam_launch_status_inner(id, account))
+        .await
+        .map_err(|error| format!("Проверка запуска Steam прервана: {error}"))?
+}
+
+pub(crate) fn steam_launch_status_inner(
     id: String,
     account: Option<String>,
 ) -> Result<crate::steam_hv::Status, String> {
@@ -83,7 +187,6 @@ pub(crate) fn steam_launch_status(
     crate::steam_hv::status_for(&steam, appid, &helper, account.as_deref())
 }
 
-// Включение или возврат запуска игры через гипервизор в Steam
 #[tauri::command]
 pub(crate) async fn set_steam_launch(
     id: String,
@@ -105,7 +208,8 @@ fn set_steam_launch_inner(
     let (steam, appid, helper) = steam_target(&id)?;
     let before = crate::steam_hv::status_for(&steam, appid, &helper, account.as_deref())?;
     if enabled {
-        ensure_helper(helper.parent().unwrap())?;
+        let helper_dir = helper.parent().ok_or("Не удалось определить папку игры")?;
+        ensure_helper(helper_dir)?;
     }
     let client = steam.join("steam.exe");
     if !client.is_file() {
@@ -208,7 +312,6 @@ fn wide_quoted_path(path: &Path) -> Vec<u16> {
     result
 }
 
-// Нормализация расширенного пути Windows (снятие префикса \\?\)
 #[cfg(target_os = "windows")]
 fn shell_path(path: &Path) -> PathBuf {
     let raw = path.to_string_lossy();
@@ -236,7 +339,6 @@ fn safe_shortcut_name(name: &str) -> String {
     }
 }
 
-// Получение пути к рабочему столу текущего пользователя через Known Folders API
 #[cfg(target_os = "windows")]
 fn desktop_dir() -> Result<PathBuf, String> {
     unsafe {
@@ -437,9 +539,14 @@ pub(crate) struct RunReport {
     pub message: String,
 }
 
-// Проверка гипервизора и выбранной игры вне главного потока
-#[tauri::command(async)]
-pub(crate) fn get_app_status() -> Result<AppStatus, String> {
+#[tauri::command]
+pub(crate) async fn get_app_status() -> Result<AppStatus, String> {
+    tauri::async_runtime::spawn_blocking(get_app_status_inner)
+        .await
+        .map_err(|error| format!("Проверка состояния прервана: {error}"))?
+}
+
+fn get_app_status_inner() -> Result<AppStatus, String> {
     let library = refresh_library(load_library()?);
     let selected_game = selected_game(&library).cloned();
     let game_running = selected_game
@@ -459,9 +566,14 @@ pub(crate) fn get_app_status() -> Result<AppStatus, String> {
     })
 }
 
-// Проверка процесса игры вне главного потока
-#[tauri::command(async)]
-pub(crate) fn is_selected_game_running() -> Result<bool, String> {
+#[tauri::command]
+pub(crate) async fn is_selected_game_running() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(is_selected_game_running_inner)
+        .await
+        .map_err(|error| format!("Проверка процесса прервана: {error}"))?
+}
+
+fn is_selected_game_running_inner() -> Result<bool, String> {
     let library = refresh_library(load_library()?);
     let Some(game) = selected_game(&library) else {
         return Ok(false);
@@ -469,14 +581,19 @@ pub(crate) fn is_selected_game_running() -> Result<bool, String> {
     process_name_running(&game.loader_name)
 }
 
-#[tauri::command(async)]
-pub(crate) fn list_games() -> Result<LibraryView, String> {
+#[tauri::command]
+pub(crate) async fn list_games() -> Result<LibraryView, String> {
+    tauri::async_runtime::spawn_blocking(list_games_inner)
+        .await
+        .map_err(|error| format!("Загрузка библиотеки прервана: {error}"))?
+}
+
+fn list_games_inner() -> Result<LibraryView, String> {
     let library = refresh_library(load_library()?);
     save_library(&library)?;
     Ok(library_view(library))
 }
 
-// Проверка обновлений (совместимость API: Eclipse-HV встроен и автономен)
 #[tauri::command]
 pub(crate) async fn check_asset_updates(app: tauri::AppHandle) -> Result<(), String> {
     emit(
@@ -489,7 +606,6 @@ pub(crate) async fn check_asset_updates(app: tauri::AppHandle) -> Result<(), Str
     Ok(())
 }
 
-// Диалог выбора исполняемого файла игры через нативный проводник Windows (IFileOpenDialog)
 #[tauri::command]
 pub(crate) async fn select_game_exe(window: tauri::Window) -> Result<Option<String>, String> {
     #[cfg(target_os = "windows")]
@@ -504,9 +620,21 @@ pub(crate) async fn select_game_exe(window: tauri::Window) -> Result<Option<Stri
     .map_err(|error| format!("Диалог выбора файла прерван: {error}"))?
 }
 
-// Добавление игры в библиотеку и размещение в ней Eclipse-HV.exe
-#[tauri::command(async)]
-pub(crate) fn add_game(
+#[tauri::command]
+pub(crate) async fn add_game(
+    app: tauri::AppHandle,
+    exe_path: String,
+    create_shortcut: Option<bool>,
+    launcher_id: Option<String>,
+) -> Result<LibraryView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        add_game_inner(app, exe_path, create_shortcut, launcher_id)
+    })
+    .await
+    .map_err(|error| format!("Добавление игры прервано: {error}"))?
+}
+
+pub(crate) fn add_game_inner(
     app: tauri::AppHandle,
     exe_path: String,
     create_shortcut: Option<bool>,
@@ -533,7 +661,6 @@ pub(crate) fn add_game(
         Some(game_id.clone()),
     );
 
-    // Установка автономного лаунчера Eclipse-HV и очистка устаревших файлов
     prepare_game_files(&app, &game_id, &dir)?;
 
     let name = exe
@@ -594,19 +721,28 @@ pub(crate) fn add_game(
     Ok(library_view(library))
 }
 
-// Заглушка смены профиля (в системе используется исключительно единый метод Eclipse-HV)
-#[tauri::command(async)]
-pub(crate) fn set_game_launcher(
+#[tauri::command]
+pub(crate) async fn set_game_launcher(
     _app: tauri::AppHandle,
     _id: String,
     _launcher_id: String,
 ) -> Result<LibraryView, String> {
-    let library = refresh_library(load_library()?);
-    Ok(library_view(library))
+    tauri::async_runtime::spawn_blocking(|| {
+        let library = refresh_library(load_library()?);
+        Ok(library_view(library))
+    })
+    .await
+    .map_err(|error| format!("Смена профиля прервана: {error}"))?
 }
 
-#[tauri::command(async)]
-pub(crate) fn set_selected_game(id: String) -> Result<LibraryView, String> {
+#[tauri::command]
+pub(crate) async fn set_selected_game(id: String) -> Result<LibraryView, String> {
+    tauri::async_runtime::spawn_blocking(move || set_selected_game_inner(id))
+        .await
+        .map_err(|error| format!("Выбор игры прерван: {error}"))?
+}
+
+fn set_selected_game_inner(id: String) -> Result<LibraryView, String> {
     let mut library = load_library()?;
     if library.games.iter().any(|game| game.id == id) {
         library.selected_id = Some(id);
@@ -616,13 +752,20 @@ pub(crate) fn set_selected_game(id: String) -> Result<LibraryView, String> {
     Ok(library_view(library))
 }
 
-#[tauri::command(async)]
-pub(crate) fn remove_game(id: String) -> Result<LibraryView, String> {
-    if steam_launch_accounts()
+#[tauri::command]
+pub(crate) async fn remove_game(id: String) -> Result<LibraryView, String> {
+    tauri::async_runtime::spawn_blocking(move || remove_game_inner(id))
+        .await
+        .map_err(|error| format!("Удаление игры прервано: {error}"))?
+}
+
+fn remove_game_inner(id: String) -> Result<LibraryView, String> {
+    if steam_launch_accounts_inner()
         .unwrap_or_default()
         .into_iter()
         .any(|account| {
-            steam_launch_status(id.clone(), Some(account.id)).is_ok_and(|status| status.managed)
+            steam_launch_status_inner(id.clone(), Some(account.id))
+                .is_ok_and(|status| status.managed)
         })
     {
         return Err("Сначала нажмите «Вернуть обычный запуск» для этой игры, затем удалите её из библиотеки.".into());
@@ -645,8 +788,18 @@ pub(crate) fn remove_game(id: String) -> Result<LibraryView, String> {
     Ok(library_view(library))
 }
 
-#[tauri::command(async)]
-pub(crate) fn verify_game(
+#[tauri::command]
+pub(crate) async fn verify_game(
+    app: tauri::AppHandle,
+    id: String,
+    create_shortcut: Option<bool>,
+) -> Result<LibraryView, String> {
+    tauri::async_runtime::spawn_blocking(move || verify_game_inner(app, id, create_shortcut))
+        .await
+        .map_err(|error| format!("Проверка игры прервана: {error}"))?
+}
+
+fn verify_game_inner(
     app: tauri::AppHandle,
     id: String,
     create_shortcut: Option<bool>,
@@ -676,11 +829,17 @@ pub(crate) fn verify_game(
     Ok(library_view(library))
 }
 
-#[tauri::command(async)]
-pub(crate) fn create_game_shortcut(
+#[tauri::command]
+pub(crate) async fn create_game_shortcut(
     _app: tauri::AppHandle,
     id: String,
 ) -> Result<LibraryView, String> {
+    tauri::async_runtime::spawn_blocking(move || create_game_shortcut_inner(id))
+        .await
+        .map_err(|error| format!("Создание ярлыка прервано: {error}"))?
+}
+
+fn create_game_shortcut_inner(id: String) -> Result<LibraryView, String> {
     let mut library = load_library()?;
     let game = library
         .games
@@ -700,8 +859,14 @@ pub(crate) fn create_game_shortcut(
     Ok(library_view(library))
 }
 
-#[tauri::command(async)]
-pub(crate) fn remove_game_shortcut(id: String) -> Result<LibraryView, String> {
+#[tauri::command]
+pub(crate) async fn remove_game_shortcut(id: String) -> Result<LibraryView, String> {
+    tauri::async_runtime::spawn_blocking(move || remove_game_shortcut_inner(id))
+        .await
+        .map_err(|error| format!("Удаление ярлыка прервано: {error}"))?
+}
+
+fn remove_game_shortcut_inner(id: String) -> Result<LibraryView, String> {
     let mut library = load_library()?;
     let game = library
         .games
@@ -743,7 +908,6 @@ fn launch_selected_game_inner(app: tauri::AppHandle) -> Result<RunReport, String
         Some(game.id.clone()),
     );
 
-    // Убеждаемся, что Eclipse-HV.exe присутствует в папке с игрой
     prepare_game_files(&app, &game.id, &dir)?;
 
     let target_hv = dir.join("Eclipse-HV.exe");
@@ -839,7 +1003,6 @@ fn spawn_eclipse_hv(hv_exe: &Path, game_exe: &str, dir: &Path) -> Result<(), Str
     Ok(())
 }
 
-// Размещение встроенного Eclipse-HV.exe в папке игры и очистка мусора
 fn prepare_game_files(app: &tauri::AppHandle, game_id: &str, dir: &Path) -> Result<(), String> {
     if !dir.exists() {
         return Err(format!("Папка игры не найдена: {}", dir.display()));
@@ -849,15 +1012,11 @@ fn prepare_game_files(app: &tauri::AppHandle, game_id: &str, dir: &Path) -> Resu
         &[dir.to_path_buf()],
         "Проверить встроенный лаунчер",
         || -> Result<(), String> {
-            use sha2::{Digest, Sha256};
             let target = crate::safe_path::join(dir, "Eclipse-HV.exe")?;
-            let hash = format!("{:x}", Sha256::digest(EMBEDDED_ECLIPSE_HV));
+            let hash = embedded_eclipse_hv_hash();
             if crate::durable::hash_file(&target).ok().as_deref() != Some(hash.as_str()) {
                 crate::backup::protect(dir, "Eclipse-HV.exe", "embedded-launcher")?;
-                crate::durable::write(&target, EMBEDDED_ECLIPSE_HV)?;
-                if crate::durable::hash_file(&target)? != hash {
-                    return Err("Проверка лаунчера после записи не пройдена".into());
-                }
+                write_embedded_eclipse_hv(&target)?;
                 emit(
                     app,
                     "success",
@@ -866,7 +1025,6 @@ fn prepare_game_files(app: &tauri::AppHandle, game_id: &str, dir: &Path) -> Resu
                     Some(game_id.into()),
                 );
             }
-            // Не удаляем сторонние исполняемые файлы и папки по одному лишь имени
             Ok(())
         },
     )?
@@ -1035,8 +1193,6 @@ pub(crate) fn tasklist_contains_process(output: &str, process_name: &str) -> boo
     })
 }
 
-// ── Интеграция автономного лаунчера Eclipse-HV
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EclipseHvStatus {
@@ -1062,16 +1218,9 @@ pub(crate) async fn eclipse_hv_status(
         } else {
             None
         };
-
-        let embedded_size = EMBEDDED_ECLIPSE_HV.len() as u64;
-        // Обновление требуется только если файл не установлен или его размер отличается от встроенного актуального лаунчера
-        let update_available = if !installed {
-            true
-        } else if let Some(local_size) = size_bytes {
-            local_size != embedded_size
-        } else {
-            true
-        };
+        let embedded_hash = embedded_eclipse_hv_hash();
+        let update_available = !installed
+            || crate::durable::hash_file(&exe_path).ok().as_deref() != Some(embedded_hash.as_str());
 
         Ok(EclipseHvStatus {
             installed,
@@ -1095,7 +1244,6 @@ pub(crate) async fn eclipse_hv_status(
     .map_err(|e| format!("Операция проверки прервана: {e}"))?
 }
 
-/// Проверка обновлений автономного лаунчера Eclipse-HV через сеть и встроенные ресурсы
 #[tauri::command]
 pub(crate) async fn eclipse_hv_check_update(
     target_dir: Option<String>,
@@ -1109,45 +1257,26 @@ pub(crate) async fn eclipse_hv_check_update(
         } else {
             None
         };
-
-        let embedded_size = EMBEDDED_ECLIPSE_HV.len() as u64;
-
-        // Сетевая проверка актуальности лаунчера с переходом по редиректам
-        let mut remote_size: Option<u64> = None;
-        let remote_version = "1.1.0".to_string();
-
-        if let Ok(client) = crate::http_pool::client() {
-            let download_url = "https://github.com/Sparki1337/eclipse-studio/releases/latest/download/Eclipse-HV.exe";
-            if let Ok(resp) = client.head(download_url).send() {
-                if resp.status().is_success() {
-                    if let Some(cl) = resp.content_length() {
-                        // Отсекаем некорректные пустые заголовки промежуточных редиректов
-                        if cl > 100_000 {
-                            remote_size = Some(cl);
-                        }
-                    }
-                }
-            }
-        }
-
-        let update_available = if !installed {
-            true
-        } else if let Some(local_size) = size_bytes {
-            if let Some(r_size) = remote_size {
-                local_size != r_size
-            } else {
-                local_size != embedded_size
-            }
-        } else {
-            true
-        };
+        let expected_hash = fetch_eclipse_hv_digest()
+            .map(|(_, digest)| digest)
+            .unwrap_or_else(|_| embedded_eclipse_hv_hash());
+        let update_available = !installed
+            || crate::durable::hash_file(&exe_path).ok().as_deref() != Some(expected_hash.as_str());
 
         Ok(EclipseHvStatus {
             installed,
-            path: if installed { Some(exe_path.to_string_lossy().to_string()) } else { None },
+            path: if installed {
+                Some(exe_path.to_string_lossy().to_string())
+            } else {
+                None
+            },
             size_bytes,
-            version: if installed { "1.1.0".to_string() } else { "не установлен".to_string() },
-            remote_version: Some(remote_version),
+            version: if installed {
+                "1.1.0".to_string()
+            } else {
+                "не установлен".to_string()
+            },
+            remote_version: Some("1.1.0".to_string()),
             update_available,
             destination_dir: dest.to_string_lossy().to_string(),
         })
@@ -1165,9 +1294,8 @@ pub(crate) async fn eclipse_hv_download(target_dir: Option<String>) -> Result<St
         }
         let target_exe = dest.join("Eclipse-HV.exe");
 
-        // Встроенные ресурсы надёжнее сети: внешних запросов не требуется
         if !EMBEDDED_ECLIPSE_HV.is_empty() {
-            fs::write(&target_exe, EMBEDDED_ECLIPSE_HV).map_err(|e| {
+            write_embedded_eclipse_hv(&target_exe).map_err(|e| {
                 format!(
                     "Не удалось записать Eclipse-HV.exe в {}: {e}",
                     target_exe.display()
@@ -1179,41 +1307,28 @@ pub(crate) async fn eclipse_hv_download(target_dir: Option<String>) -> Result<St
             ));
         }
 
-        // Резервный поиск рядом с исполняемым файлом Eclipse Studio
+        let remote = fetch_eclipse_hv_digest()?;
         if let Ok(exe) = std::env::current_exe() {
             if let Some(exe_dir) = exe.parent() {
                 let sibling_hv = exe_dir.join("Eclipse-HV.exe");
                 if sibling_hv.is_file() && sibling_hv != target_exe {
-                    fs::copy(&sibling_hv, &target_exe)
-                        .map_err(|e| format!("Не удалось скопировать Eclipse-HV.exe: {e}"))?;
-                    return Ok(format!(
-                        "Eclipse-HV.exe успешно скопирован в {}",
-                        dest.display()
-                    ));
+                    let hash = crate::durable::hash_file(&sibling_hv)?;
+                    if hash.eq_ignore_ascii_case(&remote.1) {
+                        crate::durable::copy(&sibling_hv, &target_exe)?;
+                        return Ok(format!(
+                            "Eclipse-HV.exe успешно скопирован в {}",
+                            dest.display()
+                        ));
+                    }
                 }
             }
         }
 
-        // Прямая загрузка с GitHub при отсутствии локальных бинарников
-        let download_url =
-            "https://github.com/Sparki1337/eclipse-studio/releases/latest/download/Eclipse-HV.exe";
-        let client = crate::http_pool::client()?;
-
-        let response = client.get(download_url).send();
-        match response {
-            Ok(resp) if resp.status().is_success() => {
-                let bytes = resp
-                    .bytes()
-                    .map_err(|e| format!("Ошибка загрузки данных: {e}"))?;
-                fs::write(&target_exe, bytes)
-                    .map_err(|e| format!("Не удалось записать файл: {e}"))?;
-                Ok(format!(
-                    "Eclipse-HV.exe успешно загружен с GitHub в {}",
-                    dest.display()
-                ))
-            }
-            _ => Err("Не удалось скачать Eclipse-HV.exe с GitHub.".into()),
-        }
+        download_eclipse_hv_verified(&target_exe, &remote.0, &remote.1)?;
+        Ok(format!(
+            "Eclipse-HV.exe успешно загружен с GitHub в {}",
+            dest.display()
+        ))
     })
     .await
     .map_err(|e| format!("Ошибка загрузки: {e}"))?

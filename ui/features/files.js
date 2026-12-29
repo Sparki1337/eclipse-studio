@@ -208,7 +208,6 @@
         path = await invoke("files_pick_download_dir");
       } catch (error) {
         if (!isMissingCommand(error)) throw error;
-        // Старый бэкенд без команды выбора папки
         path = await invoke("pick_game_directory");
       }
       if (path) {
@@ -235,7 +234,6 @@
       await invoke("files_open_download_dir", { path: readDownloadDir() || null });
     } catch (error) {
       if (!isMissingCommand(error)) { notify(String(error), true); return; }
-      // Старый бэкенд: открываем папку через последний файл
       const last = [...state.downloads.values()].pop();
       if (last?.path) {
         try { await invoke("files_reveal", { path: last.path }); return; } catch (_) {}
@@ -327,7 +325,6 @@
     render();
   }
 
-  // Релиз-группа из имени файла
   function parseCrackerGroup(file) {
     const base = String(file || "").replace(/(\.(rar|zip|7z|exe|dll|tar|gz))+$/i, "");
     const parts = base.split("-");
@@ -340,13 +337,11 @@
     return /^\p{L}[\p{L}\p{N}._]{1,23}$/u.test(group) ? group : "";
   }
 
-  // Номер билда Steam: «Build 18805095» → 18805095
   function parseBuildNumber(build) {
     const match = String(build || "").match(/\d{6,}/);
     return match ? Number(match[0]) : 0;
   }
 
-  // Канонизация названий групп по регистру
   function normalizeCrackerGroups(files) {
     const counts = new Map();
     files.forEach((f) => {
@@ -525,13 +520,11 @@
     return name.includes("studio") || name.includes("студи") || url.includes("studio");
   }
 
-  // Локализация и форматирование описания сборки или инструкции кряка
   function formatBuild(build) {
     const raw = String(build || "").trim();
     const isEn = window.cgsI18n?.language === "en";
     if (!raw) return isEn ? "Not specified" : "Не указан";
 
-    // Английская инструкция в поле build: "Place in the game's root directory"
     if (/^place in the game'?s root directory$/i.test(raw)) {
       return isEn ? "Place in the game's root directory" : "Поместить в корневую папку игры";
     }
@@ -765,13 +758,45 @@
     }
   }
 
+  const copyFeedback = new WeakMap();
+
+  function createCheckIcon() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.style.cssText = "width:13px;height:13px;stroke-width:2;vertical-align:-1px";
+    const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    polyline.setAttribute("points", "13 4 6 11 3 8");
+    svg.appendChild(polyline);
+    return svg;
+  }
+
   async function copyPassword(item, button) {
     if (!item?.password) return;
     try {
       await navigator.clipboard.writeText(item.password);
-      const original = button.innerHTML;
-      button.innerHTML = '<svg viewBox="0 0 16 16" style="width:13px;height:13px;stroke-width:2;vertical-align:-1px"><polyline points="13 4 6 11 3 8"/></svg> <span>Скопировано</span>';
-      window.setTimeout(() => { button.innerHTML = original; }, 1400);
+      if (!button.isConnected) return;
+      const label = button.querySelector("span");
+      if (!label) return;
+      const copiedText = window.cgsI18n?.language === "en" ? "Copied" : "Скопировано";
+      let saved = copyFeedback.get(button);
+      if (!saved) {
+        saved = { label, labelText: label.textContent, icon: button.querySelector("svg"), check: null, timer: 0 };
+        copyFeedback.set(button, saved);
+      }
+      clearTimeout(saved.timer);
+      label.textContent = copiedText;
+      if (saved.icon?.isConnected) {
+        if (!saved.check) saved.check = createCheckIcon();
+        saved.icon.replaceWith(saved.check);
+      }
+      saved.timer = window.setTimeout(() => {
+        saved.timer = 0;
+        // Не затираем кнопку, если за это время карточка перерисовалась или текст изменился
+        if (!button.isConnected || copyFeedback.get(button) !== saved) return;
+        if (label.isConnected && label.textContent === copiedText) label.textContent = saved.labelText;
+        if (saved.check?.isConnected && saved.icon) saved.check.replaceWith(saved.icon);
+        copyFeedback.delete(button);
+      }, 1400);
     } catch (error) {
       $("#files-status").textContent = `Не удалось скопировать пароль: ${String(error)}`;
     }
@@ -919,18 +944,25 @@
       if (item && (!prev.resumable || Math.floor((prev.percent || 0) / 10) !== Math.floor((payload.percent || 0) / 10))) rememberDownload(item, prev.targetDir);
     }
     if (prev.resumable !== resumable) render();
-    else document.querySelectorAll('[data-files-action="cancel"]').forEach(button => {
-      if (button.dataset.filesUrl === payload.url && !prev.cancelling && !prev.installing) button.textContent = `Отменить ${payload.percent ?? ""}%`;
-    });
+    else {
+      const card = document.querySelector(`[data-card-url="${CSS.escape(payload.url)}"]`);
+      const button = card?.querySelector('[data-files-action="cancel"]');
+      if (button && button.dataset.filesUrl === payload.url && !prev.cancelling && !prev.installing) {
+        button.textContent = `Отменить ${payload.percent ?? ""}%`;
+      }
+    }
   }
+
+  let searchTimer = null;
 
   function bindEvents() {
     $("#files-featured-toggle")?.addEventListener("click", togglePinned);
-    $("#files-refresh")?.addEventListener("click", () => loadCatalog(true));
+    $("#files-refresh")?.addEventListener("click", () => loadCatalog(true, state.loaded));
     $("#files-search")?.addEventListener("input", (event) => {
       state.query = event.currentTarget.value;
       state.page = 1;
-      render();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(render, 160);
     });
     $("#files-prev")?.addEventListener("click", () => { state.page -= 1; render(); });
     $("#files-next")?.addEventListener("click", () => { state.page += 1; render(); });
@@ -958,7 +990,6 @@
       if (button.dataset.filesAction === "cancel") cancelDownload(item);
       if (button.dataset.filesAction === "reveal") reveal(item);
     });
-    // Обновление отображения при смене языка интерфейса
     window.addEventListener("cgs:language-changed", () => {
       syncSortUi();
       render();
@@ -968,7 +999,8 @@
       // Сбрасываем отметки при выходе и входе: установка могла завершиться в фоне
       if (!active || !catalogActive) clearInstallationFeedback();
       catalogActive = active;
-      if (active) loadCatalog(true);
+      // Повторный вход обновляет каталог тихо, без спиннера и сброса страницы
+      if (active) loadCatalog(true, state.loaded);
     });
     document.querySelectorAll("#view-files .files-view-btn").forEach((btn) => {
       btn.addEventListener("click", () => setViewMode(btn.dataset.mode));
@@ -978,7 +1010,6 @@
     }
   }
 
-  // Каталог для быстрого поиска: только чтение и тихая загрузка
   window.cgsFiles = {
     list: () => state.files.map(({ name, build, group, url, pinned }) => ({ name, build, group, url, pinned })),
     isLoaded: () => state.loaded,

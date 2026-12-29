@@ -1,6 +1,11 @@
 //! Всё состояние WebView переносится в пользовательское хранилище DPAPI, ключи не возвращаются UI
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use tauri::{AppHandle, Manager};
 static STATE_LOCK: Mutex<()> = Mutex::new(());
 static STATE_CACHE: Mutex<Option<(PathBuf, State)>> = Mutex::new(None);
@@ -56,26 +61,23 @@ pub(crate) fn crypt(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
 pub(crate) fn crypt(_: &[u8], _: bool) -> Result<Vec<u8>, String> {
     Err("Защищённое хранилище доступно только в Windows; открытая копия не создаётся".into())
 }
-fn load(app: &AppHandle) -> Result<State, String> {
-    let target = path(app)?;
-    if let Ok(cache) = STATE_CACHE.lock() {
-        if let Some((cached_path, cached_state)) = cache.as_ref() {
-            if cached_path == &target {
-                return Ok(cached_state.clone());
-            }
-        }
-    }
-    let data = match fs::read(&target) {
+fn cached_state(target: &Path) -> Option<State> {
+    STATE_CACHE.lock().ok().and_then(|cache| {
+        cache
+            .as_ref()
+            .filter(|(cached_path, _)| cached_path == target)
+            .map(|(_, state)| state.clone())
+    })
+}
+
+fn read_state_file(target: &Path) -> Result<State, String> {
+    let data = match fs::read(target) {
         Ok(data) => data,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let empty = State {
+            return Ok(State {
                 schema_version: 1,
                 ..State::default()
-            };
-            if let Ok(mut cache) = STATE_CACHE.lock() {
-                *cache = Some((target, empty.clone()));
-            }
-            return Ok(empty);
+            });
         }
         Err(e) => return Err(e.to_string()),
     };
@@ -87,10 +89,36 @@ fn load(app: &AppHandle) -> Result<State, String> {
     if state.schema_version != 1 {
         return Err("Неизвестная версия хранилища; автоматический сброс запрещён".into());
     }
+    Ok(state)
+}
+
+/// Загрузка состояния; вызывающий уже удерживает STATE_LOCK.
+fn load_unlocked(app: &AppHandle) -> Result<State, String> {
+    let target = path(app)?;
+    if let Some(state) = cached_state(&target) {
+        return Ok(state);
+    }
+    let state = read_state_file(&target)?;
     if let Ok(mut cache) = STATE_CACHE.lock() {
+        // Не перезаписываем более свежее состояние, записанное параллельно
+        if let Some((cached_path, cached_state)) = cache.as_ref() {
+            if cached_path == &target {
+                return Ok(cached_state.clone());
+            }
+        }
         *cache = Some((target, state.clone()));
     }
     Ok(state)
+}
+
+fn load(app: &AppHandle) -> Result<State, String> {
+    let target = path(app)?;
+    // Быстрая проверка кэша; при промахе берём STATE_LOCK, чтобы не читать файл во время записи
+    if let Some(state) = cached_state(&target) {
+        return Ok(state);
+    }
+    let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
+    load_unlocked(app)
 }
 fn save(app: &AppHandle, state: &State, verify_roundtrip: bool) -> Result<(), String> {
     let target = path(app)?;
@@ -131,7 +159,6 @@ fn view(state: State) -> StateView {
 }
 #[cfg(windows)]
 pub(crate) fn run_as_admin_enabled(app: &AppHandle) -> Result<bool, String> {
-    let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
     let state = load(app)?;
     crate::startup_policy::enabled(state.values.get("cgs-run-as-admin").map(String::as_str))
 }
@@ -141,8 +168,10 @@ pub async fn state_bootstrap(
     legacy: BTreeMap<String, String>,
 ) -> Result<StateView, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        // Прогреваем кэш перед повторным чтением под STATE_LOCK (при промахе load() сам берёт лок)
+        let _ = load(&app)?;
         let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
-        let mut state = load(&app)?;
+        let mut state = load_unlocked(&app)?;
         if !state.migrated {
             for (key, value) in legacy {
                 state.values.entry(key).or_insert(value);
@@ -161,8 +190,9 @@ pub async fn state_apply(
     changes: BTreeMap<String, Option<String>>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let _ = load(&app)?;
         let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
-        let mut state = load(&app)?;
+        let mut state = load_unlocked(&app)?;
         let mut dirty = false;
         for (key, value) in changes {
             if SECRET_KEYS.contains(&key.as_str()) {
@@ -205,8 +235,9 @@ pub async fn state_set_secret(
         if value.len() > 16_384 {
             return Err("Слишком длинный API-ключ".into());
         }
+        let _ = load(&app)?;
         let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
-        let mut state = load(&app)?;
+        let mut state = load_unlocked(&app)?;
         let configured = !value.trim().is_empty();
         if configured {
             state.values.insert(key.into(), value.trim().into());
@@ -225,7 +256,6 @@ pub fn secret(app: &AppHandle, service: &str) -> Result<String, String> {
         "ryuu" => "ryuuKey",
         _ => return Err("Неизвестный сервис".into()),
     };
-    let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
     let state = load(app)?;
     if service == "ryuu" {
         return crate::ryuu_auth::resolve_key(
@@ -245,7 +275,6 @@ pub fn get(app: &AppHandle, key: &str) -> Result<Option<String>, String> {
     if SECRET_KEYS.contains(&key) {
         return Err("Секрет недоступен через обычное чтение".into());
     }
-    let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
     Ok(load(app)?.values.get(key).cloned())
 }
 /// Читает несколько несекретных ключей за одну расшифровку хранилища.
@@ -255,7 +284,6 @@ pub fn get_many(app: &AppHandle, keys: &[&str]) -> Result<BTreeMap<String, Strin
             return Err("Секрет недоступен через обычное чтение".into());
         }
     }
-    let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
     let state = load(app)?;
     let mut out = BTreeMap::new();
     for key in keys {
@@ -269,8 +297,9 @@ pub fn set(app: &AppHandle, key: &str, value: &str) -> Result<(), String> {
     if SECRET_KEYS.contains(&key) {
         return Err("Секрет недоступен через обычную запись".into());
     }
+    let _ = load(app)?;
     let _lock = STATE_LOCK.lock().map_err(|_| "Хранилище занято")?;
-    let mut state = load(app)?;
+    let mut state = load_unlocked(app)?;
     state.values.insert(key.into(), value.into());
     save(app, &state, false)
 }

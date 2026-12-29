@@ -60,16 +60,21 @@
           light: "#f8fafc",
           forest: "#050c09",
           cosmos: "#09061a",
-          wine: "#0d0609",
-          coffee: "#0c0907",
-          steel: "#11141a"
+          wine: "#0e0508",
+          coffee: "#0c0a04",
+          steel: "#11141a",
+          ruby: "#0e0508",
+          amber: "#0e0804",
+          gold: "#0c0a04",
+          cyan: "#040c10",
+          rose: "#0e050c"
         };
         var bg = themeBgMap[theme] || "#090a0d";
         root.style.setProperty("--theme-bg", bg);
         root.style.backgroundColor = bg;
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute("content", bg);
-        if (window.cgsStorage.getItem("cgs-compact") === "1") root.classList.add("compact");
+        if (window.cgsStorage.getItem("cgs-compact") !== "0") root.classList.add("compact");
         var motion = window.cgsStorage.getItem("cgs-motion");
         if (motion === "0" || (motion === null && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) root.classList.add("no-motion");
         var fontFamily = window.cgsStorage.getItem("cgs-font-family") || "manrope";

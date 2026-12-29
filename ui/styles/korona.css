@@ -10,7 +10,7 @@
 }
 
 /* ── Плотность интерфейса: --sp-k для отступов, --hs-k для высот, --k-hd для главной */
-:root { --sp-k: calc(1 / .68); --hs-k: calc(1 / .82); --k-hd: calc(1 / .72); }
+:root { --sp-k: calc(1 / .68); --hs-k: calc(1 / .82); --k-hd: calc(1 / .72); --sp-f: var(--sp-k); --hs-f: var(--hs-k); }
 html.compact { --sp-k: 1; --hs-k: 1; --k-hd: 1; }
 
 /* ── Токены */
@@ -206,7 +206,6 @@ html[data-theme="light"] #korona * { scrollbar-color: rgba(0, 0, 0, .2) transpar
 html[data-theme="light"] #korona ::-webkit-scrollbar-thumb { background-color: rgba(0, 0, 0, .16); }
 
 /* ── Фон окна: подсветка темы сверху, почти чёрный низ */
-#korona .ambient { display: none !important; }
 #korona .app-shell {
   background:
     radial-gradient(62% 52% at 10% -6%, rgba(var(--k-g1), var(--k-g-alpha)), transparent 72%),
@@ -4011,25 +4010,32 @@ html[data-theme="light"] #korona .dock-btn.active { --dp-main: var(--accent); ba
 }
 #korona #lua-games .lua-game {
   display: grid;
-  grid-template-columns: clamp(96px, 28%, 134px) minmax(0, 1fr);
-  min-height: 142px;
+  grid-template-columns: 104px minmax(0, 1fr);
+  min-height: 156px;
   border-radius: var(--k-r-card);
   border: 1px solid var(--k-border);
   background: var(--k-panel);
   overflow: hidden;
 }
 #korona #lua-games .lua-game-cover {
-  width: 100%;
+  width: 104px;
   height: 100%;
   aspect-ratio: auto;
   border: 0;
-  mask-image: linear-gradient(to right, #000 78%, transparent);
-  -webkit-mask-image: linear-gradient(to right, #000 78%, transparent);
+  border-right: 1px solid var(--k-border);
+  overflow: hidden;
+  background: var(--k-solid);
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 #korona #lua-games .lua-game-cover img {
   display: block;
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
 #korona #lua-games .lua-game-cover:not(.loaded) img { opacity: 0; }
 #korona #lua-games .lua-game.disabled .lua-game-cover { filter: grayscale(.82); opacity: .65; }
@@ -4131,8 +4137,16 @@ html[data-theme="light"] #korona .dock-btn.active { --dp-main: var(--accent); ba
   width: 84px;
   height: 40px;
   border-radius: 9px;
+  border-right: 0;
+  overflow: hidden;
   mask-image: none;
   -webkit-mask-image: none;
+}
+#korona #lua-games.view-list .lua-game-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
 #korona #lua-games.view-list .lua-game-info {
   padding: 0;
@@ -4222,7 +4236,7 @@ html[data-theme="light"] #korona .lua-drop-overlay-card strong {
 }
 @media (max-width: 640px) {
   #korona #view-lua .lua-find-panel { grid-template-columns: 1fr; }
-  #korona #lua-games:not(.view-list) .lua-game { grid-template-columns: 1fr; }
-  #korona #lua-games:not(.view-list) .lua-game-cover { height: 145px; mask-image: none; -webkit-mask-image: none; }
-  #korona #lua-games:not(.view-list) .lua-game-info { padding: 14px; }
+  #korona #lua-games:not(.view-list) .lua-game { grid-template-columns: 96px minmax(0, 1fr); min-height: 144px; }
+  #korona #lua-games:not(.view-list) .lua-game-cover { width: 96px; height: 100%; }
+  #korona #lua-games:not(.view-list) .lua-game-info { padding: 12px; }
 }

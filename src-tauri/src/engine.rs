@@ -259,10 +259,7 @@ pub(crate) fn write_with_backup(
 }
 
 fn kill_game_processes(game_dir: &Path, logs: &mut Vec<String>) {
-    let mut names = BTreeSet::from([
-        "crashreportclient.exe".to_string(),
-        "werfault.exe".to_string(),
-    ]);
+    let mut names = BTreeSet::new();
     for entry in walk(game_dir) {
         if entry.file_type().is_file() {
             let name = entry.file_name().to_string_lossy().to_lowercase();
@@ -271,17 +268,76 @@ fn kill_game_processes(game_dir: &Path, logs: &mut Vec<String>) {
             }
         }
     }
-    let names = names.into_iter().collect::<Vec<_>>();
-    // Завершаем все найденные процессы игры параллельно, чтобы не задерживать подготовку файлов
-    let killed = crate::http_pool::parallel_map(&names, 8, |name| {
-        crate::process_util::hidden_command("taskkill.exe")
-            .args(["/F", "/IM", name])
-            .output()
-            .map(|output| output.status.success())
-            .unwrap_or(false)
-            .then(|| format!("Завершён процесс, блокировавший файлы: {name}"))
-    });
-    for entry in killed.into_iter().flatten() {
+    if names.is_empty() {
+        return;
+    }
+    let game_root = game_dir
+        .canonicalize()
+        .unwrap_or_else(|_| game_dir.to_path_buf());
+    let game_root_text = game_root.to_string_lossy().to_lowercase();
+    let mut killed = Vec::new();
+    let mut wmi_ok = false;
+    #[cfg(windows)]
+    {
+        if let Ok(connection) = crate::windows_wmi::Connection::open(r"root\CIMV2") {
+            if let Ok(processes) =
+                connection.query("SELECT ProcessId, Name, ExecutablePath FROM Win32_Process")
+            {
+                wmi_ok = true;
+                let mut targets = Vec::new();
+                for process in &processes {
+                    let Ok(pid) = process.number("ProcessId") else {
+                        continue;
+                    };
+                    if pid == std::process::id() {
+                        continue;
+                    }
+                    let Ok(name) = process.text("Name") else {
+                        continue;
+                    };
+                    let name_lower = name.to_lowercase();
+                    if !names.contains(&name_lower) {
+                        continue;
+                    }
+                    let Some(path) = process.optional_text("ExecutablePath").ok().flatten() else {
+                        // Без известного пути нельзя убедиться, что процесс относится к игре
+                        continue;
+                    };
+                    let lower = path.to_lowercase();
+                    let inside = lower == game_root_text
+                        || lower.starts_with(&format!("{game_root_text}\\"))
+                        || lower.starts_with(&format!("{game_root_text}/"));
+                    if inside {
+                        targets.push((pid, name_lower));
+                    }
+                }
+                let results = crate::http_pool::parallel_map(&targets, 8, |(pid, name)| {
+                    crate::process_util::hidden_command("taskkill.exe")
+                        .args(["/F", "/PID", &pid.to_string()])
+                        .output()
+                        .map(|output| output.status.success())
+                        .unwrap_or(false)
+                        .then(|| {
+                            format!("Завершён процесс, блокировавший файлы: {name} (PID {pid})")
+                        })
+                });
+                killed.extend(results.into_iter().flatten());
+            }
+        }
+    }
+    if !wmi_ok {
+        let names: Vec<String> = names.into_iter().collect();
+        let results = crate::http_pool::parallel_map(&names, 8, |name| {
+            crate::process_util::hidden_command("taskkill.exe")
+                .args(["/F", "/IM", name])
+                .output()
+                .map(|output| output.status.success())
+                .unwrap_or(false)
+                .then(|| format!("Завершён процесс, блокировавший файлы: {name}"))
+        });
+        killed.extend(results.into_iter().flatten());
+    }
+    for entry in killed {
         logs.push(entry);
     }
 }

@@ -1,5 +1,8 @@
 //! Блокировка пересекающихся ресурсов: родительская и дочерняя папки конфликтуют
 use std::{
+    cell::RefCell,
+    collections::HashSet,
+    fs,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -124,6 +127,99 @@ impl Drop for Guard {
         }
     }
 }
+thread_local! {
+    // Повторный захват той же папки в одном потоке (вложенные jobs::run) не блокирует сам себя
+    static HELD_FILE_LOCKS: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
+}
+
+/// Межпроцессная блокировка папки игры через файл в %LOCALAPPDATA%.
+pub struct FileLock {
+    _file: Option<fs::File>,
+    key: Option<PathBuf>,
+}
+
+impl FileLock {
+    pub fn acquire(game_dir: &Path) -> Result<Self, String> {
+        crate::safe_path::validate_absolute(game_dir)?;
+        if !game_dir.is_dir() {
+            return Ok(Self {
+                _file: None,
+                key: None,
+            });
+        }
+        let canonical = fs::canonicalize(game_dir).map_err(|e| e.to_string())?;
+        let key = {
+            use sha2::{Digest, Sha256};
+            format!(
+                "{:x}",
+                Sha256::digest(canonical.to_string_lossy().to_lowercase().as_bytes())
+            )
+        };
+        let base = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("Eclipse Studio")
+            .join("locks");
+        fs::create_dir_all(&base)
+            .map_err(|e| format!("Не удалось подготовить папку блокировок Eclipse Studio: {e}"))?;
+        let path = base.join(format!("{key}.lock"));
+        if HELD_FILE_LOCKS.with(|held| held.borrow().contains(&path)) {
+            return Ok(Self {
+                _file: None,
+                key: None,
+            });
+        }
+        let mut options = fs::OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.share_mode(0);
+        }
+        match options.open(&path) {
+            Ok(file) => {
+                #[cfg(not(windows))]
+                if let Err(error) = file.try_lock() {
+                    return Err(format!(
+                        "Папка игры уже изменяется другой операцией Eclipse Studio. Дождитесь завершения. ({error})"
+                    ));
+                }
+                HELD_FILE_LOCKS.with(|held| {
+                    held.borrow_mut().insert(path.clone());
+                });
+                Ok(Self {
+                    _file: Some(file),
+                    key: Some(path),
+                })
+            }
+            Err(error) => Err(format!(
+                "Папка игры уже изменяется другой операцией Eclipse Studio. Дождитесь завершения. ({error})"
+            )),
+        }
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        if let Some(key) = self.key.take() {
+            HELD_FILE_LOCKS.with(|held| {
+                held.borrow_mut().remove(&key);
+            });
+        }
+    }
+}
+
+/// Захватывает межпроцессные блокировки для всех существующих каталогов из ресурсов задания.
+pub fn lock_directories(resources: &[PathBuf]) -> Result<Vec<FileLock>, String> {
+    let mut locks = Vec::new();
+    for resource in resources {
+        if resource.is_dir() {
+            locks.push(FileLock::acquire(resource)?);
+        }
+    }
+    Ok(locks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,5 +255,23 @@ mod tests {
         assert!(Guard::acquire(&[b]).is_ok());
         drop(guard);
         assert!(Guard::acquire(&[a]).is_ok());
+    }
+    #[test]
+    fn file_lock_is_reentrant_and_blocks_other_threads() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("game");
+        fs::create_dir_all(&dir).unwrap();
+        let outer = FileLock::acquire(&dir).unwrap();
+        let inner = FileLock::acquire(&dir).unwrap();
+        drop(inner);
+        let other = dir.clone();
+        assert!(
+            std::thread::spawn(move || FileLock::acquire(&other).is_err())
+                .join()
+                .unwrap(),
+            "другой поток не должен захватить уже заблокированную папку"
+        );
+        drop(outer);
+        assert!(FileLock::acquire(&dir).is_ok());
     }
 }

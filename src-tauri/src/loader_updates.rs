@@ -61,7 +61,10 @@ pub(crate) fn embedded_revision() -> u32 {
     include_str!("../resources/opensteamtool/loader-revision.txt")
         .trim()
         .parse()
-        .expect("встроенная ревизия DLL")
+        .unwrap_or_else(|_| {
+            eprintln!("Некорректная встроенная ревизия DLL");
+            0
+        })
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -74,7 +77,9 @@ fn is_valid_pe_dll(bytes: &[u8]) -> bool {
     }
     let Some(offset) = bytes
         .get(60..64)
-        .map(|slice| u32::from_le_bytes(slice.try_into().unwrap()) as usize)
+        .and_then(|slice| <[u8; 4]>::try_from(slice).ok())
+        .map(u32::from_le_bytes)
+        .map(|value| value as usize)
     else {
         return false;
     };

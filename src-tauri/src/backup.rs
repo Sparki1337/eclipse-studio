@@ -307,11 +307,13 @@ pub fn restore_selected(root: &Path, names: &[String]) -> Result<usize, String> 
         }
     }
     for k in &keys {
-        let name = manifest
+        let Some(name) = manifest
             .originals
             .get(k)
             .or_else(|| manifest.created.get(k))
-            .unwrap();
+        else {
+            return Err(format!("Нет записи владения: {k}"));
+        };
         check_current(root, name, &manifest)?;
         let target = safe_path::join(root, name)?;
         if manifest.originals.contains_key(k) {

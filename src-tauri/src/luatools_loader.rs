@@ -625,8 +625,7 @@ pub struct ManifestLoaderInfo {
     pub steam_detected: bool,
 }
 
-#[tauri::command(async)]
-pub fn luatools_get_loader_info(app: AppHandle, steam_path: Option<String>) -> ManifestLoaderInfo {
+fn loader_info_impl(app: AppHandle, steam_path: Option<String>) -> ManifestLoaderInfo {
     let settings = load_settings(&app);
 
     let (active_in_steam, active_in_steam_label, steam_detected) =
@@ -655,8 +654,26 @@ pub fn luatools_get_loader_info(app: AppHandle, steam_path: Option<String>) -> M
     }
 }
 
-#[tauri::command(async)]
-pub fn luatools_set_loader_source(
+#[tauri::command]
+pub async fn luatools_get_loader_info(
+    app: AppHandle,
+    steam_path: Option<String>,
+) -> ManifestLoaderInfo {
+    tauri::async_runtime::spawn_blocking(move || loader_info_impl(app, steam_path))
+        .await
+        .unwrap_or_else(|_| ManifestLoaderInfo {
+            loader_source: "v1".into(),
+            v1_name: "Версия 1 (Основная)".into(),
+            v1_desc: String::new(),
+            v2_name: "Версия 2 (Режим совместимости)".into(),
+            v2_desc: String::new(),
+            active_in_steam: "none".into(),
+            active_in_steam_label: "Steam не найден".into(),
+            steam_detected: false,
+        })
+}
+
+fn set_loader_source_impl(
     app: AppHandle,
     source: String,
     steam_path: Option<String>,
@@ -697,8 +714,23 @@ pub fn luatools_set_loader_source(
     }
 }
 
-#[tauri::command(async)]
-pub fn luatools_apply_loader(app: AppHandle, steam_path: Option<String>) -> OperationResult {
+#[tauri::command]
+pub async fn luatools_set_loader_source(
+    app: AppHandle,
+    source: String,
+    steam_path: Option<String>,
+) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || set_loader_source_impl(app, source, steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(
+                format!("Смена источника загрузчика прервана: {error}"),
+                vec![],
+            )
+        })
+}
+
+fn apply_loader_impl(app: AppHandle, steam_path: Option<String>) -> OperationResult {
     let _resource_guard =
         match crate::resource_lock::Guard::scope(&[match resolve_steam_path(steam_path.clone()) {
             Some(p) => p,
@@ -719,4 +751,13 @@ pub fn luatools_apply_loader(app: AppHandle, steam_path: Option<String>) -> Oper
         Ok(msg) => OperationResult::ok(msg, vec![]),
         Err(err) => OperationResult::error(err, vec![]),
     }
+}
+
+#[tauri::command]
+pub async fn luatools_apply_loader(app: AppHandle, steam_path: Option<String>) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || apply_loader_impl(app, steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(format!("Применение загрузчика прервано: {error}"), vec![])
+        })
 }

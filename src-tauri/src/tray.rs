@@ -13,7 +13,7 @@ pub const TRAY_ID: &str = "main-tray";
 pub const POPUP_LABEL: &str = "tray-menu";
 const POPUP_WIDTH: f64 = 248.0;
 
-/// Порядок пунктов контекстного меню трея по умолчанию (разбит на группы: открытие, разделы, действия, выход).
+/// Порядок пунктов меню трея по умолчанию (открытие, разделы, действия, выход).
 pub const DEFAULT_MENU_ORDER: &[&str] = &[
     "show",
     "home",
@@ -47,7 +47,13 @@ fn item_group(id: &str) -> u8 {
 fn default_item_enabled(id: &str) -> bool {
     matches!(
         id,
-        "show" | "lua" | "optiscaler" | "saves" | "hypervisor" | "restartSteam" | "checkUpdates"
+        "show"
+            | "lua"
+            | "optiscaler"
+            | "saves"
+            | "hypervisor"
+            | "restartSteam"
+            | "checkUpdates"
             | "quit"
     )
 }
@@ -60,7 +66,10 @@ fn default_menu_items() -> BTreeMap<String, bool> {
 }
 
 fn default_menu_order() -> Vec<String> {
-    DEFAULT_MENU_ORDER.iter().map(|&id| id.to_string()).collect()
+    DEFAULT_MENU_ORDER
+        .iter()
+        .map(|&id| id.to_string())
+        .collect()
 }
 
 fn default_left_click_action() -> String {
@@ -189,7 +198,10 @@ impl TrayState {
     }
 
     pub fn take_pending_cursor(&self) -> Option<(f64, f64)> {
-        self.pending_cursor.lock().ok().and_then(|mut guard| guard.take())
+        self.pending_cursor
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take())
     }
 
     pub fn get(&self) -> TraySettings {
@@ -237,11 +249,8 @@ fn save_settings(app: &AppHandle, settings: &TraySettings) -> Result<(), String>
     let Some(path) = settings_file_path(app) else {
         return Err("Не удалось определить папку настроек".into());
     };
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let body = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    std::fs::write(path, body).map_err(|e| e.to_string())
+    let body = serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?;
+    crate::durable::write(&path, &body)
 }
 
 /// Показывает и поднимает на передний план главное окно приложения.
@@ -433,14 +442,18 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
 }
 
 pub(crate) fn read_appearance(app: &AppHandle) -> (String, String, String, bool) {
-    let map = crate::secure_state::get_many(
-        app,
-        &["cgs-theme", "accent", "cgs-language", "cgs-motion"],
-    )
-    .unwrap_or_default();
-    let theme = map.get("cgs-theme").cloned().unwrap_or_else(|| "graphite".into());
+    let map =
+        crate::secure_state::get_many(app, &["cgs-theme", "accent", "cgs-language", "cgs-motion"])
+            .unwrap_or_default();
+    let theme = map
+        .get("cgs-theme")
+        .cloned()
+        .unwrap_or_else(|| "graphite".into());
     let accent = map.get("accent").cloned().unwrap_or_else(|| "white".into());
-    let language = map.get("cgs-language").cloned().unwrap_or_else(|| "ru".into());
+    let language = map
+        .get("cgs-language")
+        .cloned()
+        .unwrap_or_else(|| "ru".into());
     let motion = map.get("cgs-motion").map(|v| v != "0").unwrap_or(true);
     (theme, accent, language, motion)
 }
@@ -474,9 +487,7 @@ pub(crate) fn theme_bg_color(theme: &str) -> tauri::window::Color {
     tauri::window::Color(r, g, b, 255)
 }
 
-/// Показывает или прячет современное стилизованное меню трея рядом с курсором.
-/// Окно показывается только после того, как JS применит тему и сообщит финальную высоту,
-/// чтобы исключить чёрную вспышку и прыжок размера.
+/// Показывает попап трея после применения темы и финальной высоты из JS.
 pub fn show_tray_popup(app: &AppHandle, cursor_x: f64, cursor_y: f64) {
     let (theme, accent, language, motion) = read_appearance(app);
     app.state::<TrayState>()
@@ -507,27 +518,25 @@ pub fn show_tray_popup(app: &AppHandle, cursor_x: f64, cursor_y: f64) {
         language,
         if motion { "1" } else { "0" }
     );
-    let _ = tauri::WebviewWindowBuilder::new(
-        app,
-        POPUP_LABEL,
-        tauri::WebviewUrl::App(url.into()),
-    )
-    .title("Eclipse Studio")
-    .inner_size(POPUP_WIDTH, 320.0)
-    .background_color(theme_bg_color(&theme))
-    .resizable(false)
-    .decorations(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .focused(true)
-    .visible(false)
-    .shadow(true)
-    .build();
+    let _ = tauri::WebviewWindowBuilder::new(app, POPUP_LABEL, tauri::WebviewUrl::App(url.into()))
+        .title("Eclipse Studio")
+        .inner_size(POPUP_WIDTH, 320.0)
+        .background_color(theme_bg_color(&theme))
+        .resizable(false)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(true)
+        .visible(false)
+        .shadow(true)
+        .build();
 }
 
 /// Размещает попап трея в пределах рабочей области монитора, обычно над значком.
 fn position_popup_near(win: &tauri::WebviewWindow, cursor_x: f64, cursor_y: f64) {
-    let size = win.outer_size().unwrap_or(tauri::PhysicalSize::new(248, 320));
+    let size = win
+        .outer_size()
+        .unwrap_or(tauri::PhysicalSize::new(248, 320));
     let scale = win.scale_factor().unwrap_or(1.0);
     let width = size.width as f64;
     let height = size.height as f64;
@@ -586,9 +595,7 @@ pub fn sync_tray_icon(app: &AppHandle, cfg: &TraySettings) -> Result<(), String>
     let menu_on_left = !use_custom && normalized.left_click_action == "menu";
 
     if let Some(existing) = app.tray_by_id(TRAY_ID) {
-        existing
-            .set_menu(native_menu)
-            .map_err(|e| e.to_string())?;
+        existing.set_menu(native_menu).map_err(|e| e.to_string())?;
         existing
             .set_tooltip(Some(tooltip))
             .map_err(|e| e.to_string())?;
@@ -775,34 +782,47 @@ pub fn tray_get_settings(app: AppHandle) -> TraySettings {
 }
 
 #[tauri::command]
-pub fn tray_set_settings(app: AppHandle, settings: TraySettings) -> Result<TraySettings, String> {
-    let normalized = normalize_settings(settings);
-    sync_tray_icon(&app, &normalized)?;
-    save_settings(&app, &normalized)?;
-    app.state::<TrayState>().set(normalized.clone());
-    Ok(normalized)
-}
-
-#[tauri::command]
-pub fn tray_refresh(app: AppHandle) -> Result<(), String> {
-    let cfg = app.state::<TrayState>().get();
-    sync_tray_icon(&app, &cfg)
-}
-
-#[tauri::command]
-pub fn tray_popup_info(app: AppHandle) -> serde_json::Value {
-    let settings = app.state::<TrayState>().get();
-    let steam_running = crate::luatools::luatools_is_steam_running();
-    let is_admin = crate::elevation::is_elevated().unwrap_or(false);
-    // Читаем актуальную тему, акцент, язык и анимации напрямую из защищённого хранилища,
-    // чтобы отдельное окно трея не зависело от старого снимка в памяти WebView.
-    serde_json::json!({
-        "version": app.package_info().version.to_string(),
-        "settings": settings,
-        "steamRunning": steam_running,
-        "isAdmin": is_admin,
-        "appearance": appearance_json(&app),
+pub async fn tray_set_settings(
+    app: AppHandle,
+    settings: TraySettings,
+) -> Result<TraySettings, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let normalized = normalize_settings(settings);
+        sync_tray_icon(&app, &normalized)?;
+        save_settings(&app, &normalized)?;
+        app.state::<TrayState>().set(normalized.clone());
+        Ok(normalized)
     })
+    .await
+    .map_err(|error| format!("Сохранение настроек трея прервано: {error}"))?
+}
+
+#[tauri::command]
+pub async fn tray_refresh(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let cfg = app.state::<TrayState>().get();
+        sync_tray_icon(&app, &cfg)
+    })
+    .await
+    .map_err(|error| format!("Обновление трея прервано: {error}"))?
+}
+
+#[tauri::command]
+pub async fn tray_popup_info(app: AppHandle) -> serde_json::Value {
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = app.state::<TrayState>().get();
+        let steam_running = crate::luatools::process_is_running("steam.exe");
+        let is_admin = crate::elevation::is_elevated().unwrap_or(false);
+        serde_json::json!({
+            "version": app.package_info().version.to_string(),
+            "settings": settings,
+            "steamRunning": steam_running,
+            "isAdmin": is_admin,
+            "appearance": appearance_json(&app),
+        })
+    })
+    .await
+    .unwrap_or_else(|_| serde_json::json!({}))
 }
 
 #[tauri::command]
@@ -842,7 +862,10 @@ pub fn tray_popup_height(app: AppHandle, height: u32, show: Option<bool>) {
         // Держим нижний край окна на месте над панелью задач
         let delta_y = old.height as i32 - new_size.height as i32;
         if delta_y != 0 {
-            let _ = win.set_position(tauri::PhysicalPosition::new(pos.x, (pos.y + delta_y).max(0)));
+            let _ = win.set_position(tauri::PhysicalPosition::new(
+                pos.x,
+                (pos.y + delta_y).max(0),
+            ));
         }
     }
 }
@@ -879,13 +902,13 @@ mod tests {
     #[test]
     fn format_tooltip_handles_all_modes() {
         let mut cfg = TraySettings::default();
-        assert_eq!(format_tooltip(&cfg, "11.1.0"), "Eclipse Studio");
+        assert_eq!(format_tooltip(&cfg, "12.0.0"), "Eclipse Studio");
         cfg.tooltip_mode = "version".into();
-        assert_eq!(format_tooltip(&cfg, "11.1.0"), "Eclipse Studio v11.1.0");
+        assert_eq!(format_tooltip(&cfg, "12.0.0"), "Eclipse Studio v12.0.0");
         cfg.tooltip_mode = "custom".into();
-        assert_eq!(format_tooltip(&cfg, "11.1.0"), "Eclipse Studio");
+        assert_eq!(format_tooltip(&cfg, "12.0.0"), "Eclipse Studio");
         cfg.tooltip_text = "Моя студия".into();
-        assert_eq!(format_tooltip(&cfg, "11.1.0"), "Моя студия");
+        assert_eq!(format_tooltip(&cfg, "12.0.0"), "Моя студия");
     }
 
     #[test]

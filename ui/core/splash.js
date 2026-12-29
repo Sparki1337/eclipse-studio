@@ -35,7 +35,6 @@
     );
   }
 
-  // Акцентный RGB текущей темы
   function getThemeAccentRgb() {
     try {
       const raw = getComputedStyle(root).getPropertyValue("--accent-rgb").trim();
@@ -124,7 +123,6 @@
     }
   }
 
-  // Логотип для карты частиц — переиспользуем уже созданный в head
   const logoImg = window.__splashLogo || new Image();
   if (!logoImg.src) {
     logoImg.src = "./assets/images/icon-loader.png";
@@ -157,6 +155,7 @@
 
   let activeRaf = null;
   let activeDismissTimer = null;
+  let activeFinishTimer = null;
   let isRunning = false;
 
   // Показываем окно ОС только после первого кадра — без чёрного экрана
@@ -180,6 +179,8 @@
       cancelAnimationFrame(activeRaf);
       activeRaf = null;
     }
+    clearTimeout(activeFinishTimer);
+    activeFinishTimer = null;
 
     const shell = document.querySelector(".app-shell");
 
@@ -215,7 +216,6 @@
     }, 480);
   }
 
-  // Свечение до готовности пикселей логотипа — уход от чёрного экрана
   function drawInitialGlow(ctx, W, H, accentRgb) {
     if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
@@ -244,6 +244,8 @@
       cancelAnimationFrame(activeRaf);
       activeRaf = null;
     }
+    clearTimeout(activeFinishTimer);
+    activeFinishTimer = null;
     clearTimeout(activeDismissTimer);
 
     isRunning = true;
@@ -265,32 +267,36 @@
       return;
     }
 
+    // Частицы нужны только если холст реально показан оформлением
+    const canvasStyle = getComputedStyle(canvas);
+    const particles = canvasStyle.display !== "none" && canvas.offsetParent !== null;
+
     const r = box.getBoundingClientRect();
     const W = r.width || 480;
     const H = r.height || 300;
-    let x = fitCanvas(canvas, W, H);
     const accentRgb = getThemeAccentRgb();
-    drawInitialGlow(x, W, H, accentRgb);
+    let x = null;
+    if (particles) {
+      x = fitCanvas(canvas, W, H);
+      drawInitialGlow(x, W, H, accentRgb);
+    }
 
     try {
       window.cgsAudio?.playStartup();
     } catch (_) {}
 
-    canvas.style.opacity = "1";
-    canvas.style.transition = "";
-    letters.forEach((l) => l.classList.remove("on"));
-    if (percentEl) percentEl.textContent = "0%";
+    if (particles) {
+      canvas.style.opacity = "1";
+      canvas.style.transition = "";
+      letters.forEach((l) => l.classList.remove("on"));
+      if (percentEl) percentEl.textContent = "0%";
+    }
 
     splash.onclick = (e) => {
-      // В режиме предпросмотра клики по контролам не закрывают заставку
       if (e.target.closest("button") || e.target.closest("input")) return;
       dismiss(splash);
     };
 
-    // Частицы нужны только если холст показан оформлением
-    const particles = getComputedStyle(canvas).display !== "none";
-
-    // При наличии preload картинка уже в кэше
     if (particles) await ensureLogoReady();
     if (!isRunning) return;
 
@@ -391,6 +397,7 @@
     }
 
     function update(p, now, done) {
+      if (!particles || !x) return;
       x.clearRect(0, 0, W, H);
       const stSize = P.st;
       const lightTheme = root.dataset.theme === "light";
@@ -422,41 +429,49 @@
     const duration = options.duration || Math.round(BASE_DURATION / currentSpeed);
     const startTime = performance.now();
 
-    update(0, startTime, false);
-    // Первый кадр готов — сразу показываем окно
+    if (particles) update(0, startTime, false);
     requestAnimationFrame(() => {
       revealWindow();
     });
 
+    const finishSplash = (now) => {
+      if (doneFlag) return;
+      doneFlag = true;
+      splash.classList.add("done");
+      if (particles) update(1, now, true);
+      const exitDelay = Math.max(250, Math.round(520 / currentSpeed));
+      setTimeout(() => {
+        dismiss(splash);
+      }, exitDelay);
+    };
+
     function frame(now) {
-      if (!isRunning) return;
+      if (!isRunning || splash.classList.contains("hidden")) return;
       const t = (now - startTime) / duration;
       const p = prog(t);
 
-      if (t >= 1 && !doneFlag) {
-        doneFlag = true;
-        splash.classList.add("done");
-        update(1, now, true);
-
-        // Финальная пауза масштабируется скоростью (250–520 мс)
-        const exitDelay = Math.max(250, Math.round(520 / currentSpeed));
-        setTimeout(() => {
-          dismiss(splash);
-        }, exitDelay);
+      if (t >= 1) {
+        finishSplash(now);
         return;
       }
 
       update(p, now, doneFlag);
+      activeRaf = requestAnimationFrame(frame);
+    }
 
-      if (t < 1) {
-        activeRaf = requestAnimationFrame(frame);
-      }
+    if (!particles) {
+      // Холст скрыт оформлением: сцену ведёт CSS, JS только завершает заставку по таймеру
+      activeFinishTimer = setTimeout(() => {
+        activeFinishTimer = null;
+        if (!isRunning) return;
+        finishSplash(performance.now());
+      }, duration);
+      return;
     }
 
     activeRaf = requestAnimationFrame(frame);
   }
 
-  // ── Настройки заставки
   function bindSettings() {
     const splashCheckbox = document.getElementById("splash-mode");
     if (splashCheckbox) {
@@ -503,10 +518,8 @@
     }
   }
 
-  // Скрипт подключён сразу после разметки — запускаем немедленно
   runSplash();
 
-  // Настройки связываем после построения секции настроек
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bindSettings);
   } else {

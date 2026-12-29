@@ -373,7 +373,7 @@ fn identify_with_name(exe: &Path) -> Option<(u64, Option<String>)> {
     }
 
     if ids.len() == 1 {
-        let id = ids.into_iter().next().unwrap();
+        let id = ids.into_iter().next()?;
         let name = crate::steam::app_overview(id).map(|o| o.name);
         return Some((id, name));
     } else if ids.len() > 1 {

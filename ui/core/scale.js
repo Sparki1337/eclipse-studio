@@ -42,7 +42,6 @@
     }
   }
 
-  // Стили заставки пропускаем, чтобы текст не дёргался при старте
   function isScaleIgnored(selector) {
     if (!selector) return false;
     return selector.includes("[data-scale-skip]") ||
@@ -69,13 +68,20 @@
     }
   }
 
+  const processedSheets = new WeakSet();
+
   function runScale() {
     for (const sheet of document.styleSheets) {
       try {
+        if (processedSheets.has(sheet)) continue;
         const node = sheet.ownerNode;
         // Заставка и элементы с data-scale-skip не масштабируем
-        if (node && (node.id === "splash-style" || node.hasAttribute("data-scale-skip"))) continue;
+        if (node && (node.id === "splash-style" || node.hasAttribute("data-scale-skip"))) {
+          processedSheets.add(sheet);
+          continue;
+        }
         walk(sheet.cssRules);
+        processedSheets.add(sheet);
       } catch (_) {}
     }
     document.documentElement.classList.add("scale-ready");

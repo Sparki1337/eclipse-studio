@@ -4,7 +4,6 @@
 use super::*;
 use serde_json::{json, Value};
 
-// Каждое умное меню работает в отдельном процессе; не закрываем его во время изменения файлов.
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
 struct OperationGuard;
@@ -432,21 +431,30 @@ pub(crate) async fn optiscaler_fg_change(
             }
         }
         let exe = Path::new(&exe);
-        if !exe.is_file() || !exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) {
+        if !exe.is_file()
+            || !exe
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("exe"))
+        {
             return Err("EXE не найден".into());
         }
         let file = exe.parent().ok_or("Папка игры не найдена")?.join(INI_FILE);
         let source = fs::read_to_string(&file).map_err(|e| e.to_string())?;
-        let dir = file.parent().unwrap();
+        let dir = file.parent().ok_or("Папка игры не найдена")?;
         if unity::directory(dir) && !unity::PROFILE.contains(&(field.as_str(), value.as_str())) {
             return Err("Unity: Upscaler → DLSS-G → MFGUnlocker".into());
         }
         scene::protect(dir)?;
+        let _process_lock = crate::resource_lock::FileLock::acquire(dir)?;
         let next = fg_change(&source, &field, &value)?;
-        let mut staged = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
-        staged.write_all(next.as_bytes()).map_err(|e| e.to_string())?;
-        staged.persist(file).map_err(|e| e.to_string())?;
-        Ok(next)
+        crate::jobs::run(
+            &[dir.to_path_buf()],
+            "Изменение настроек FrameGen",
+            || -> Result<String, String> {
+                crate::durable::write(&file, next.as_bytes())?;
+                Ok(next.clone())
+            },
+        )?
     })
     .await
     .map_err(|e| e.to_string())?
@@ -463,7 +471,10 @@ fn fg_change(source: &str, field: &str, value: &str) -> Result<String, String> {
         return Err("Недопустимое значение FG".into());
     }
     let fields = vec![(key, value.to_owned())];
-    Ok(patch_ini_fields(source, BTreeMap::from([("FrameGen", fields)])))
+    Ok(patch_ini_fields(
+        source,
+        BTreeMap::from([("FrameGen", fields)]),
+    ))
 }
 
 #[tauri::command]
@@ -595,12 +606,24 @@ pub(crate) async fn smart_operation(
         if resolve_smart_target(&raw)? != resolved {
             return Err("Ярлык изменился. Откройте меню заново.".into());
         }
-        let summary = crate::context_menu::run_smart_operation(
-            &app_handle,
-            action,
-            &resolved,
-            exe.as_deref(),
-        )?;
+        let target = crate::context_menu::resolve_context_target(&resolved)?;
+        let _process_lock = crate::resource_lock::FileLock::acquire(&target.game_dir)?;
+        let base_dir = app_handle
+            .path()
+            .app_local_data_dir()
+            .unwrap_or_else(|_| std::env::temp_dir());
+        let summary = crate::jobs::run(
+            &[target.game_dir, base_dir],
+            "Действие умного меню",
+            || {
+                crate::context_menu::run_smart_operation(
+                    &app_handle,
+                    action,
+                    &resolved,
+                    exe.as_deref(),
+                )
+            },
+        )??;
         Ok(json!({
             "success": true,
             "title": summary.title,
@@ -652,10 +675,15 @@ pub(crate) async fn smart_action(
                         &resolved,
                         Some(exe.as_deref().ok_or("EXE не найден")?),
                     )?;
-                    toggle_proxy(
-                        game.selected_exe.as_deref().ok_or("EXE не найден")?,
-                        id == "enable",
-                    )?;
+                    let exe_path = game.selected_exe.as_deref().ok_or("EXE не найден")?;
+                    let dir = Path::new(exe_path)
+                        .parent()
+                        .ok_or("Папка игры не найдена")?
+                        .to_path_buf();
+                    let _process_lock = crate::resource_lock::FileLock::acquire(&dir)?;
+                    crate::jobs::run(&[dir], "Переключение OptiScaler", || {
+                        toggle_proxy(exe_path, id == "enable")
+                    })??;
                     return Ok(());
                 }
                 _ => return Err("Неизвестная команда".into()),
@@ -689,18 +717,27 @@ pub(crate) async fn smart_restore(
             return Err("Путь к игре изменился. Откройте меню заново.".into());
         }
         checked_quick_game(&resolved, Some(exe.as_str()))?;
+        let game = restore_game(&raw)?;
+        let resource = game.dir.clone().unwrap_or_else(|| PathBuf::from(&resolved));
+        let _process_lock = crate::resource_lock::FileLock::acquire(&resource)?;
         let last = std::cell::Cell::new(0);
-        crate::saves::quick_restore::run(restore_game(&raw)?, &exe, &action, &value, |n, total| {
-            let percent = n * 100 / total.max(1);
-            if percent != last.replace(percent) {
-                let msg = if n <= total / 2 {
-                    "Страховочная копия…"
-                } else {
-                    "Восстановление файлов…"
-                };
-                emit_progress(Some(&app), "restore", msg, n as u64, total as u64, 0.0);
-            }
-        })
+        crate::jobs::run(
+            &[resource],
+            "Восстановление сохранений",
+            || {
+                crate::saves::quick_restore::run(game, &exe, &action, &value, |n, total| {
+                    let percent = n * 100 / total.max(1);
+                    if percent != last.replace(percent) {
+                        let msg = if n <= total / 2 {
+                            "Страховочная копия…"
+                        } else {
+                            "Восстановление файлов…"
+                        };
+                        emit_progress(Some(&app), "restore", msg, n as u64, total as u64, 0.0);
+                    }
+                })
+            },
+        )?
     })
     .await
     .map_err(|e| e.to_string())?
@@ -735,7 +772,17 @@ pub(crate) async fn smart_rr_apply(
     })
     .await
     .map_err(|e| e.to_string())??;
-    ray_reconstruction::rr_apply(app, checked, tool, remove).await
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = Path::new(&checked)
+            .parent()
+            .ok_or("Папка игры не найдена")?
+            .to_path_buf();
+        let _process_lock = crate::resource_lock::FileLock::acquire(&dir)?;
+        ray_reconstruction::rr_apply_blocking(&app_clone, checked, tool, remove)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 struct AnchorBottom(bool);
@@ -846,22 +893,18 @@ pub(crate) fn show(app: &AppHandle) -> tauri::Result<()> {
         language,
         if motion { "1" } else { "0" }
     );
-    let w = tauri::WebviewWindowBuilder::new(
-        app,
-        "smart-menu",
-        tauri::WebviewUrl::App(url.into()),
-    )
-    .title("Eclipse Studio")
-    .background_color(crate::tray::theme_bg_color(&theme))
-    .initialization_script(format!("window.menuOrigin='{origin}'"))
-    .inner_size(354., 518.)
-    .visible(false)
-    .decorations(false)
-    .shadow(false)
-    .resizable(false)
-    .skip_taskbar(true)
-    .always_on_top(true)
-    .build()?;
+    let w = tauri::WebviewWindowBuilder::new(app, "smart-menu", tauri::WebviewUrl::App(url.into()))
+        .title("Eclipse Studio")
+        .background_color(crate::tray::theme_bg_color(&theme))
+        .initialization_script(format!("window.menuOrigin='{origin}'"))
+        .inner_size(354., 518.)
+        .visible(false)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .build()?;
     if let Some((p, m)) = cursor.and_then(|p| {
         w.monitor_from_point(p.x, p.y)
             .ok()

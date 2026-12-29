@@ -40,7 +40,7 @@ const CONTEXT_HOST_KEYS: &[&str] = &[
     CONTEXT_BACKGROUND_KEY,
 ];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ContextMenuStatus {
     pub supported: bool,
@@ -694,7 +694,7 @@ fn run_context_action_impl(
                 "dxgi.dll"
             };
             let res = optiscaler::install_scene_feed_quick(&base_dir, &current, proxy, Some(app))?;
-            return Ok(ContextActionSummary {
+            Ok(ContextActionSummary {
                 title: res.title,
                 subtitle: res.subtitle,
                 game_dir: dir_str,
@@ -707,7 +707,7 @@ fn run_context_action_impl(
                     })
                     .collect(),
                 reveal_path: None,
-            });
+            })
         }
         "opti-no-fg" | "opti-with-fg" | "opti-no-fg-dxgi" | "opti-with-fg-dxgi"
         | "opti-no-fg-winmm" | "opti-with-fg-winmm" => {
@@ -767,6 +767,10 @@ fn run_context_action_impl(
                 download_url: Some(latest_opti.download_url),
                 local_archive_path: None,
                 proxy_dll: proxy.to_string(),
+                digest: latest_opti.digest.clone(),
+                unity_bridge_version: None,
+                unity_mfg_version: None,
+                unity_xefg_version: None,
                 config: config.clone(),
             };
             optiscaler::install_optiscaler_impl(&base_dir, &req, Some(app))?;
@@ -799,11 +803,12 @@ fn run_context_action_impl(
                 mfg_rel.as_ref().map(|r| r.tag.clone()),
                 mfg_rel.as_ref().map(|r| r.asset_name.clone()),
                 mfg_rel.as_ref().map(|r| r.download_url.clone()),
+                mfg_rel.as_ref().and_then(|r| r.digest.as_deref()),
                 Some(app),
             )?;
 
             emit_ctx_progress(app, "xefg", "Установка dlssg-to-xefg…", 82.0);
-            let xefg_rel = optiscaler::load_xefg_releases_impl(&base_dir, false)
+            let xefg_rel = optiscaler::load_xefg_releases_impl(&base_dir, false, None)
                 .releases
                 .into_iter()
                 .next();
@@ -811,12 +816,15 @@ fn run_context_action_impl(
                 .as_ref()
                 .map(|r| r.tag.clone())
                 .unwrap_or_else(|| "latest".into());
+            let xefg_digest = xefg_rel.as_ref().and_then(|r| r.digest.clone());
             optiscaler::install_xefg_impl(
                 &base_dir,
                 &exe_str,
                 xefg_rel.as_ref().map(|r| r.tag.clone()),
                 xefg_rel.as_ref().map(|r| r.asset_name.clone()),
                 xefg_rel.as_ref().map(|r| r.download_url.clone()),
+                None,
+                xefg_digest.as_deref(),
                 Some(app),
             )?;
 
@@ -918,6 +926,10 @@ fn run_context_action_impl(
                 download_url: Some(latest_opti.download_url),
                 local_archive_path: None,
                 proxy_dll: proxy.clone(),
+                digest: latest_opti.digest.clone(),
+                unity_bridge_version: None,
+                unity_mfg_version: None,
+                unity_xefg_version: None,
                 config: current.config.clone(),
             };
             optiscaler::install_optiscaler_impl(&base_dir, &req, Some(app))?;
@@ -954,6 +966,7 @@ fn run_context_action_impl(
                     mfg_rel.as_ref().map(|r| r.tag.clone()),
                     mfg_rel.as_ref().map(|r| r.asset_name.clone()),
                     mfg_rel.as_ref().map(|r| r.download_url.clone()),
+                    mfg_rel.as_ref().and_then(|r| r.digest.as_deref()),
                     Some(app),
                 )?;
                 items.push(ContextSummaryItem {
@@ -964,7 +977,7 @@ fn run_context_action_impl(
 
             if current.xefg_installed {
                 emit_ctx_progress(app, "xefg", "Обновление dlssg-to-xefg…", 84.0);
-                let xefg_rel = optiscaler::load_xefg_releases_impl(&base_dir, true)
+                let xefg_rel = optiscaler::load_xefg_releases_impl(&base_dir, true, None)
                     .releases
                     .into_iter()
                     .next();
@@ -972,12 +985,15 @@ fn run_context_action_impl(
                     .as_ref()
                     .map(|r| r.tag.clone())
                     .unwrap_or_else(|| "latest".into());
+                let xefg_digest = xefg_rel.as_ref().and_then(|r| r.digest.clone());
                 optiscaler::install_xefg_impl(
                     &base_dir,
                     &exe_str,
                     xefg_rel.as_ref().map(|r| r.tag.clone()),
                     xefg_rel.as_ref().map(|r| r.asset_name.clone()),
                     xefg_rel.as_ref().map(|r| r.download_url.clone()),
+                    None,
+                    xefg_digest.as_deref(),
                     Some(app),
                 )?;
                 items.push(ContextSummaryItem {
@@ -1014,7 +1030,7 @@ fn run_context_action_impl(
         }
         "hv-add" => {
             emit_ctx_progress(app, "hv", "Добавление игры и подготовка Eclipse-HV…", 55.0);
-            hypervisor::add_game(app.clone(), exe_str.clone(), Some(false), None)?;
+            hypervisor::add_game_inner(app.clone(), exe_str.clone(), Some(false), None)?;
             emit_ctx_progress(app, "done", "Готово", 100.0);
             let mut items = vec![
                 ContextSummaryItem {
@@ -1126,6 +1142,114 @@ fn run_context_action_impl(
 }
 
 #[cfg(target_os = "windows")]
+#[derive(Clone)]
+struct RegValueSnapshot {
+    bytes: Vec<u8>,
+    vtype: winreg::enums::RegType,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone)]
+struct RegKeySnapshot {
+    path: String,
+    values: Vec<(String, RegValueSnapshot)>,
+    subkeys: Vec<RegKeySnapshot>,
+}
+
+#[cfg(target_os = "windows")]
+struct RegistryBackup {
+    path: String,
+    snapshot: Option<RegKeySnapshot>,
+}
+
+#[cfg(target_os = "windows")]
+fn snapshot_registry_key(hkcu: &RegKey, path: &str) -> Option<RegKeySnapshot> {
+    let key = hkcu.open_subkey(path).ok()?;
+    let mut values = Vec::new();
+    for name in key.enum_values().flatten() {
+        if let Ok(value) = key.get_raw_value(&name.0) {
+            values.push((
+                name.0,
+                RegValueSnapshot {
+                    bytes: value.bytes,
+                    vtype: value.vtype,
+                },
+            ));
+        }
+    }
+    let mut subkeys = Vec::new();
+    for name in key.enum_keys().flatten() {
+        let child = format!(r"{path}\{name}");
+        if let Some(snapshot) = snapshot_registry_key(hkcu, &child) {
+            subkeys.push(snapshot);
+        }
+    }
+    Some(RegKeySnapshot {
+        path: path.to_string(),
+        values,
+        subkeys,
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn restore_registry_key(hkcu: &RegKey, snapshot: &RegKeySnapshot) -> Result<(), String> {
+    let (key, _) = hkcu.create_subkey(&snapshot.path).map_err(|e| {
+        format!(
+            "Не удалось восстановить ключ реестра {}: {e}",
+            snapshot.path
+        )
+    })?;
+    for (name, value) in &snapshot.values {
+        let raw = winreg::RegValue {
+            bytes: value.bytes.clone(),
+            vtype: value.vtype.clone(),
+        };
+        key.set_raw_value(name, &raw)
+            .map_err(|e| format!("Не удалось восстановить значение {name}: {e}"))?;
+    }
+    for subkey in &snapshot.subkeys {
+        restore_registry_key(hkcu, subkey)?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn backup_registry_paths(hkcu: &RegKey, paths: &[&str]) -> Vec<RegistryBackup> {
+    paths
+        .iter()
+        .map(|path| RegistryBackup {
+            path: (*path).to_string(),
+            snapshot: snapshot_registry_key(hkcu, path),
+        })
+        .collect()
+}
+
+#[cfg(target_os = "windows")]
+fn restore_registry_backups(hkcu: &RegKey, backups: &[RegistryBackup]) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for backup in backups {
+        let _ = hkcu.delete_subkey_all(&backup.path);
+        if let Some(snapshot) = &backup.snapshot {
+            if let Err(error) = restore_registry_key(hkcu, snapshot) {
+                errors.push(error);
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn context_registry_paths() -> Vec<&'static str> {
+    let mut paths = vec![CONTEXT_SUBMENU_KEY];
+    paths.extend(CONTEXT_HOST_KEYS.iter().copied());
+    paths
+}
+
+#[cfg(target_os = "windows")]
 fn notify_shell_associations() {
     use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
     unsafe {
@@ -1167,12 +1291,25 @@ fn read_saved_ctx_config() -> ContextMenuConfig {
 #[cfg(target_os = "windows")]
 fn save_ctx_config_state(cfg: &ContextMenuConfig) -> Result<(), String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let (key, _) = hkcu
-        .create_subkey(CONTEXT_CONFIG_KEY)
-        .map_err(|e| format!("Не удалось сохранить параметры контекстного меню: {e}"))?;
-    let json = serde_json::to_string(cfg).map_err(|e| e.to_string())?;
-    key.set_value("Json", &json)
-        .map_err(|e| format!("Не удалось записать конфигурацию контекстного меню: {e}"))?;
+    let backup = backup_registry_paths(&hkcu, &[CONTEXT_CONFIG_KEY]);
+    let result = (|| -> Result<(), String> {
+        let (key, _) = hkcu
+            .create_subkey(CONTEXT_CONFIG_KEY)
+            .map_err(|e| format!("Не удалось сохранить параметры контекстного меню: {e}"))?;
+        let json = serde_json::to_string(cfg).map_err(|e| e.to_string())?;
+        key.set_value("Json", &json)
+            .map_err(|e| format!("Не удалось записать конфигурацию контекстного меню: {e}"))?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let restore = restore_registry_backups(&hkcu, &backup);
+        return Err(match restore {
+            Ok(()) => error,
+            Err(restore_error) => {
+                format!("{error}. Не удалось восстановить конфигурацию: {restore_error}")
+            }
+        });
+    }
     Ok(())
 }
 
@@ -1232,13 +1369,32 @@ fn read_context_menu_status_impl() -> ContextMenuStatus {
 fn write_context_menu_registry_with_config(
     cfg: &ContextMenuConfig,
 ) -> Result<ContextMenuStatus, String> {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let backup = backup_registry_paths(&hkcu, &context_registry_paths());
+    match write_context_menu_registry_with_config_inner(cfg) {
+        Ok(status) => Ok(status),
+        Err(error) => {
+            let restore = restore_registry_backups(&hkcu, &backup);
+            Err(match restore {
+                Ok(()) => error,
+                Err(restore_error) => {
+                    format!("{error}. Не удалось восстановить прежнее меню: {restore_error}")
+                }
+            })
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn write_context_menu_registry_with_config_inner(
+    cfg: &ContextMenuConfig,
+) -> Result<ContextMenuStatus, String> {
     let current_exe = std::env::current_exe()
         .map_err(|e| format!("Не удалось определить путь к EXE приложения: {e}"))?;
     let exe_str = display_path(&current_exe);
     let icon_val = format!("\"{exe_str}\",0");
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
 
-    // Умное меню: единый пункт «Eclipse Studio», открывающий мини-окно у курсора
     if cfg.smart {
         let _ = hkcu.delete_subkey_all(CONTEXT_SUBMENU_KEY);
         for host in CONTEXT_HOST_KEYS {
@@ -1310,10 +1466,9 @@ fn write_context_menu_registry_with_config(
     }
 
     if items.is_empty() {
-        return remove_context_menu_registry();
+        return remove_context_menu_registry_inner();
     }
 
-    // 1. Очищаем старую ветку подменю и создаём актуальную в HKCU\Software\Classes
     let _ = hkcu.delete_subkey_all(CONTEXT_SUBMENU_KEY);
     let (submenu_root, _) = hkcu
         .create_subkey(CONTEXT_SUBMENU_KEY)
@@ -1346,7 +1501,6 @@ fn write_context_menu_registry_with_config(
             .map_err(|e| format!("Ошибка записи команды для {key_name}: {e}"))?;
     }
 
-    // 2. Подключаем подменю ко всем типам ярлыков и игровых файлов без прав администратора
     for host in CONTEXT_HOST_KEYS {
         let (host_key, _) = hkcu
             .create_subkey(host)
@@ -1385,6 +1539,24 @@ fn write_context_menu_registry() -> Result<ContextMenuStatus, String> {
 #[cfg(target_os = "windows")]
 fn remove_context_menu_registry() -> Result<ContextMenuStatus, String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let backup = backup_registry_paths(&hkcu, &context_registry_paths());
+    match remove_context_menu_registry_inner() {
+        Ok(status) => Ok(status),
+        Err(error) => {
+            let restore = restore_registry_backups(&hkcu, &backup);
+            Err(match restore {
+                Ok(()) => error,
+                Err(restore_error) => {
+                    format!("{error}. Не удалось восстановить прежнее меню: {restore_error}")
+                }
+            })
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn remove_context_menu_registry_inner() -> Result<ContextMenuStatus, String> {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     for host in CONTEXT_HOST_KEYS {
         let _ = hkcu.delete_subkey_all(host);
     }
@@ -1415,17 +1587,23 @@ pub(crate) fn refresh_registered_exe_if_enabled() {
 }
 
 #[tauri::command]
-pub(crate) fn context_menu_status() -> ContextMenuStatus {
-    read_context_menu_status_impl()
+pub(crate) async fn context_menu_status() -> ContextMenuStatus {
+    tauri::async_runtime::spawn_blocking(read_context_menu_status_impl)
+        .await
+        .unwrap_or_else(|_| ContextMenuStatus::default())
 }
 
 #[tauri::command]
-pub(crate) fn context_menu_set_enabled(enabled: bool) -> Result<ContextMenuStatus, String> {
-    if enabled {
-        write_context_menu_registry()
-    } else {
-        remove_context_menu_registry()
-    }
+pub(crate) async fn context_menu_set_enabled(enabled: bool) -> Result<ContextMenuStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if enabled {
+            write_context_menu_registry()
+        } else {
+            remove_context_menu_registry()
+        }
+    })
+    .await
+    .map_err(|error| format!("Настройка контекстного меню прервана: {error}"))?
 }
 
 /// Сохранённая конфигурация пунктов контекстного меню (для умного меню).
@@ -1457,40 +1635,64 @@ pub(crate) fn run_smart_operation(
 }
 
 #[tauri::command]
-pub(crate) fn context_menu_config() -> ContextMenuConfig {
-    read_saved_ctx_config()
+pub(crate) async fn context_menu_config() -> ContextMenuConfig {
+    tauri::async_runtime::spawn_blocking(read_saved_ctx_config)
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
-pub(crate) fn set_context_menu_config(
+pub(crate) async fn set_context_menu_config(
     config: ContextMenuConfigInput,
 ) -> Result<ContextMenuConfig, String> {
-    let mut full = ContextMenuConfig {
-        supported: cfg!(target_os = "windows"),
-        enabled: config.enabled,
-        matches_current_exe: false,
-        smart: config.smart,
-        no_fg: config.no_fg,
-        with_fg: config.with_fg,
-        update: config.update,
-        uninstall: config.uninstall,
-        hv_add: config.hv_add,
-        backup_saves: config.backup_saves,
-        open_game_dir: config.open_game_dir,
-        order: normalize_ctx_order(&config.order),
-    };
-    #[cfg(target_os = "windows")]
-    {
-        save_ctx_config_state(&full)?;
-        let status = if full.enabled {
-            write_context_menu_registry_with_config(&full)?
-        } else {
-            remove_context_menu_registry()?
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut full = ContextMenuConfig {
+            supported: cfg!(target_os = "windows"),
+            enabled: config.enabled,
+            matches_current_exe: false,
+            smart: config.smart,
+            no_fg: config.no_fg,
+            with_fg: config.with_fg,
+            update: config.update,
+            uninstall: config.uninstall,
+            hv_add: config.hv_add,
+            backup_saves: config.backup_saves,
+            open_game_dir: config.open_game_dir,
+            order: normalize_ctx_order(&config.order),
         };
-        full.enabled = status.enabled;
-        full.matches_current_exe = status.matches_current_exe;
-    }
-    Ok(full)
+        #[cfg(target_os = "windows")]
+        {
+            let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+            let mut paths = context_registry_paths();
+            paths.push(CONTEXT_CONFIG_KEY);
+            let backup = backup_registry_paths(&hkcu, &paths);
+            let result = (|| -> Result<(), String> {
+                save_ctx_config_state(&full)?;
+                let status = if full.enabled {
+                    write_context_menu_registry_with_config(&full)?
+                } else {
+                    remove_context_menu_registry()?
+                };
+                full.enabled = status.enabled;
+                full.matches_current_exe = status.matches_current_exe;
+                Ok(())
+            })();
+            if let Err(error) = result {
+                let restore = restore_registry_backups(&hkcu, &backup);
+                return Err(match restore {
+                    Ok(()) => error,
+                    Err(restore_error) => {
+                        format!(
+                            "{error}. Не удалось восстановить прежние настройки: {restore_error}"
+                        )
+                    }
+                });
+            }
+        }
+        Ok(full)
+    })
+    .await
+    .map_err(|error| format!("Сохранение настроек контекстного меню прервано: {error}"))?
 }
 
 #[tauri::command]
@@ -1521,9 +1723,27 @@ pub(crate) async fn context_launch_run(
     }
 
     let app_clone = app.clone();
-    tauri::async_runtime::spawn_blocking(move || run_context_action_impl(&app_clone, &payload))
-        .await
-        .map_err(|e| format!("Ошибка фоновой задачи: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        let base_dir = app_clone
+            .path()
+            .app_local_data_dir()
+            .unwrap_or_else(|_| std::env::temp_dir());
+        let resources = match resolve_context_target(&payload.target) {
+            Ok(target) => {
+                let lock = crate::resource_lock::FileLock::acquire(&target.game_dir)?;
+                (vec![target.game_dir, base_dir], Some(lock))
+            }
+            Err(_) => (vec![base_dir], None),
+        };
+        let _process_lock = resources.1;
+        crate::jobs::run(
+            &resources.0,
+            "Действие контекстного меню",
+            || run_context_action_impl(&app_clone, &payload),
+        )?
+    })
+    .await
+    .map_err(|e| format!("Ошибка фоновой задачи: {e}"))?
 }
 
 #[cfg(test)]

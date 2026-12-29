@@ -5,7 +5,6 @@
   const root = document.documentElement;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 
-  // Сезон выбирается вручную или определяется по календарю (метеорологические сезоны)
   function currentSeason() {
     const mode = root.dataset.seasonMode;
     if (mode === "winter" || mode === "spring" || mode === "summer" || mode === "autumn") return mode;
@@ -16,15 +15,12 @@
     return "autumn";
   }
 
-  // В авто-режиме летом оформление отключается: лето превращается в «нет сезона».
-  // Выбранное вручную лето работает: летают солнечные блики
   function effectiveSeason() {
     const season = currentSeason();
     if (season === "summer" && root.dataset.seasonMode !== "summer") return "off";
     return season;
   }
 
-  // Палитры частиц: тёмные и светлые темы используют разные оттенки
   const PALETTES = {
     winter: { dark: { snow: ["#dcecf7"] }, light: { snow: ["#5b7a88"] } },
     autumn: {
@@ -41,21 +37,16 @@
     },
   };
 
-  // Множители плотности эффектов: редкая, обычная, густая
   const DENSITY_FACTORS = { low: 0.5, normal: 1, high: 1.7 };
 
-  // Зимняя сцена: оригинальные ёлочные шары на золотых нитях (как в новогоднем модуле)
   const WINTER_SCENE = `<div class="season-bokeh"></div>
     <svg class="season-ornaments" viewBox="0 0 280 240" aria-hidden="true"><defs><radialGradient id="season-gold" cx="32%" cy="26%"><stop stop-color="#f7e7c2"/><stop offset=".55" stop-color="#c3a465"/><stop offset="1" stop-color="#6b5634"/></radialGradient><radialGradient id="season-accent" cx="32%" cy="26%"><stop stop-color="#e8fff8"/><stop offset=".5" style="stop-color:var(--accent)"/><stop offset="1" stop-color="#1b4a40"/></radialGradient><radialGradient id="season-berry" cx="32%" cy="26%"><stop stop-color="#ffd3d6"/><stop offset=".55" stop-color="#c05a63"/><stop offset="1" stop-color="#5e2229"/></radialGradient></defs><g class="season-ornament season-ornament-one"><path class="season-string" d="M46 0V72"/><rect class="season-cap" x="41" y="70" width="10" height="7" rx="2"/><circle cx="46" cy="100" r="23" fill="url(#season-gold)"/><path class="season-ball-detail" d="M27 91Q46 106 65 91M26 101Q46 116 66 101"/></g><g class="season-ornament season-ornament-two"><path class="season-string" d="M138 0V112"/><rect class="season-cap" x="133" y="110" width="10" height="7" rx="2"/><circle cx="138" cy="144" r="30" fill="url(#season-accent)"/><path class="season-ball-detail" d="M138 128v32M124 144h28M128 134l20 20M148 134l-20 20"/></g><g class="season-ornament season-ornament-three"><path class="season-string" d="M216 0V40"/><rect class="season-cap" x="211" y="38" width="10" height="7" rx="2"/><circle cx="216" cy="61" r="16" fill="url(#season-berry)"/><path class="season-ball-detail" d="M208 55Q216 62 224 55"/></g></svg>`;
 
-  // Сцена на главной: зимой — шары, остальным сезонам — только мягкое свечение,
-  // без фигур возле маскота
   function sceneTemplate(season) {
     if (season === "winter") return WINTER_SCENE;
     return `<div class="season-bokeh"></div>`;
   }
 
-  // Погодный canvas: снег зимой, дождь с листьями осенью, лепестки весной
   function mountWeather() {
     const canvas = document.createElement("canvas");
     canvas.className = "season-weather";
@@ -73,7 +64,6 @@
     let width = 1;
     let height = 1;
 
-    // Полупрозрачный цвет из hex нужен для мягких градиентов
     function tint(hex, alpha) {
       const value = parseInt(hex.slice(1), 16);
       return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
@@ -86,7 +76,6 @@
       g.stroke();
     }
 
-    // Активная палитра зависит от сезона и темы
     function palette() {
       const scheme = root.dataset.theme === "light" ? "light" : "dark";
       const season = root.dataset.season || "winter";
@@ -98,7 +87,6 @@
       return list[Math.floor(Math.random() * list.length)];
     }
 
-    // Две формы снежинок: дендрит с веточками и папоротник с густыми веточками
     function drawSnowflake(g, variant) {
       const arms = 6;
       if (variant === 0) {
@@ -139,7 +127,6 @@
       }
     }
 
-    // Лист: вытянутый контур, центральная жилка и пары боковых прожилок
     function drawLeaf(g, variant) {
       const scale = variant === 0 ? 1 : 0.84;
       g.beginPath();
@@ -162,7 +149,6 @@
       g.globalAlpha = 0.92;
     }
 
-    // Лепесток: мягкая заливка с контуром; второй вариант чуть асимметричен
     function drawPetal(g, variant) {
       g.beginPath();
       if (variant === 0) {
@@ -182,7 +168,6 @@
       g.globalAlpha = 0.92;
     }
 
-    // Солнечный блик: радиальное свечение с плотной сердцевиной
     function drawMote(g, ink) {
       const gradient = g.createRadialGradient(0, 0, 0, 0, 0, 26);
       gradient.addColorStop(0, tint(ink, 0.85));
@@ -201,7 +186,6 @@
       g.fill();
     }
 
-    // Частица рисуется один раз в отдельный canvas и потом масштабируется при выводе
     function createSprite(kind, variant, ink) {
       const sprite = document.createElement("canvas");
       sprite.width = SPRITE_SIZE * SPRITE_RATIO;
@@ -224,7 +208,6 @@
       return sprite;
     }
 
-    // Свечение вокруг ближних снежинок
     function createGlow(ink) {
       const glow = document.createElement("canvas");
       glow.width = SPRITE_SIZE * SPRITE_RATIO;
@@ -260,22 +243,18 @@
       return glow;
     }
 
-    // Количество частиц масштабируется настройкой плотности эффектов
     function countFor(value, per, min, max) {
       const factor = DENSITY_FACTORS[root.dataset.seasonDensity] ?? 1;
       return Math.max(1, Math.round(Math.min(max * factor, Math.max(min * factor, (value / per) * factor))));
     }
 
-    // Набор частиц собирается под сезон: у дождя и листьев разная плотность
     function createParticles() {
       const season = root.dataset.season || "winter";
-      // В авто-режиме летом оформление отключается — частиц нет
       if (season === "off") return [];
       const pal = palette();
       const random = Math.random;
       const list = [];
       if (season === "winter") {
-        // Три плана: дальние мелкие и тусклые, ближние крупные, яркие и вращающиеся
         const count = countFor(width, 18, 36, 88);
         for (let i = 0; i < count; i += 1) {
           const depth = random();
@@ -296,8 +275,6 @@
           });
         }
       } else if (season === "autumn") {
-        // Косой дождь порывами; листьев сопоставимо меньше, но заметно больше,
-        // чем раньше — особенно в густой плотности
         const drops = countFor(width, 10, 60, 120);
         for (let i = 0; i < drops; i += 1) {
           list.push({
@@ -327,7 +304,6 @@
           });
         }
       } else if (season === "summer") {
-        // Солнечные блики медленно поднимаются и мерцают, как искры в тёплом воздухе
         const count = countFor(width, 30, 20, 46);
         for (let i = 0; i < count; i += 1) {
           list.push({
@@ -343,7 +319,6 @@
           });
         }
       } else {
-        // Лепестки медленно планируют и переворачиваются в полёте
         const count = countFor(width, 24, 26, 60);
         for (let i = 0; i < count; i += 1) {
           list.push({
@@ -365,14 +340,20 @@
       return list;
     }
 
-    // Погода рисуется только при включённом оформлении и без ограничений доступности
+    // Погода рисуется только на активной Главной, при фокусе окна и без ограничений доступности
+    let windowFocused = true;
+    function homeActive() {
+      return Boolean(document.querySelector("#view-home.active"));
+    }
     function enabled() {
       return root.dataset.seasonal === "on"
         && ["winter", "spring", "summer", "autumn"].includes(root.dataset.season)
         && !root.classList.contains("no-motion")
         && root.dataset.contrast !== "high"
         && !reducedMotion?.matches
-        && !document.hidden;
+        && !document.hidden
+        && windowFocused
+        && homeActive();
     }
 
     let dpr = 1;
@@ -397,7 +378,6 @@
       previous = time;
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
       context.clearRect(0, 0, width, height);
-      // Порывы ветра слегка меняют наклон дождевых штрихов
       const slant = 0.16 + 0.08 * Math.sin(seconds * 0.32);
       for (const p of particles) {
         if (p.kind === "rain") {
@@ -412,7 +392,6 @@
           continue;
         }
         if (p.kind === "mote") {
-          // Блики медленно поднимаются вверх и мерцают
           p.y -= (p.speed * delta) / height;
           if (p.y < -0.08) { p.y = 1.08; p.x = Math.random(); }
           const x = p.x * width + Math.sin(seconds * 0.45 + p.phase) * p.drift;
@@ -422,7 +401,6 @@
           context.drawImage(spriteFor("mote", 0, p.ink), x - p.size / 2, y - p.size / 2, p.size, p.size);
           continue;
         }
-        // Снежинки, листья и лепестки падают вниз
         p.y += (p.speed * delta) / height;
         if (p.y > 1.08) { p.y = -0.08; p.x = Math.random(); }
         p.rotation += p.spin * delta;
@@ -430,7 +408,6 @@
         const y = p.y * height;
         const shimmer = 0.82 + 0.18 * Math.sin(seconds * 1.3 + p.twinkle);
         const alpha = Math.min(1, p.alpha * shimmer);
-        // Мягкое свечение у ближних снежинок добавляет глубины
         if (p.glow) {
           context.globalAlpha = alpha * 0.16;
           context.drawImage(glowFor(p.ink), x - p.size * 1.4, y - p.size * 1.4, p.size * 2.8, p.size * 2.8);
@@ -466,6 +443,8 @@
         root.classList.contains("no-motion"),
         reducedMotion?.matches,
         document.hidden,
+        windowFocused,
+        homeActive(),
       ].join("|");
     }
     function syncIfChanged() {
@@ -479,13 +458,21 @@
       attributes: true,
       attributeFilter: ["data-seasonal", "data-season", "data-season-density", "data-contrast", "data-theme", "class"],
     });
-    window.addEventListener("resize", sync);
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(sync, 150);
+    });
+    window.addEventListener("blur", () => { windowFocused = false; syncIfChanged(); });
+    window.addEventListener("focus", () => { windowFocused = true; syncIfChanged(); });
+    window.addEventListener("cgs:view-changed", syncIfChanged);
     document.addEventListener("visibilitychange", syncIfChanged);
     reducedMotion?.addEventListener("change", syncIfChanged);
     sync();
   }
 
   let scene = null;
+  let sceneSeason = null;
 
   function mountScene(season) {
     const hero = document.querySelector(".home-hero");
@@ -498,13 +485,12 @@
     return node;
   }
 
-  // Смена сезона (режимом или календарём) обновляет атрибут и сцену;
-  // canvas пересобирается наблюдателем атрибутов.
-  // В авто-режиме летом оформление отключается: сцена не монтируется.
-  // Вручную выбранное лето работает: блики на canvas и тёплое свечение
   function refresh() {
     const season = effectiveSeason();
     root.dataset.season = season;
+    // Не пересоздаём сцену, если сезон не изменился
+    if (season === sceneSeason && (season === "off" ? !scene : scene?.isConnected)) return;
+    sceneSeason = season;
     if (scene) {
       scene.remove();
       scene = null;
@@ -515,6 +501,5 @@
   window.cgsSeasons = { refresh };
   refresh();
   mountWeather();
-  // Календарный переход сезона проверяем раз в минуту — этого достаточно
   window.setInterval(refresh, 60000);
 })();

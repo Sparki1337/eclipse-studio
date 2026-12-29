@@ -1,9 +1,10 @@
 //! Общий пул HTTP-клиентов и многопоточный планировщик задач.
 use reqwest::blocking::Client;
 use std::{
+    collections::HashMap,
     sync::{
         atomic::{AtomicUsize, Ordering},
-        OnceLock,
+        Mutex, OnceLock,
     },
     time::Duration,
 };
@@ -13,6 +14,7 @@ const DEFAULT_UA: &str = concat!("Eclipse-Studio/", env!("CARGO_PKG_VERSION"));
 static SHARED_CLIENT: OnceLock<Client> = OnceLock::new();
 static NO_REDIRECT_CLIENT: OnceLock<Client> = OnceLock::new();
 static BROWSER_UA_CLIENT: OnceLock<Client> = OnceLock::new();
+static TIMED_CLIENTS: OnceLock<Mutex<HashMap<u64, &'static Client>>> = OnceLock::new();
 
 fn build_client(
     follow_redirects: bool,
@@ -33,6 +35,17 @@ fn build_client(
         .map_err(|e| format!("Ошибка инициализации HTTP-клиента: {e}"))
 }
 
+fn build_download_client(timeout_secs: u64) -> Result<Client, String> {
+    Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(timeout_secs))
+        .https_only(true)
+        .user_agent(concat!("EclipseStudio/", env!("CARGO_PKG_VERSION")))
+        .redirect(reqwest::redirect::Policy::limited(10))
+        .build()
+        .map_err(|e| format!("Не удалось создать HTTP-клиент: {e}"))
+}
+
 /// Возвращает переиспользуемый HTTP-клиент с общим пулом соединений и TLS-сессий.
 pub(crate) fn client() -> Result<&'static Client, String> {
     if let Some(c) = SHARED_CLIENT.get() {
@@ -40,7 +53,9 @@ pub(crate) fn client() -> Result<&'static Client, String> {
     }
     let created = build_client(true, DEFAULT_UA, 25)?;
     let _ = SHARED_CLIENT.set(created);
-    Ok(SHARED_CLIENT.get().expect("SHARED_CLIENT инициализирован"))
+    SHARED_CLIENT
+        .get()
+        .ok_or_else(|| "HTTP-клиент не инициализирован".to_string())
 }
 
 /// Возвращает общий HTTP-клиент без автоматических редиректов.
@@ -50,9 +65,9 @@ pub(crate) fn no_redirect_client() -> Result<&'static Client, String> {
     }
     let created = build_client(false, DEFAULT_UA, 25)?;
     let _ = NO_REDIRECT_CLIENT.set(created);
-    Ok(NO_REDIRECT_CLIENT
+    NO_REDIRECT_CLIENT
         .get()
-        .expect("NO_REDIRECT_CLIENT инициализирован"))
+        .ok_or_else(|| "HTTP-клиент без редиректов не инициализирован".to_string())
 }
 
 /// Возвращает общий HTTP-клиент с браузерным User-Agent (для CDN/Steam/генераторов).
@@ -63,9 +78,32 @@ pub(crate) fn browser_client() -> Result<&'static Client, String> {
     let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     let created = build_client(true, ua, 25)?;
     let _ = BROWSER_UA_CLIENT.set(created);
-    Ok(BROWSER_UA_CLIENT
+    BROWSER_UA_CLIENT
         .get()
-        .expect("BROWSER_UA_CLIENT инициализирован"))
+        .ok_or_else(|| "Браузерный HTTP-клиент не инициализирован".to_string())
+}
+
+/// Кэшированный HTTPS-клиент загрузок с заданным таймаутом.
+pub(crate) fn client_with_timeout(timeout_secs: u64) -> Result<&'static Client, String> {
+    let cache = TIMED_CLIENTS.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(map) = cache.lock() {
+        if let Some(client) = map.get(&timeout_secs) {
+            return Ok(*client);
+        }
+    }
+    let created: &'static Client = Box::leak(Box::new(build_download_client(timeout_secs)?));
+    if let Ok(mut map) = cache.lock() {
+        if let Some(client) = map.get(&timeout_secs) {
+            return Ok(*client);
+        }
+        map.insert(timeout_secs, created);
+    }
+    Ok(created)
+}
+
+/// Клиент для длительных загрузок архивов.
+pub(crate) fn download_client() -> Result<&'static Client, String> {
+    client_with_timeout(900)
 }
 
 /// Определяет оптимальное число потоков для параллельной работы.
@@ -95,9 +133,7 @@ where
     }
 
     let next = AtomicUsize::new(0);
-    let mut slots: Vec<Option<R>> = (0..items.len()).map(|_| None).collect();
-    let slot_ptrs: Vec<std::sync::Mutex<Option<R>>> =
-        slots.drain(..).map(std::sync::Mutex::new).collect();
+    let slots: Vec<Mutex<Option<R>>> = (0..items.len()).map(|_| Mutex::new(None)).collect();
 
     std::thread::scope(|scope| {
         for _ in 0..workers {
@@ -107,20 +143,16 @@ where
                     break;
                 }
                 let value = op(&items[idx]);
-                if let Ok(mut guard) = slot_ptrs[idx].lock() {
+                if let Ok(mut guard) = slots[idx].lock() {
                     *guard = Some(value);
                 }
             });
         }
     });
 
-    slot_ptrs
+    slots
         .into_iter()
-        .map(|slot| {
-            slot.into_inner()
-                .expect("слот результата")
-                .expect("результат")
-        })
+        .filter_map(|slot| slot.into_inner().ok().and_then(|value| value))
         .collect()
 }
 
@@ -141,5 +173,7 @@ mod tests {
         assert!(client().is_ok());
         assert!(no_redirect_client().is_ok());
         assert!(browser_client().is_ok());
+        assert!(download_client().is_ok());
+        assert!(client_with_timeout(15).is_ok());
     }
 }

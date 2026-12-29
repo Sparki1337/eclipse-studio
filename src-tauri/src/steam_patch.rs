@@ -1,9 +1,5 @@
 //! Патч appcache: фикс ошибки «0 байт» / «Нет соединения».
-//!
-//! Повторяет режим Patch из SteamTools Fixer: Steam закрывается,
-//! `appcache/appinfo.vdf` и `appcache/packageinfo.vdf` пересоздаются как пустые
-//! read-only файлы. Оригиналы предварительно копируются в данные приложения,
-//! поэтому патч можно выключить и вернуть стоковое состояние без ожидания Steam.
+//! Оригиналы appinfo.vdf и packageinfo.vdf сохраняются перед заменой на пустые read-only файлы.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -336,7 +332,9 @@ fn backup_originals(
             // нужно удалить, чтобы Steam скачал стандартную версию.
             let existed = metadata.is_some() && !(skip_placeholders && placeholder);
             let (size, readonly, sha256) = if existed {
-                let metadata = metadata.as_ref().expect("metadata проверена выше");
+                let Some(metadata) = metadata.as_ref() else {
+                    return Err("Метаданные файла недоступны".into());
+                };
                 let copy = staging.join(name);
                 fs::copy(&path, &copy)
                     .map_err(|error| format!("Не удалось сохранить {name}: {error}"))?;
@@ -646,9 +644,11 @@ fn restore_blocking(
     })
 }
 
-#[tauri::command(async)]
-pub fn steam_patch_status(app: AppHandle, steam_path: Option<String>) -> SteamPatchStatus {
-    status_snapshot(&app, steam_path)
+#[tauri::command]
+pub async fn steam_patch_status(app: AppHandle, steam_path: Option<String>) -> SteamPatchStatus {
+    tauri::async_runtime::spawn_blocking(move || status_snapshot(&app, steam_path))
+        .await
+        .unwrap_or_else(|_| SteamPatchStatus::unknown())
 }
 
 #[tauri::command]

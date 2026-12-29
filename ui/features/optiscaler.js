@@ -50,6 +50,8 @@
     libraryScanning: false,
     extraLibrary: readStorage("optiExtraLibrary", ""),
     coverUrls: [],
+    coverCache: new Map(),
+    coverLibraryKey: "",
     detail: false,
     inspecting: false,
     operating: false,
@@ -69,6 +71,22 @@
     xefgReleasesLoading: false,
     xefgReleasesError: "",
     selectedXefgTag: "",
+    xefgSource: readStorage("optiXefgSource", "fakemichau") === "valarck" ? "valarck" : "fakemichau",
+    unityBridgeReleases: [],
+    unityBridgeReleasesLoaded: false,
+    unityBridgeReleasesLoading: false,
+    unityBridgeReleasesError: "",
+    selectedUnityBridgeTag: readStorage("optiUnityBridgeTag", ""),
+    unityMfgReleases: [],
+    unityMfgReleasesLoaded: false,
+    unityMfgReleasesLoading: false,
+    unityMfgReleasesError: "",
+    selectedUnityMfgTag: readStorage("optiUnityMfgTag", ""),
+    unityXefgReleases: [],
+    unityXefgReleasesLoaded: false,
+    unityXefgReleasesLoading: false,
+    unityXefgReleasesError: "",
+    selectedUnityXefgTag: readStorage("optiUnityXefgTag", ""),
     cache: { sizeBytes: 0, fileCount: 0, loaded: false },
     batchUpdating: false,
     batchCancelled: false,
@@ -97,6 +115,15 @@
   function errorText(err) {
     if (typeof err === "string") return err;
     return err?.message || t("Неизвестная ошибка", "Unknown error");
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#039;");
   }
 
   function toast(message, type = "success") {
@@ -191,7 +218,6 @@
         fileCount: Number(info?.fileCount) || 0,
         loaded: true,
       };
-      // Помечаем кэш релизов сброшенным
       Object.values(state.releases).flat().forEach((r) => { r.cached = false; });
       state.mfgReleases.forEach((r) => { r.cached = false; });
       state.xefgReleases.forEach((r) => { r.cached = false; });
@@ -206,10 +232,14 @@
     }
   }
 
+  let coverGeneration = 0;
   function clearCovers() {
-    state.coverUrls.forEach((url) => URL.revokeObjectURL(url));
+    coverGeneration += 1;
+    for (const url of state.coverCache.values()) URL.revokeObjectURL(url);
+    state.coverCache.clear();
     state.coverUrls = [];
   }
+  window.addEventListener("pagehide", clearCovers);
 
   function setLogs(lines) {
     state.logs = Array.isArray(lines) ? lines : [];
@@ -226,7 +256,10 @@
 
   function setDetailMode(open) {
     state.detail = open;
-    if (!open) showTools(false);
+    if (!open) {
+      showTools(false);
+      $("opti-workspace")?.classList.remove("opti-loading");
+    }
     $("view-optiscaler")?.classList.toggle("opti-detail", open);
     $("opti-library-panel")?.classList.toggle("hidden", open);
     $("opti-manual-panel")?.classList.toggle("hidden", open);
@@ -258,6 +291,37 @@
     return sceneCheck;
   }
 
+  const XEFG_SOURCES = {
+    fakemichau: {
+      label: "FakeMichau (оригинал)",
+      labelEn: "FakeMichau (original)",
+      path: "optiscaler\\custom\\FakeMichau\\dlssg",
+    },
+    valarck: {
+      label: "Valarck (tuned)",
+      labelEn: "Valarck (tuned)",
+      path: "optiscaler\\custom\\dlssg-to-xefg-vlck\\dlssg",
+    },
+  };
+
+  function xefgSourceKey(source = state.xefgSource) {
+    return source === "valarck" ? "valarck" : "fakemichau";
+  }
+
+  function xefgSourceLabel(source = state.xefgSource) {
+    const info = XEFG_SOURCES[xefgSourceKey(source)];
+    return en() ? info.labelEn : info.label;
+  }
+
+  function xefgInstallPath(source = state.xefgSource) {
+    return XEFG_SOURCES[xefgSourceKey(source)].path;
+  }
+
+  function xefgVariantPath(variant) {
+    if (variant === "valarck") return XEFG_SOURCES.valarck.path;
+    return XEFG_SOURCES.fakemichau.path;
+  }
+
   function getBadgeUpdates(badge) {
     if (!badge?.installed) return [];
     if (badge.channel === "scene-feed") {
@@ -282,10 +346,12 @@
         updates.push({ label: "MFG", from: badge.mfgVersion, to: latestMfg });
       }
     }
-    if (badge.xefgVersion) {
-      const latestXefg = state.xefgReleases?.[0]?.tag;
-      if (latestXefg && badge.xefgVersion.trim().toLowerCase() !== latestXefg.toLowerCase()) {
-        updates.push({ label: "dlssg-to-xefg", from: badge.xefgVersion, to: latestXefg });
+    if (badge.xefgVersion || badge.xefgVariant) {
+      const latestXefg = state.xefgReleases?.[0];
+      // Массовое обновление не меняет источник (FakeMichau ↔ Valarck) молча — только версию внутри того же источника
+      const sameSource = !badge.xefgVariant || badge.xefgVariant === "legacy" || badge.xefgVariant === state.xefgSource;
+      if (latestXefg && sameSource && badge.xefgVersion && badge.xefgVersion.trim().toLowerCase() !== latestXefg.tag.toLowerCase()) {
+        updates.push({ label: "dlssg-to-xefg", from: badge.xefgVersion, to: latestXefg.tag });
       }
     }
     return updates;
@@ -318,20 +384,45 @@
     }
   }
 
+  // Полоса прогресса: число 0–100 — точный процент, null — бегущая indeterminate-полоса
+  function setBarPercent(track, fill, percent) {
+    if (!track) return;
+    const numeric = percent === null || percent === undefined ? NaN : Number(percent);
+    if (!Number.isFinite(numeric)) {
+      track.classList.add("is-indeterminate");
+      track.removeAttribute("aria-valuenow");
+      track.setAttribute("aria-valuetext", t("Выполняется…", "In progress…"));
+      if (fill) fill.style.width = "";
+      return;
+    }
+    const value = Math.max(0, Math.min(100, numeric));
+    track.classList.remove("is-indeterminate");
+    track.setAttribute("aria-valuenow", String(Math.round(value)));
+    track.removeAttribute("aria-valuetext");
+    if (fill) fill.style.width = `${value}%`;
+  }
+
+  function progressPercent(phase, downloaded, total, percent) {
+    if (phase !== "download" && phase !== "extract") return null;
+    const totalNum = Number(total) || 0;
+    if (totalNum <= 0) return null;
+    const pct = Number(percent);
+    if (Number.isFinite(pct)) return Math.max(0, Math.min(100, pct));
+    return Math.max(0, Math.min(100, ((Number(downloaded) || 0) / totalNum) * 100));
+  }
+
   function setBatchProgress(visible, text = "", meta = "", percent = null) {
     const wrap = $("opti-batch-progress");
     const textEl = $("opti-batch-text");
     const metaEl = $("opti-batch-meta");
-    const bar = $("opti-batch-bar");
+    const track = $("opti-batch-bar");
+    const fill = $("opti-batch-fill");
     if (!wrap) return;
     wrap.classList.toggle("hidden", !visible);
     if (!visible) return;
     if (textEl) textEl.textContent = text;
     if (metaEl) metaEl.textContent = meta;
-    if (bar) {
-      if (percent === null || percent === undefined) bar.removeAttribute("value");
-      else bar.value = Math.max(0, Math.min(100, percent));
-    }
+    setBarPercent(track, fill, percent);
   }
 
   async function updateAllOutdatedGames() {
@@ -423,6 +514,7 @@
             bridgeVersion: inspected.bridgeVersion,
             mfgVersion: inspected.mfgUnlockerVersion,
             xefgVersion: inspected.xefgVersion,
+            xefgVariant: inspected.xefgVariant,
           });
           const pending = updates.filter((u) => current.some((c) => c.label === u.label && c.from === u.from));
           if (!pending.length) continue;
@@ -450,6 +542,12 @@
                 localArchivePath: null,
                 proxyDll,
                 config: preservedConfig,
+                digest: latestOpti.digest || null,
+                ...(bundle ? {
+                  unityBridgeVersion: state.selectedUnityBridgeTag || null,
+                  unityMfgVersion: state.selectedUnityMfgTag || null,
+                  unityXefgVersion: state.selectedUnityXefgTag || null,
+                } : {}),
               },
             });
             latestOpti.cached = true;
@@ -468,6 +566,7 @@
               version: latestMfg.tag,
               assetName: latestMfg.assetName,
               downloadUrl: latestMfg.downloadUrl,
+              digest: latestMfg.digest || null,
             });
             latestMfg.cached = true;
           }
@@ -485,6 +584,8 @@
               version: latestXefg.tag,
               assetName: latestXefg.assetName,
               downloadUrl: latestXefg.downloadUrl,
+              source: state.xefgSource,
+              digest: latestXefg.digest || null,
             });
             latestXefg.cached = true;
           }
@@ -551,25 +652,67 @@
     return fallback || launcher;
   }
 
-  function renderLibrary() {
+  function applyLibraryFilter() {
     const list = $("opti-game-list");
     const empty = $("opti-library-empty");
     const count = $("opti-library-count");
     const status = $("opti-library-status");
     if (!list || !empty) return;
-
     const query = ($("opti-library-search")?.value || "").trim().toLowerCase();
+    const compatibleCount = Number(list.dataset.compatibleCount || 0);
+    let visibleTotal = 0;
+    for (const group of list.querySelectorAll(".opti-launcher-group")) {
+      let visibleInGroup = 0;
+      for (const card of group.querySelectorAll(".dlc-library-game")) {
+        const match = !query || (card.dataset.search || "").includes(query);
+        card.classList.toggle("hidden", !match);
+        if (match) visibleInGroup += 1;
+      }
+      const num = group.querySelector(".opti-launcher-group-count");
+      if (num) num.textContent = String(visibleInGroup);
+      group.classList.toggle("hidden", visibleInGroup === 0);
+      visibleTotal += visibleInGroup;
+    }
+    if (count) count.textContent = String(visibleTotal);
+    if (!state.libraryScanned) {
+      list.classList.add("hidden");
+      empty.classList.remove("hidden");
+      return;
+    }
+    if (!visibleTotal) {
+      list.classList.add("hidden");
+      empty.classList.remove("hidden");
+      if (status) {
+        status.textContent = compatibleCount
+          ? t("По запросу игры не найдены.", "No matching games found.")
+          : t("Игры с поддержкой DLSS / FSR / XeSS не найдены. Выберите папку вручную ниже.", "No games with DLSS / FSR / XeSS detected. Choose a folder manually below.");
+      }
+      return;
+    }
+    empty.classList.add("hidden");
+    list.classList.remove("hidden");
+  }
+
+  function renderLibrary() {
+    const list = $("opti-game-list");
+    const empty = $("opti-library-empty");
+    const count = $("opti-library-count");
+    if (!list || !empty) return;
+
     const compatible = state.games.filter((g) => {
       const badge = state.badges.get(g.gameDir);
       return Boolean(badge?.installed || badge?.sceneFeedAvailable || (badge?.upscalers && badge.upscalers.length > 0));
     });
-    const filtered = compatible.filter((g) =>
-      `${g.name} ${g.appid || ""} ${g.launcherName || ""} ${g.gameDir} ${(state.badges.get(g.gameDir)?.upscalers || []).join(" ")}`.toLowerCase().includes(query)
-    );
-    if (count) count.textContent = String(filtered.length);
+    if (count) count.textContent = String(compatible.length);
 
-    clearCovers();
+    // Обложки сбрасываем только при смене состава библиотеки, а не при фильтрации
+    const libraryKey = state.games.map((g) => `${g.gameDir}|${g.appid || ""}`).join("\n");
+    if (libraryKey !== state.coverLibraryKey) {
+      clearCovers();
+      state.coverLibraryKey = libraryKey;
+    }
     list.replaceChildren();
+    list.dataset.compatibleCount = String(compatible.length);
     renderUpdateAllButton();
 
     if (!state.libraryScanned) {
@@ -578,14 +721,8 @@
       return;
     }
 
-    if (!filtered.length) {
-      list.classList.add("hidden");
-      empty.classList.remove("hidden");
-      if (status) {
-        status.textContent = compatible.length
-          ? t("По запросу игры не найдены.", "No matching games found.")
-          : t("Игры с поддержкой DLSS / FSR / XeSS не найдены. Выберите папку вручную ниже.", "No games with DLSS / FSR / XeSS detected. Choose a folder manually below.");
-      }
+    if (!compatible.length) {
+      applyLibraryFilter();
       return;
     }
 
@@ -593,7 +730,7 @@
     list.classList.remove("hidden");
 
     const grouped = new Map();
-    for (const game of filtered) {
+    for (const game of compatible) {
       const key = game.launcher || "steam";
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key).push(game);
@@ -628,6 +765,7 @@
       const metaWrap = document.createElement("div");
       metaWrap.className = "opti-launcher-group-meta";
       const num = document.createElement("span");
+      num.className = "opti-launcher-group-count";
       num.textContent = String(items.length);
       metaWrap.appendChild(num);
       metaWrap.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>');
@@ -643,6 +781,8 @@
         btn.type = "button";
         btn.className = "dlc-library-game";
         btn.disabled = state.inspecting || state.batchUpdating;
+        const badge = state.badges.get(game.gameDir);
+        btn.dataset.search = `${game.name} ${game.appid || ""} ${game.launcherName || ""} ${game.gameDir} ${(badge?.upscalers || []).join(" ")}`.toLowerCase();
 
         const cover = document.createElement("div");
         cover.className = "dlc-library-cover";
@@ -654,7 +794,16 @@
           fallback.textContent = LAUNCHER_BADGE[key] || "GAME";
         }
         cover.appendChild(fallback);
-        if (game.headerImage) {
+        const coverKey = String(game.appid || game.gameDir || game.name);
+        const cachedCover = state.coverCache.get(coverKey);
+        if (cachedCover) {
+          const img = document.createElement("img");
+          img.alt = "";
+          img.loading = "lazy";
+          img.decoding = "async";
+          img.src = cachedCover;
+          cover.appendChild(img);
+        } else if (game.headerImage) {
           const img = document.createElement("img");
           img.alt = "";
           img.loading = "lazy";
@@ -663,15 +812,22 @@
           img.onerror = async () => {
             img.onerror = null;
             if (!invoke || !game.appid) return img.remove();
+            const generation = coverGeneration;
             try {
               const res = await invoke("steam_library_cover", {
                 appid: Number(game.appid),
                 steamPath: readStorage("luaSteamPath", "") || null,
               });
-              if (!res?.bytes?.length || !img.isConnected) return img.remove();
+              if (!res?.bytes?.length) return img.remove();
               const blob = new Blob([new Uint8Array(res.bytes)], { type: res.mime || "image/jpeg" });
               const url = URL.createObjectURL(blob);
+              if (generation !== coverGeneration) {
+                URL.revokeObjectURL(url);
+                return img.remove();
+              }
+              state.coverCache.set(coverKey, url);
               state.coverUrls.push(url);
+              if (!img.isConnected) return;
               img.src = url;
             } catch (_) {
               img.remove();
@@ -694,7 +850,6 @@
         pathEl.title = game.gameDir;
         copy.append(title, meta, pathEl);
 
-        const badge = state.badges.get(game.gameDir);
         const badgeRow = document.createElement("div");
         badgeRow.className = "opti-card-badges";
         if (badge?.sceneFeedAvailable) {
@@ -747,6 +902,7 @@
       details.appendChild(grid);
       list.appendChild(details);
     }
+    applyLibraryFilter();
   }
 
   async function scanSteamLibrary() {
@@ -959,6 +1115,8 @@
   function hasXefgUpdate() {
     const latest = normModuleTag(state.xefgReleases[0]?.tag);
     if (!latest || !state.game?.xefgInstalled) return false;
+    const variant = state.game?.xefgVariant;
+    if (variant && variant !== "legacy" && variant !== state.xefgSource) return true;
     const installedVer = normModuleTag(state.game?.xefgVersion);
     if (!installedVer) return false;
     return installedVer !== latest;
@@ -1081,6 +1239,12 @@
     const pill = $("opti-xefg-update-pill");
     if (!trigger || !labelEl || !menu) return;
 
+    document.querySelectorAll("[data-opti-xefg-source]").forEach((button) => {
+      const active = button.dataset.optiXefgSource === state.xefgSource;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+
     const list = state.xefgReleases || [];
     const installed = Boolean(state.game?.xefgInstalled);
     const installedVer = state.game?.xefgVersion || "";
@@ -1149,7 +1313,7 @@
       else if (mfgDiff) mfgBtn.textContent = t(`Установить ${mfgSelectedTag}`, `Install ${mfgSelectedTag}`);
     }
     if (mfgStatus) {
-      const verNote = mfgInstalledVer ? ` (${mfgInstalledVer})` : "";
+      const verNote = mfgInstalledVer ? ` (${escapeHtml(mfgInstalledVer)})` : "";
       const asiFlag = state.config?.loadAsiPlugins === false ? "LoadAsiPlugins=false" : "LoadAsiPlugins=true";
       mfgStatus.innerHTML = mfgInstalled
         ? t(`Установлен <code>MFGUnlocker.asi</code>${verNote} · <code>${asiFlag}</code>.`, `Installed <code>MFGUnlocker.asi</code>${verNote} · <code>${asiFlag}</code>.`)
@@ -1160,14 +1324,21 @@
     const xefgStatus = $("opti-xefg-status");
     const xefgInstalled = Boolean(state.game?.xefgInstalled);
     const xefgInstalledVer = state.game?.xefgVersion || "";
+    const xefgVariant = state.game?.xefgVariant || null;
     const xefgSelectedTag = state.selectedXefgTag || state.xefgReleases[0]?.tag || "";
     const xefgUpdate = hasXefgUpdate();
+    const xefgVariantMismatch = Boolean(
+      xefgInstalled
+      && xefgVariant
+      && xefgVariant !== "legacy"
+      && xefgVariant !== state.xefgSource
+    );
     const xefgDiff = Boolean(
       xefgInstalled
       && normModuleTag(xefgInstalledVer)
       && normModuleTag(xefgSelectedTag)
       && normModuleTag(xefgSelectedTag) !== normModuleTag(xefgInstalledVer)
-    );
+    ) || xefgVariantMismatch;
 
     if (xefgBtn) {
       xefgBtn.disabled = state.operating || !state.selectedExe;
@@ -1175,14 +1346,34 @@
       xefgBtn.classList.toggle("hidden", !showAction);
       xefgBtn.classList.toggle("opti-btn-update", xefgInstalled && (xefgUpdate || xefgDiff));
       if (!xefgInstalled) xefgBtn.textContent = t("Установить DLL", "Install DLL");
+      else if (xefgVariantMismatch) xefgBtn.textContent = t(`Установить ${xefgSelectedTag}`, `Install ${xefgSelectedTag}`);
       else if (xefgUpdate && normModuleTag(xefgSelectedTag) === normModuleTag(state.xefgReleases[0]?.tag)) xefgBtn.textContent = t(`Обновить до ${xefgSelectedTag}`, `Update to ${xefgSelectedTag}`);
       else if (xefgDiff) xefgBtn.textContent = t(`Установить ${xefgSelectedTag}`, `Install ${xefgSelectedTag}`);
     }
     if (xefgStatus) {
-      const verNote = xefgInstalledVer ? ` (${xefgInstalledVer})` : "";
-      xefgStatus.innerHTML = xefgInstalled
-        ? t(`Установлен <code>dlssg_to_xefg_intel_is_better.dll</code>${verNote} и <code>optiscaler\\custom\\FakeMichau\\dlssg</code>.`, `Installed <code>dlssg_to_xefg_intel_is_better.dll</code>${verNote} and <code>optiscaler\\custom\\FakeMichau\\dlssg</code>.`)
-        : t("Ставит <code>dlssg_to_xefg_intel_is_better.dll</code> и <code>optiscaler\\custom\\FakeMichau\\dlssg</code>.", "Installs <code>dlssg_to_xefg_intel_is_better.dll</code> and <code>optiscaler\\custom\\FakeMichau\\dlssg</code>.");
+      const verNote = xefgInstalledVer ? ` (${escapeHtml(xefgInstalledVer)})` : "";
+      const selectedPath = escapeHtml(xefgInstallPath());
+      const selectedLabel = escapeHtml(xefgSourceLabel());
+      if (xefgInstalled) {
+        const installedPath = escapeHtml(xefgVariantPath(xefgVariant));
+        const installedLabel = xefgVariant === "valarck"
+          ? escapeHtml(xefgSourceLabel("valarck"))
+          : xefgVariant === "fakemichau"
+            ? escapeHtml(xefgSourceLabel("fakemichau"))
+            : t("прежняя версия", "legacy");
+        const switchNote = xefgVariantMismatch
+          ? t(` Выбран источник ${selectedLabel}: установка заменит файлы на <code>${selectedPath}</code>.`, ` Selected source ${selectedLabel}: installing will replace files with <code>${selectedPath}</code>.`)
+          : "";
+        xefgStatus.innerHTML = t(
+          `Установлен <code>dlssg_to_xefg_intel_is_better.dll</code>${verNote} · ${installedLabel} · <code>${installedPath}</code>.${switchNote}`,
+          `Installed <code>dlssg_to_xefg_intel_is_better.dll</code>${verNote} · ${installedLabel} · <code>${installedPath}</code>.${switchNote}`
+        );
+      } else {
+        xefgStatus.innerHTML = t(
+          `Ставит <code>dlssg_to_xefg_intel_is_better.dll</code> и <code>${selectedPath}</code> (${selectedLabel}).`,
+          `Installs <code>dlssg_to_xefg_intel_is_better.dll</code> and <code>${selectedPath}</code> (${selectedLabel}).`
+        );
+      }
     }
 
     const removeBtn = $("opti-fg-remove-btn");
@@ -1211,22 +1402,136 @@
     }
   }
 
+  let xefgLoadSeq = 0;
+
+  function setXefgSource(source) {
+    const next = xefgSourceKey(source);
+    if (next === state.xefgSource) return;
+    state.xefgSource = next;
+    writeStorage("optiXefgSource", next);
+    state.xefgReleases = [];
+    state.xefgReleasesLoaded = false;
+    state.xefgReleasesError = "";
+    state.selectedXefgTag = "";
+    renderXefgReleases();
+    loadXefgReleases(false);
+  }
+
   async function loadXefgReleases(refresh = false) {
-    if (!invoke || state.xefgReleasesLoading) return;
+    if (!invoke) return;
+    const seq = ++xefgLoadSeq;
+    const source = state.xefgSource;
     state.xefgReleasesLoading = true;
     state.xefgReleasesError = "";
     renderXefgReleases();
     try {
-      const res = await invoke("optiscaler_xefg_releases", { refresh });
+      const res = await invoke("optiscaler_xefg_releases", { refresh, source });
+      if (seq !== xefgLoadSeq) return;
       state.xefgReleases = Array.isArray(res?.releases) ? res.releases : [];
       state.xefgReleasesLoaded = true;
       state.xefgReleasesError = res?.stale && res?.error ? res.error : "";
     } catch (err) {
+      if (seq !== xefgLoadSeq) return;
       state.xefgReleasesError = errorText(err);
     } finally {
-      state.xefgReleasesLoading = false;
-      renderXefgReleases();
-      if (state.libraryScanned) renderLibrary();
+      if (seq === xefgLoadSeq) {
+        state.xefgReleasesLoading = false;
+        renderXefgReleases();
+        if (state.libraryScanned) renderLibrary();
+      }
+    }
+  }
+
+  let unityReleasesSeq = 0;
+
+  async function loadUnityReleases(refresh = false) {
+    if (!invoke) return;
+    const allLoaded = state.unityBridgeReleasesLoaded && state.unityMfgReleasesLoaded && state.unityXefgReleasesLoaded;
+    if (!refresh && allLoaded) {
+      renderUnityPack();
+      return;
+    }
+    if (state.unityBridgeReleasesLoading || state.unityMfgReleasesLoading || state.unityXefgReleasesLoading) return;
+    const seq = ++unityReleasesSeq;
+    state.unityBridgeReleasesLoading = true;
+    state.unityMfgReleasesLoading = true;
+    state.unityXefgReleasesLoading = true;
+    state.unityBridgeReleasesError = "";
+    state.unityMfgReleasesError = "";
+    state.unityXefgReleasesError = "";
+    renderUnityPack();
+    const [bridgeRes, mfgRes, xefgRes] = await Promise.allSettled([
+      invoke("optiscaler_bridge_releases", { refresh }),
+      invoke("optiscaler_mfg_releases", { refresh }),
+      invoke("optiscaler_xefg_releases", { refresh, source: "fakemichau" }),
+    ]);
+    if (seq !== unityReleasesSeq) return;
+    const apply = (res, listKey, loadedKey, errorKey) => {
+      if (res.status === "fulfilled") {
+        const data = res.value;
+        state[listKey] = Array.isArray(data?.releases) ? data.releases : [];
+        state[loadedKey] = true;
+        state[errorKey] = data?.stale && data?.error ? data.error : "";
+      } else {
+        state[errorKey] = errorText(res.reason);
+      }
+    };
+    apply(bridgeRes, "unityBridgeReleases", "unityBridgeReleasesLoaded", "unityBridgeReleasesError");
+    apply(mfgRes, "unityMfgReleases", "unityMfgReleasesLoaded", "unityMfgReleasesError");
+    apply(xefgRes, "unityXefgReleases", "unityXefgReleasesLoaded", "unityXefgReleasesError");
+    state.unityBridgeReleasesLoading = false;
+    state.unityMfgReleasesLoading = false;
+    state.unityXefgReleasesLoading = false;
+    const resolveTag = (list, selected) => (list.some((rel) => rel.tag === selected) ? selected : (list[0]?.tag || ""));
+    state.selectedUnityBridgeTag = resolveTag(state.unityBridgeReleases, state.selectedUnityBridgeTag);
+    state.selectedUnityMfgTag = resolveTag(state.unityMfgReleases, state.selectedUnityMfgTag);
+    state.selectedUnityXefgTag = resolveTag(state.unityXefgReleases, state.selectedUnityXefgTag);
+    writeStorage("optiUnityBridgeTag", state.selectedUnityBridgeTag);
+    writeStorage("optiUnityMfgTag", state.selectedUnityMfgTag);
+    writeStorage("optiUnityXefgTag", state.selectedUnityXefgTag);
+    renderUnityPack();
+  }
+
+  function renderUnityPack() {
+    const note = $("unity-pack-note");
+    const syncSelect = (id, list, selectedKey, loading, error) => {
+      const select = $(id);
+      if (!select) return;
+      select.replaceChildren();
+      if (!list.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = loading
+          ? t("Загрузка…", "Loading…")
+          : error
+            ? t("Ошибка загрузки версий (будет установлена последняя)", "Failed to load versions (latest will be installed)")
+            : t("Последняя версия", "Latest release");
+        select.appendChild(opt);
+        select.value = "";
+        select.disabled = true;
+        return;
+      }
+      list.forEach((rel) => {
+        const opt = document.createElement("option");
+        opt.value = rel.tag;
+        opt.textContent = formatReleaseLabel(rel);
+        select.appendChild(opt);
+      });
+      const resolved = list.some((rel) => rel.tag === state[selectedKey]) ? state[selectedKey] : list[0].tag;
+      state[selectedKey] = resolved;
+      select.value = resolved;
+      select.disabled = state.operating || state.inspecting;
+    };
+    syncSelect("unity-bridge-select", state.unityBridgeReleases, "selectedUnityBridgeTag", state.unityBridgeReleasesLoading, state.unityBridgeReleasesError);
+    syncSelect("unity-mfg-select", state.unityMfgReleases, "selectedUnityMfgTag", state.unityMfgReleasesLoading, state.unityMfgReleasesError);
+    syncSelect("unity-xefg-select", state.unityXefgReleases, "selectedUnityXefgTag", state.unityXefgReleasesLoading, state.unityXefgReleasesError);
+    if (note) {
+      const loading = state.unityBridgeReleasesLoading || state.unityMfgReleasesLoading || state.unityXefgReleasesLoading;
+      const hasError = Boolean(state.unityBridgeReleasesError || state.unityMfgReleasesError || state.unityXefgReleasesError);
+      let text = `Upscaler → DLSS-G → MFGUnlocker · ${t("Можно выбрать версии компонентов; по умолчанию используются последние.", "You can choose component versions; latest are used by default.")}`;
+      if (loading) text += ` · ${t("Загрузка версий компонентов Unity…", "Loading Unity component versions…")}`;
+      else if (hasError) text += ` · ${t("Список версий компонентов недоступен (будет установлена последняя)", "Component version list unavailable (latest will be installed)")}`;
+      note.textContent = text;
     }
   }
 
@@ -1469,6 +1774,7 @@
   function renderDetail() {
     const game = state.game;
     if (!game) return;
+    $("opti-workspace")?.classList.remove("opti-loading");
 
     const sceneInstalled = game.installedChannel === "scene-feed";
     const scene = game.profile ? game.profile === "scene-feed" : !isUnity() && (sceneInstalled || (!game.installed && game.sceneFeedAvailable));
@@ -1495,9 +1801,9 @@
           ? [t("Комплект установлен", "Bundle installed"), game.bridgeVersion && `Bridge ${game.bridgeVersion}`, game.mfgUnlockerVersion && `MFGUnlocker ${game.mfgUnlockerVersion}`, game.xefgVersion && `dlssg-to-xefg ${game.xefgVersion}`].filter(Boolean).join(" · ")
           : t("Все три компонента установятся вместе с OptiScaler.", "All three components will install with OptiScaler.");
       }
-      const unityNote = $("unity-pack-note");
-      if (unityNote) {
-        unityNote.textContent = `Upscaler → DLSS-G → MFGUnlocker · ${t("При установке загружаются последние версии компонентов.", "Installation downloads the latest component versions.")}`;
+      renderUnityPack();
+      if (!state.unityBridgeReleasesLoaded || !state.unityMfgReleasesLoaded || !state.unityXefgReleasesLoaded) {
+        loadUnityReleases(false);
       }
     }
 
@@ -1510,7 +1816,7 @@
       if (game.installed) {
         const ver = game.installedVersion ? ` ${game.installedVersion}` : "";
         const prx = game.installedProxy ? ` · ${game.installedProxy}` : "";
-        stateChip.textContent = t(`УСТАНОВЛЕН${ver}${prx}`, `INSTALLED${ver}${prx}`);
+        stateChip.textContent = `${t("УСТАНОВЛЕН", "INSTALLED")}${ver}${prx}`;
         stateChip.classList.add("installed");
       } else {
         stateChip.textContent = t("НЕ УСТАНОВЛЕН", "NOT INSTALLED");
@@ -1591,13 +1897,52 @@
     renderXefgReleases();
   }
 
+  let inspectToken = 0;
+
+  function pathBasename(path) {
+    return String(path || "").split(/[\\/]/).filter(Boolean).pop() || "";
+  }
+
+  // Панель настроек открывается сразу, не дожидаясь ответа optiscaler_inspect
+  function renderInspectLoading(path, displayName = "") {
+    const title = displayName || pathBasename(path) || String(path || "");
+    const titleEl = $("opti-game-title");
+    if (titleEl) titleEl.textContent = title;
+    const chip = $("opti-state-chip");
+    if (chip) {
+      chip.textContent = t("Проверяем…", "Checking…");
+      chip.classList.remove("installed");
+    }
+    const engine = $("opti-engine-value");
+    if (engine) engine.textContent = "…";
+    const exeCount = $("opti-exe-count");
+    if (exeCount) exeCount.textContent = "…";
+    $("opti-upscaler-tags")?.replaceChildren();
+    $("opti-uninstall-btn")?.classList.add("hidden");
+    const installBtn = $("opti-install-btn");
+    if (installBtn) installBtn.disabled = true;
+    const workspace = $("opti-workspace");
+    workspace?.classList.remove("scene-game", "unity-game");
+    workspace?.classList.add("opti-loading");
+    renderUnityPack();
+  }
+
   async function inspectGame(path, displayName = "", selectedExe = null) {
     if (!invoke || !path || state.inspecting || rr.busy) return;
+    const token = ++inspectToken;
+    const previousGame = state.game;
+    const previousExe = state.selectedExe;
+    const previousProxy = state.proxy;
+    const previousConfig = state.config;
+    const previousDetail = state.detail;
     state.inspecting = true;
     renderUpdateAllButton();
     reportBusy("opti-inspect", true);
+    setDetailMode(true);
+    renderInspectLoading(path, displayName);
     try {
       const result = await invoke("optiscaler_inspect", { path, selectedExe });
+      if (token !== inspectToken) return;
       if (displayName) result.gameName = displayName;
       state.game = result;
       if (result.installedChannel === "scene-feed") {
@@ -1632,6 +1977,7 @@
       if (isUnity() && !result.installed) {
         Object.assign(state.config, { fgInput: "upscaler", fgOutput: "dlssg", fgNvgx: "MFGUnlocker" });
       }
+      lastSavedConfigKey = configKey();
       setLogs([]);
       setDetailMode(true);
       renderDetail();
@@ -1640,10 +1986,27 @@
       if (!state.mfgReleasesLoaded) loadMfgReleases(false);
       if (!state.xefgReleasesLoaded) loadXefgReleases(false);
     } catch (err) {
+      if (token !== inspectToken) return;
+      if (previousGame) {
+        state.game = previousGame;
+        state.selectedExe = previousExe;
+        state.proxy = previousProxy;
+        state.config = previousConfig;
+        if (previousDetail) {
+          setDetailMode(true);
+          renderDetail();
+        } else {
+          setDetailMode(false);
+        }
+      } else {
+        state.game = null;
+        setDetailMode(false);
+      }
       toast(errorText(err), "error");
     } finally {
       state.inspecting = false;
       renderUpdateAllButton();
+      renderUnityPack();
       reportBusy("opti-inspect", false);
     }
   }
@@ -1652,17 +2015,15 @@
     const wrap = $("opti-progress-wrap");
     const textEl = $("opti-progress-text");
     const metaEl = $("opti-progress-meta");
-    const bar = $("opti-progress-bar");
+    const track = $("opti-progress-bar");
+    const fill = $("opti-progress-fill");
     if (!wrap) return;
     wrap.classList.toggle("hidden", !visible);
     $("opti-action-dock")?.classList.toggle("opti-busy", visible);
     if (!visible) return;
     if (textEl) textEl.textContent = text;
     if (metaEl) metaEl.textContent = meta;
-    if (bar) {
-      if (percent === null || percent === undefined) bar.removeAttribute("value");
-      else bar.value = Math.max(0, Math.min(100, percent));
-    }
+    setBarPercent(track, fill, percent);
   }
 
   function setOperatingUi(operating) {
@@ -1688,6 +2049,7 @@
     if (saveBtn) saveBtn.disabled = operating;
     renderPresetButtons();
     renderFgModulesControls();
+    renderUnityPack();
     renderCacheInfo();
     renderUpdateAllButton();
   }
@@ -1732,6 +2094,12 @@
           localArchivePath: state.localArchivePath || null,
           proxyDll: state.proxy,
           config: state.config,
+          digest: selectedRel?.digest || null,
+          ...(isUnity() ? {
+            unityBridgeVersion: state.selectedUnityBridgeTag || null,
+            unityMfgVersion: state.selectedUnityMfgTag || null,
+            unityXefgVersion: state.selectedUnityXefgTag || null,
+          } : {}),
         },
       });
       setProgress(false);
@@ -1786,6 +2154,7 @@
         version: selectedRel ? selectedRel.tag : null,
         assetName: selectedRel ? selectedRel.assetName : null,
         downloadUrl: selectedRel ? selectedRel.downloadUrl : null,
+        digest: selectedRel?.digest || null,
       });
       setProgress(false);
       setLogs(result?.logs || []);
@@ -1826,6 +2195,8 @@
         version: selectedRel ? selectedRel.tag : null,
         assetName: selectedRel ? selectedRel.assetName : null,
         downloadUrl: selectedRel ? selectedRel.downloadUrl : null,
+        source: state.xefgSource,
+        digest: selectedRel?.digest || null,
       });
       setProgress(false);
       setLogs(result?.logs || []);
@@ -1833,6 +2204,7 @@
       toast(result?.message || t("DLL установлена", "DLL installed"), "success");
       const prevName = state.game?.gameName || "";
       await inspectGame(state.game?.gameDir || state.selectedExe, prevName, state.selectedExe || null);
+      refreshBadgesAsync();
       refreshCacheInfo();
     } catch (err) {
       setProgress(false);
@@ -1883,7 +2255,6 @@
     setProgress(true, t("Применение быстрого профиля FG…", "Applying quick FG profile…"), "", null);
 
     try {
-      // 1. Проверяем наличие Nightly OptiScaler (или устанавливаем последний Nightly)
       if (!state.game?.installed || state.game?.installedChannel !== "nightly") {
         if (!state.releasesLoaded.nightly) {
           const relRes = await invoke("optiscaler_releases", { channel: "nightly", refresh: false });
@@ -1909,13 +2280,13 @@
             localArchivePath: state.localArchivePath || null,
             proxyDll: state.proxy,
             config: state.config,
+            digest: latestNightly?.digest || null,
           },
         });
         if (!state.localArchivePath && latestNightly) latestNightly.cached = true;
         if (optiRes?.logs?.length) logs.push(...optiRes.logs);
       }
 
-      // 2. Устанавливаем MFG Unlocker, если ещё не установлен
       if (!state.game?.mfgUnlockerInstalled) {
         if (!state.mfgReleasesLoaded) {
           const mfgRes = await invoke("optiscaler_mfg_releases", { refresh: false }).catch(() => null);
@@ -1930,15 +2301,17 @@
           version: mfgRel ? mfgRel.tag : null,
           assetName: mfgRel ? mfgRel.assetName : null,
           downloadUrl: mfgRel ? mfgRel.downloadUrl : null,
+          digest: mfgRel?.digest || null,
         });
         if (mfgRel) mfgRel.cached = true;
         if (mfgInstall?.logs?.length) logs.push(...mfgInstall.logs);
       }
 
-      // 3. Устанавливаем dlssg-to-xefg, если ещё не установлен
-      if (!state.game?.xefgInstalled) {
+      const xefgNeedsInstall = !state.game?.xefgInstalled
+        || Boolean(state.game?.xefgVariant && state.game.xefgVariant !== "legacy" && state.game.xefgVariant !== state.xefgSource);
+      if (xefgNeedsInstall) {
         if (!state.xefgReleasesLoaded) {
-          const xefgRes = await invoke("optiscaler_xefg_releases", { refresh: false }).catch(() => null);
+          const xefgRes = await invoke("optiscaler_xefg_releases", { refresh: false, source: state.xefgSource }).catch(() => null);
           if (xefgRes?.releases) {
             state.xefgReleases = xefgRes.releases;
             state.xefgReleasesLoaded = true;
@@ -1950,15 +2323,17 @@
           version: xefgRel ? xefgRel.tag : null,
           assetName: xefgRel ? xefgRel.assetName : null,
           downloadUrl: xefgRel ? xefgRel.downloadUrl : null,
+          source: state.xefgSource,
+          digest: xefgRel?.digest || null,
         });
         if (xefgRel) xefgRel.cached = true;
         if (xefgInstall?.logs?.length) logs.push(...xefgInstall.logs);
       }
 
-      // 4. Записываем итоговый профиль в OptiScaler.ini
       const saveRes = await invoke("optiscaler_save_config", {
         request: { exePath: state.selectedExe, config: state.config },
       });
+      lastSavedConfigKey = configKey();
       if (saveRes?.logs?.length) logs.push(...saveRes.logs);
 
       setProgress(false);
@@ -1988,6 +2363,11 @@
 
   let autosaveTimer = null;
   let badgeTimer = null;
+  let lastSavedConfigKey = "";
+
+  function configKey() {
+    return `${state.selectedExe || ""}\n${JSON.stringify(state.config)}`;
+  }
 
   function flashAutosaveBadge(text) {
     const badge = $("opti-autosave-badge");
@@ -2004,12 +2384,14 @@
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(async () => {
       if (!invoke || !state.game?.installed || !state.selectedExe || state.operating) return;
+      const key = configKey();
+      if (key === lastSavedConfigKey) return;
       try {
         await invoke("optiscaler_save_config", {
           request: { exePath: state.selectedExe, config: state.config },
         });
+        lastSavedConfigKey = key;
         flashAutosaveBadge(t("Сохранено", "Saved"));
-        // Синхронизируем текстовый редактор .ini без сброса фокуса и прокрутки
         const refreshed = await invoke("optiscaler_inspect", {
           path: state.game.gameDir || state.selectedExe,
           selectedExe: state.selectedExe || null,
@@ -2034,6 +2416,7 @@
         ? { exePath: state.selectedExe, rawIni: $("opti-raw-ini")?.value || "" }
         : { exePath: state.selectedExe, config: state.config };
       const result = await invoke("optiscaler_save_config", { request: payload });
+      if (!useRaw) lastSavedConfigKey = configKey();
       setLogs(result?.logs || []);
       toast(result?.message || t("Настройки сохранены", "Settings saved"), "success");
       const prevName = state.game?.gameName || "";
@@ -2154,6 +2537,7 @@
       const release = rr.releases[id];
       const card = document.createElement("section");
       card.className = "premium-panel opti-card rr-card";
+      card.dataset.rrTool = id;
       const add = (parent, tag, cls, label) => {
         const el = document.createElement(tag);
         el.className = cls;
@@ -2184,10 +2568,12 @@
       const controls = add(card, "div", "rr-actions", "");
       const install = add(controls, "button", "opti-action-btn", updated ? t("Установлена последняя версия", "Up to date") :
         row?.active ? t("Обновить", "Update") : t("Установить", "Install"));
+      install.dataset.rrAction = "install";
       install.disabled = !!(rr.busy || !row || !local?.rdna || !local.ready || conflict || row.foreign || !release?.tag || updated);
       install.onclick = () => applyTool(id, false);
       if (row?.version) {
         const remove = add(controls, "button", "uninstall-button", t("Удалить", "Remove"));
+        remove.dataset.rrAction = "remove";
         remove.disabled = rr.busy;
         remove.onclick = () => applyTool(id, true);
       }
@@ -2202,7 +2588,7 @@
     setOperatingUi(true);
     reportBusy("rr-tool", true);
     $("rr-message").textContent = remove ? t("Удаление…", "Removing…") : t("Проверяем последний релиз…", "Checking latest release…");
-    $("rr-bar").removeAttribute("value");
+    setBarPercent($("rr-bar"), $("rr-progress-fill"), null);
     $("rr-progress").classList.remove("hidden");
     $("rr-cancel").disabled = remove;
     renderTools();
@@ -2235,7 +2621,11 @@
     $("scene-install")?.addEventListener("click", installScene);
     $("opti-library-scan")?.addEventListener("click", scanSteamLibrary);
     $("opti-cache-clear")?.addEventListener("click", clearCache);
-    $("opti-library-search")?.addEventListener("input", renderLibrary);
+    let librarySearchTimer = null;
+    $("opti-library-search")?.addEventListener("input", () => {
+      clearTimeout(librarySearchTimer);
+      librarySearchTimer = setTimeout(applyLibraryFilter, 160);
+    });
     const steamPlugin = $("opti-steam-plugin");
     if (steamPlugin) {
       let pluginState = { installed: false, legacyFound: false, legacyName: "" };
@@ -2398,7 +2788,10 @@
       }
     });
 
-    $("opti-back")?.addEventListener("click", () => setDetailMode(false));
+    $("opti-back")?.addEventListener("click", () => {
+      inspectToken += 1;
+      setDetailMode(false);
+    });
     $("opti-rescan-button")?.addEventListener("click", () => {
       if (state.game?.gameDir) inspectGame(state.game.gameDir, state.game.gameName);
     });
@@ -2468,6 +2861,9 @@
     });
 
     $("opti-xefg-refresh")?.addEventListener("click", () => loadXefgReleases(true));
+    document.querySelectorAll("[data-opti-xefg-source]").forEach((button) => {
+      button.addEventListener("click", () => setXefgSource(button.dataset.optiXefgSource));
+    });
     $("opti-xefg-trigger")?.addEventListener("click", (e) => {
       e.stopPropagation();
       const wrap = $("opti-xefg-dropdown");
@@ -2514,6 +2910,17 @@
       renderProxies();
     });
 
+    const bindUnitySelect = (id, key, storageKey) => {
+      $(id)?.addEventListener("change", (e) => {
+        state[key] = e.target.value || "";
+        writeStorage(storageKey, state[key]);
+        renderUnityPack();
+      });
+    };
+    bindUnitySelect("unity-bridge-select", "selectedUnityBridgeTag", "optiUnityBridgeTag");
+    bindUnitySelect("unity-mfg-select", "selectedUnityMfgTag", "optiUnityMfgTag");
+    bindUnitySelect("unity-xefg-select", "selectedUnityXefgTag", "optiUnityXefgTag");
+
     $("opti-spoofing")?.addEventListener("change", (e) => {
       state.config.spoofing = e.target.value;
       scheduleAutosaveConfig();
@@ -2558,29 +2965,28 @@
       listen("optiscaler:progress", ({ payload }) => {
         if (!state.operating || !payload) return;
         const { phase, message, downloaded, total, percent, speedBps } = payload;
+        const pct = progressPercent(phase, downloaded, total, percent);
         if (rr.busy) {
           $("rr-message").textContent = message || t("Загрузка…", "Downloading…");
-          if (phase === "download" && total > 0) {
-            $("rr-bar").value = percent;
-            $("rr-message").textContent += " · " + Math.round(percent) + "%";
-          } else $("rr-bar").removeAttribute("value");
+          setBarPercent($("rr-bar"), $("rr-progress-fill"), pct);
+          if (pct !== null) $("rr-message").textContent += " · " + Math.round(pct) + "%";
           $("rr-cancel").disabled = phase === "install";
           return;
         }
         if (state.batchUpdating) {
           const prefix = state.batchPrefix ? `${state.batchPrefix}: ` : "";
-          if (phase === "download" && total > 0) {
+          if (pct !== null) {
             const speedMb = speedBps > 0 ? ` · ${(speedBps / (1024 * 1024)).toFixed(1)} MB/s` : "";
-            setBatchProgress(true, `${prefix}${message || t("Загрузка…", "Downloading…")}`, `${Math.round(percent)}%${speedMb}`, percent);
+            setBatchProgress(true, `${prefix}${message || t("Загрузка…", "Downloading…")}`, `${Math.round(pct)}%${speedMb}`, pct);
           } else if (message) {
             setBatchProgress(true, `${prefix}${message}`, "", null);
           }
           return;
         }
-        if (phase === "download" && total > 0) {
+        if (pct !== null) {
           const speedMb = speedBps > 0 ? ` · ${(speedBps / (1024 * 1024)).toFixed(1)} MB/s` : "";
-          const meta = `${formatSize(downloaded)} / ${formatSize(total)} (${Math.round(percent)}%)${speedMb}`;
-          setProgress(true, message || t("Загрузка OptiScaler…", "Downloading OptiScaler…"), meta, percent);
+          const meta = `${formatSize(downloaded)} / ${formatSize(total)} (${Math.round(pct)}%)${speedMb}`;
+          setProgress(true, message || t("Загрузка OptiScaler…", "Downloading OptiScaler…"), meta, pct);
         } else if (phase === "download" && downloaded > 0) {
           const speedMb = speedBps > 0 ? ` · ${(speedBps / (1024 * 1024)).toFixed(1)} MB/s` : "";
           setProgress(true, message || t("Загрузка OptiScaler…", "Downloading OptiScaler…"), `${formatSize(downloaded)}${speedMb}`, null);

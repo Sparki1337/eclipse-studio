@@ -757,12 +757,25 @@ fn remove_service(name: &str, backup: &Path) -> Result<(), String> {
     )?;
     let mut stop = crate::process_util::hidden_command("sc.exe");
     stop.args(["stop", name]);
-    let _ = stop.output();
+    match stop.output() {
+        Ok(output) if output.status.success() => {}
+        Ok(output) => eprintln!(
+            "Античит: sc stop {name} завершился с кодом {:?}",
+            output.status.code()
+        ),
+        Err(error) => eprintln!("Античит: не удалось остановить службу {name}: {error}"),
+    }
     let mut delete = crate::process_util::hidden_command("sc.exe");
     delete.args(["delete", name]);
     let output = delete
         .output()
         .map_err(|error| format!("не удалось удалить службу {name}: {error}"))?;
+    if !output.status.success() {
+        eprintln!(
+            "Античит: sc delete {name} завершился с кодом {:?}",
+            output.status.code()
+        );
+    }
     if output.status.success() || !registry_key_exists(&registry_path) {
         Ok(())
     } else {
@@ -782,15 +795,42 @@ fn remove_registry(path: &str, backup: &Path, index: usize) -> Result<(), String
         export_registry(path, &export, view)?;
         let mut command = crate::process_util::hidden_command("reg.exe");
         command.args(["delete", path, "/f", &format!("/reg:{view}")]);
-        command
+        let output = command
             .output()
             .map_err(|error| format!("не удалось удалить запись {path}: {error}"))?;
+        if !output.status.success() {
+            eprintln!(
+                "Античит: reg delete {path} (/reg:{view}) завершился с кодом {:?}",
+                output.status.code()
+            );
+        }
     }
     if !registry_key_exists(path) {
         Ok(())
     } else {
         Err(format!("запись реестра не удалена: {path}"))
     }
+}
+
+fn validate_reg_export(data: &[u8]) -> Result<(), String> {
+    let text = if data.starts_with(&[0xFF, 0xFE]) {
+        let units = data[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect::<Vec<_>>();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(data).into_owned()
+    };
+    let trimmed = text.trim_start_matches('\u{feff}').trim_start();
+    let has_header = trimmed.starts_with("Windows Registry Editor Version 5.00")
+        || trimmed.starts_with("REGEDIT4");
+    if !has_header || !text.contains('[') {
+        return Err("Экспорт реестра пуст или повреждён".into());
+    }
+    Ok(())
 }
 
 fn export_registry_raw(path: &str, destination: &Path, view: &str) -> Result<(), String> {
@@ -808,6 +848,7 @@ fn export_registry_raw(path: &str, destination: &Path, view: &str) -> Result<(),
     if data.len() < 20 {
         return Err("Экспорт реестра пуст или повреждён".into());
     }
+    validate_reg_export(&data)?;
     fs::File::open(destination)
         .and_then(|f| f.sync_all())
         .map_err(|e| e.to_string())?;

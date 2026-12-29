@@ -43,8 +43,7 @@ pub(crate) async fn vbs_disable(
     .map_err(|error| format!("Отключение VBS было прервано: {error}"))?
 }
 
-// Подготовка защит Windows для запуска Hypervisor без VBS/HVCI.
-// Не включает тестовый режим, DSE и меню выбора загрузки.
+// Подготовка защит Windows для Hypervisor без Test Signing, DSE и меню загрузки
 #[tauri::command]
 pub(crate) async fn hv_disable_protections(
     app: AppHandle,
@@ -160,16 +159,20 @@ pub(crate) async fn vbs_set_protection(
 }
 
 #[tauri::command]
-pub(crate) fn vbs_restart(app: AppHandle) -> Result<(), String> {
-    crate::jobs::run(
-        &[crate::jobs::system_resource(&app)],
-        "Перезапуск Windows",
-        || {
-            run_command("shutdown.exe", &["/r", "/t", "0"])
-                .map(|_| ())
-                .map_err(|error| format!("Не удалось перезапустить Windows: {error}"))
-        },
-    )?
+pub(crate) async fn vbs_restart(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::jobs::run(
+            &[crate::jobs::system_resource(&app)],
+            "Перезапуск Windows",
+            || {
+                run_command("shutdown.exe", &["/r", "/t", "0"])
+                    .map(|_| ())
+                    .map_err(|error| format!("Не удалось перезапустить Windows: {error}"))
+            },
+        )?
+    })
+    .await
+    .map_err(|error| format!("Перезапуск Windows прерван: {error}"))?
 }
 
 // Подготовка снятия аппаратной блокировки UEFI через SecConfig.efi

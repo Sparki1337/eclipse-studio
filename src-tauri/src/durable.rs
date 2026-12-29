@@ -125,6 +125,19 @@ pub fn copy(source: &Path, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Быстрая атомарная копия для staging и некритичных операций без SHA-256 и sync_all.
+/// Для сохранений и резервных копий используйте `copy`.
+pub fn copy_fast(source: &Path, target: &Path) -> Result<(), String> {
+    let parent = target
+        .parent()
+        .ok_or("У файла нет родительского каталога")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let temporary = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    fs::copy(source, temporary.path())
+        .map_err(|e| format!("Не удалось подготовить копию {}: {e}", source.display()))?;
+    replace(temporary.path(), target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,6 +186,19 @@ mod tests {
         assert_ne!(hash_file(&a).unwrap(), hash_file(&b).unwrap());
         copy(&a, &b).unwrap();
         assert_eq!(hash_file(&a).unwrap(), hash_file(&b).unwrap());
+    }
+    #[test]
+    fn fast_copy_replaces_target_without_temp_leftovers() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("source.bin");
+        let target = temp.path().join("target.bin");
+        fs::write(&source, b"new-content").unwrap();
+        fs::write(&target, b"old").unwrap();
+        copy_fast(&source, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new-content");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2);
+        assert!(copy_fast(&temp.path().join("missing"), &target).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"new-content");
     }
     #[test]
     fn replacement_does_not_delete_target_on_error() {

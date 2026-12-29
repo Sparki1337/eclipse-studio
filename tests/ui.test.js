@@ -56,6 +56,7 @@ async function reload(page) {
   await page.evaluate(() => window.cgsStorage?.flush());
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.ready === "true");
+  await page.locator("#app-splash").waitFor({ state: "hidden", timeout: 12000 }).catch(() => {});
 }
 
 const calls = (page, name) => page.evaluate((n) => window.__mockCalls.filter((c) => !n || c.command === n), name);
@@ -110,10 +111,10 @@ async function run() {
     assert(missing.length === 0, "Не зарегистрированы: " + missing.join(", "));
   });
 
-  await test("Запуск без ошибок JS, версия 11.1.0", async () => {
+  await test("Запуск без ошибок JS, версия 12.0.0", async () => {
     const { page, context, errors } = await open();
     const version = await page.textContent(".titlebar-version");
-    assert(version.trim() === "11.1.0", "версия " + version);
+    assert(version.trim() === "12.0.0", "версия " + version);
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });
@@ -154,7 +155,7 @@ async function run() {
     assert((await calls(page, "update_launch_ready")).length === 0, "старый экземпляр подтвердил чужой запуск");
   });
   await test("Админ-запуск: переданный и проверяемый после обновления процессы не перезапускаются", async () => {
-    for (const extra of [{ elevatedHandoff: true }, { launchOutcome: { success: true, message: "Обновление подтверждено", version: "11.1.0" } }]) {
+    for (const extra of [{ elevatedHandoff: true }, { launchOutcome: { success: true, message: "Обновление подтверждено", version: "12.0.0" } }]) {
       const { page, context } = await open({ mock: { admin: false, ...extra } });
       assert(await page.evaluate(() => window.__startupAdminAttempts || 0) === 0, "создан повторный процесс при передаче/проверке обновления");
       assert((await calls(page, "update_launch_ready")).length === 1, "не выполнен обычный handshake обновления");
@@ -350,7 +351,7 @@ async function run() {
       assert(state.active && state.visible && state.nav, `раздел ${view} не открылся`);
       assert(state.animated, `в разделе ${view} нет анимации появления`);
     }
-    await page.waitForTimeout(800);
+    await page.waitForFunction(() => document.querySelectorAll(".motion-rise").length === 0, null, { timeout: 4000 });
     const leftovers = await page.locator(".motion-rise").count();
     assert(leftovers === 0, "классы анимации не снимаются");
     assert(errors.length === 0, errors.join("\n"));
@@ -366,7 +367,7 @@ async function run() {
       assert(await page.evaluate(() => document.documentElement.dataset.theme) === theme, "тема " + theme);
     }
     await page.click('[data-theme-option="forest"]');
-    await reload(page); await page.waitForTimeout(300);
+    await reload(page);
     assert(await page.evaluate(() => document.documentElement.dataset.theme) === "forest", "тема не сохранилась");
     assert(await page.locator('[data-theme-option="forest"].active').count() === 1, "активная тема не отмечена");
     await context.close();
@@ -392,7 +393,7 @@ async function run() {
       colors.add(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()));
     }
     assert(colors.size === accents.length, `уникальных цветов ${colors.size} из ${accents.length}`);
-    await reload(page); await page.waitForTimeout(300);
+    await reload(page);
     assert(await page.evaluate(() => window.cgsStorage.getItem("accent")) === accents.at(-1), "акцент не сохранился");
     await context.close();
   });
@@ -401,10 +402,10 @@ async function run() {
     const { page, context } = await open({ view: "settings", storage: { "cgs-compact": "0" } });
     const before = await page.evaluate(() => document.querySelector(".nav-item").getBoundingClientRect().height);
     await page.click("label.pref-row:has(#compact-mode)");
-    await page.waitForTimeout(450); // У пунктов меню плавная анимация размера
+    await page.waitForFunction((before) => document.querySelector(".nav-item").getBoundingClientRect().height < before, before);
     const after = await page.evaluate(() => document.querySelector(".nav-item").getBoundingClientRect().height);
     assert(after < before, `высота пункта меню ${before} → ${after}`);
-    await reload(page); await page.waitForTimeout(300);
+    await reload(page);
     assert(await page.evaluate(() => document.documentElement.classList.contains("compact")), "не сохранился");
     assert(await page.isChecked("#compact-mode"), "переключатель не отмечен");
     await context.close();
@@ -423,7 +424,7 @@ async function run() {
     await page.locator("#font-scale").fill("85");
     await page.locator("#font-scale").dispatchEvent("input");
     assert((await page.textContent("#font-scale-value")).trim() === "85%", "подпись ползунка");
-    await reload(page); await page.waitForTimeout(300);
+    await reload(page);
     assert(await page.evaluate(() => window.cgsStorage.getItem("cgs-font-scale")) === "85", "не сохранился");
     // Возвращаем масштаб 120% обратно
     await page.locator("#font-scale").fill("120");
@@ -435,7 +436,7 @@ async function run() {
   for (const [compact, font] of [["0", "100"], ["1", "100"], ["1", "120"], ["1", "140"], ["0", "140"]]) {
     await test(`Иконки меню не исчезают и ничего не вылезает (компакт=${compact}, шрифт=${font}%)`, async () => {
       const { page, context } = await open({ storage: { "cgs-compact": compact, "cgs-font-scale": font } });
-      await page.waitForTimeout(600); // Дождаться окончания анимации появления иконок
+      await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.id.startsWith("cgs-")), null, { timeout: 4000 });
       const report = await page.evaluate(() => {
         const icons = [...document.querySelectorAll(".nav-item > svg")].map((svg) => ({
           view: svg.parentElement.dataset.view, width: svg.getBoundingClientRect().width,
@@ -460,20 +461,20 @@ async function run() {
     const initial = await width();
     const box = await page.locator("#sidebar-resizer").boundingBox();
     const x = box.x + box.width / 2;
-    await page.mouse.move(x, 400); await page.mouse.down(); await page.mouse.move(x + 80, 400, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400);
+    await page.mouse.move(x, 400); await page.mouse.down(); await page.mouse.move(x + 80, 400, { steps: 6 }); await page.mouse.up(); await page.waitForFunction((w) => Math.abs(document.querySelector(".sidebar").getBoundingClientRect().width - w) <= 2, initial + 80);
     const dragged = await width();
     assert(Math.abs(dragged - (initial + 80)) <= 2, `ширина ${initial} → ${dragged}`);
-    await page.mouse.move(x + 80, 400); await page.mouse.down(); await page.mouse.move(x + 900, 400, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400);
+    await page.mouse.move(x + 80, 400); await page.mouse.down(); await page.mouse.move(x + 900, 400, { steps: 6 }); await page.mouse.up(); await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().width === 380);
     assert(await width() === 380, "максимум не соблюдается: " + await width());
     const box2 = await page.locator("#sidebar-resizer").boundingBox();
-    await page.mouse.move(box2.x + 4, 400); await page.mouse.down(); await page.mouse.move(10, 400, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400);
+    await page.mouse.move(box2.x + 4, 400); await page.mouse.down(); await page.mouse.move(10, 400, { steps: 6 }); await page.mouse.up(); await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().width === 84);
     // Минимум равен ширине рейки из дизайна «Корона» (84px), раньше был 180px
     assert(await width() === 84, "минимум не соблюдается: " + await width());
-    await reload(page); await page.waitForTimeout(300);
+    await reload(page);
     assert(await width() === 84, "позиция не сохранилась");
-    await page.focus("#sidebar-resizer"); await page.keyboard.press("ArrowRight"); await page.waitForTimeout(400);
+    await page.focus("#sidebar-resizer"); await page.keyboard.press("ArrowRight"); await page.waitForFunction(() => document.querySelector(".sidebar").getBoundingClientRect().width === 94);
     assert(await width() === 94, "клавиатура: " + await width());
-    await page.dblclick("#sidebar-resizer"); await page.waitForTimeout(400);
+    await page.dblclick("#sidebar-resizer"); await page.waitForFunction((w) => Math.abs(document.querySelector(".sidebar").getBoundingClientRect().width - w) <= 1, initial);
     assert(Math.abs(await width() - initial) <= 1, "сброс не вернул ширину");
     assert(await page.evaluate(() => window.cgsStorage.getItem("cgs-sidebar-width")) === null, "сброс не очистил настройку");
     await context.close();
@@ -485,7 +486,7 @@ async function run() {
     assert(JSON.stringify(labels) === JSON.stringify(["Телеграм разработчика", "Телеграм создателя форка", "Наш Telegram", "Наш Discord"]), labels.join(" | "));
     await page.click("#open-telegram-hub");
     for (const id of ["#hub-channel-personal", "#hub-channel-fork", "#hub-channel-community", "#hub-channel-discord"]) await page.click(id);
-    await page.waitForTimeout(100);
+    await page.waitForFunction(() => window.__mockCalls.filter((c) => c.command === "open_external").length >= 4);
     const urls = (await calls(page, "open_external")).map((c) => c.args.url);
     for (const url of ["https://t.me/crocodilehub2", "https://t.me/gde_sparki", "https://t.me/piratestationn", "https://discord.gg/Vwp5DAnFG"]) assert(urls.includes(url), "нет вызова " + url);
     await context.close();
@@ -495,7 +496,7 @@ async function run() {
     const { page, context } = await open();
     // Кнопка Telegram исключена из области перетаскивания окна
     await page.click("#open-telegram-hub");
-    await page.waitForTimeout(80);
+    await page.waitForSelector("#telegram-hub-backdrop:not(.hidden)");
     assert((await calls(page, "start_dragging_window")).length === 0, "нажатие на Telegram запускает перетаскивание окна");
     assert(await page.isVisible("#telegram-hub-backdrop"), "хаб Telegram не открылся");
     await page.click("#telegram-hub-close");
@@ -507,10 +508,10 @@ async function run() {
   await test("Сервис манифестов: ссылки на Ryuu и HubCap", async () => {
     const { page, context } = await open({ view: "settings" });
     await page.click('[data-settings-tab="modules"]');
-    await page.waitForTimeout(50);
+    await page.waitForSelector("#settings-panel-modules.active");
     await page.click('[data-external-url="https://generator.ryuu.lol/"]');
     await page.click('[data-external-url="https://hubcapmanifest.com/"]');
-    await page.waitForTimeout(100);
+    await page.waitForFunction(() => window.__mockCalls.filter((c) => c.command === "open_external").length >= 2);
     const urls = (await calls(page, "open_external")).map((c) => c.args.url);
     assert(urls.includes("https://generator.ryuu.lol/") && urls.includes("https://hubcapmanifest.com/"), urls.join(", "));
     await context.close();
@@ -519,23 +520,23 @@ async function run() {
   await test("Папка загрузки: по умолчанию, выбор, открытие, сброс, передача в загрузку", async () => {
     const { page, context, errors } = await open({ view: "settings" });
     await page.click('[data-settings-tab="storage"]');
-    await page.waitForTimeout(150);
+    await page.waitForSelector("#settings-panel-storage.active");
     assert((await page.textContent("#download-dir-path")).includes("Downloads"), "путь по умолчанию не показан");
     assert(await page.isHidden("#download-dir-reset"), "сброс виден без своей папки");
-    await page.click("#download-dir-pick"); await page.waitForTimeout(100);
+    await page.click("#download-dir-pick"); await page.waitForFunction(() => document.querySelector("#download-dir-path")?.textContent.trim() === "D:\\Cracks");
     assert((await page.textContent("#download-dir-path")).trim() === "D:\\Cracks", "выбранный путь не показан");
     assert((await page.textContent("#download-dir-kind")).trim() === "Своя папка", "метка");
-    await page.click("#download-dir-open"); await page.waitForTimeout(100);
+    await page.click("#download-dir-open"); await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "files_open_download_dir"));
     const open_ = await calls(page, "files_open_download_dir");
     assert(open_.at(-1)?.args.path === "D:\\Cracks", "открытие: " + JSON.stringify(open_));
     await page.evaluate(() => { const box = document.querySelector("#files-auto-install"); if (box.checked) { box.checked = false; box.dispatchEvent(new Event("change", {bubbles:true})); } });
-    await page.click('.nav-item[data-view="files"]'); await page.waitForTimeout(300);
-    await page.click('.file-download[data-files-url="https://example.com/r0.zip"]'); await page.waitForTimeout(200);
+    await page.click('.nav-item[data-view="files"]'); await page.waitForSelector("#view-files.active #files-grid .file-card");
+    await page.click('.file-download[data-files-url="https://example.com/r0.zip"]'); await page.waitForFunction(() => (document.querySelector("#files-status")?.textContent || "").includes("«Cracks»"));
     const dl = await calls(page, "files_download");
     assert(dl.at(-1)?.args.targetDir === "D:\\Cracks", "targetDir: " + JSON.stringify(dl.at(-1)));
     assert((await page.textContent("#files-status")).includes("«Cracks»"), "статус: " + await page.textContent("#files-status"));
     await page.click('.nav-item[data-view="settings"]');
-    await page.click("#download-dir-reset"); await page.waitForTimeout(100);
+    await page.click("#download-dir-reset"); await page.waitForFunction(() => window.cgsStorage.getItem("filesDownloadDir") === null);
     assert(await page.evaluate(() => window.cgsStorage.getItem("filesDownloadDir")) === null, "сброс");
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
@@ -544,9 +545,9 @@ async function run() {
   await test("Старый бэкенд без новых команд: нет ошибок «not found», работает запасной выбор", async () => {
     const { page, context } = await open({ view: "settings", mock: { missing: ["files_pick_download_dir", "files_open_download_dir", "files_default_download_dir"] } });
     await page.click('[data-settings-tab="storage"]');
-    await page.click("#download-dir-pick"); await page.waitForTimeout(150);
+    await page.click("#download-dir-pick"); await page.waitForFunction(() => document.querySelector("#download-dir-path")?.textContent.trim() === "D:\\Games\\Picked");
     assert((await page.textContent("#download-dir-path")).trim() === "D:\\Games\\Picked", "запасной диалог не сработал");
-    await page.click("#download-dir-open"); await page.waitForTimeout(150);
+    await page.click("#download-dir-open"); await page.waitForFunction(() => (document.querySelector("#toast-stack")?.textContent || "").includes("src-tauri"));
     const toasts = await page.$$eval(".toast", (t) => t.map((x) => x.textContent));
     assert(!toasts.some((t) => /not found/i.test(t)), "сырые ошибки: " + toasts.join(" | "));
     assert(toasts.some((t) => t.includes("src-tauri")), "нет подсказки о пересборке: " + toasts.join(" | "));
@@ -555,24 +556,24 @@ async function run() {
 
   await test("Закреплённые кряки сворачиваются и состояние сохраняется", async () => {
     const { page, context } = await open({ view: "files" });
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => document.querySelector("#files-featured-count")?.textContent.trim() === "2");
     assert((await page.textContent("#files-featured-count")).trim() === "2", "счётчик");
-    await page.click("#files-featured-toggle"); await page.waitForTimeout(1000);
+    await page.click("#files-featured-toggle"); await page.waitForFunction(() => document.querySelector("#files-featured")?.classList.contains("collapsed") && document.querySelector("#files-featured-body").getBoundingClientRect().height < 2);
     assert(await page.evaluate(() => document.querySelector("#files-featured").classList.contains("collapsed")), "не свернулось");
     assert(await page.getAttribute("#files-featured-toggle", "aria-expanded") === "false", "aria");
     const h = await page.evaluate(() => document.querySelector("#files-featured-body").getBoundingClientRect().height);
     assert(h < 2, "высота свёрнутого блока " + h);
-    await reload(page); await page.waitForTimeout(400);
+    await reload(page);
     assert(await page.evaluate(() => document.querySelector("#files-featured").classList.contains("collapsed")), "не сохранилось");
     assert((await page.textContent("#files-featured-label")).trim() === "Показать", "подпись");
-    await page.click("#files-featured-toggle"); await page.waitForTimeout(400);
+    await page.click("#files-featured-toggle"); await page.waitForFunction(() => document.querySelector("#files-featured-body").getBoundingClientRect().height > 100);
     assert(await page.evaluate(() => document.querySelector("#files-featured-body").getBoundingClientRect().height) > 100, "не развернулось");
     await context.close();
   });
 
   await test("Фоновое обновление каталога не перезапускает анимацию карточек", async () => {
     const { page, context } = await open({ view: "files" });
-    await page.waitForTimeout(1200);
+    await page.waitForSelector("#files-grid .file-card");
     let restarted = 0;
     await page.exposeFunction("__restart", () => { restarted += 1; });
     await page.evaluate(() => new MutationObserver((r) => r.forEach((m) => { if (m.target.classList?.contains("motion-rise")) window.__restart(); }))
@@ -595,7 +596,7 @@ async function run() {
   await test("Блок ключа HubCap появляется на вкладке модулей", async () => {
     const { page, context } = await open({ view: "settings" });
     await page.click('[data-settings-tab="modules"]');
-    await page.click('.svc-option[data-service="hubcap"]'); await page.waitForTimeout(30);
+    await page.click('.svc-option[data-service="hubcap"]'); await page.waitForSelector("#svc-key-block:not(.hidden)");
     assert(await page.isVisible("#svc-key-block"), "блок ключа не показан");
     await context.close();
   });
@@ -604,9 +605,9 @@ async function run() {
     const { page, context } = await open({ view: "settings" });
     await page.click("label.pref-row:has(#motion-mode)");
     assert(await page.evaluate(() => document.documentElement.classList.contains("no-motion")), "не отключились");
-    await page.click('.nav-item[data-view="home"]'); await page.waitForTimeout(50);
+    await page.click('.nav-item[data-view="home"]'); await page.waitForSelector("#view-home.active");
     assert(await page.locator(".motion-rise").count() === 0, "анимации идут при отключённой настройке");
-    await reload(page); await page.waitForTimeout(300);
+    await reload(page);
     assert(await page.evaluate(() => document.documentElement.classList.contains("no-motion")), "не сохранилось");
     await context.close();
   });
@@ -629,7 +630,7 @@ async function run() {
       }, view);
       assert(dimensions.width < 1 && dimensions.height < 1, `${view}: анимация меняет размеры`);
     }
-    await page.waitForTimeout(850);
+    await page.waitForFunction(() => !document.getAnimations().some(animation => animation.id.startsWith("cgs-")), null, { timeout: 4000 });
     assert(await page.evaluate(() => !document.getAnimations().some(animation => animation.id.startsWith("cgs-"))), "переходы не завершились");
     assert(errors.length === 0, errors.join("\n"));
   });
@@ -660,11 +661,11 @@ async function run() {
     const runs = () => page.evaluate(() => window.__motionRecords.filter(record => record.element.id === "collapse-language").length);
     assert(await runs() === 0, "скрытая секция анимировалась при открытии");
     await target.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(450);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(await runs() === 0, "секция анимировалась при прокрутке вниз");
     await page.locator("#collapse-theme").scrollIntoViewIfNeeded();
     await target.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(120);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(await runs() === 0, "секция мигает при повторной прокрутке");
   });
 
@@ -675,7 +676,7 @@ async function run() {
     await page.waitForFunction(() => window.__motionRecords.some(record => record.element.id === "save-location-count" && record.animation.id === "cgs-value"));
     const count = await page.evaluate(() => window.__motionRecords.length);
     await page.evaluate(() => { document.querySelector("#save-location-count").textContent = "42"; });
-    await page.waitForTimeout(80);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(await page.evaluate(() => window.__motionRecords.length) === count, "неизменный счётчик мигает");
     assert((await page.textContent("#save-location-count")) === "42", "анимация подменяет данные");
   });
@@ -685,7 +686,7 @@ async function run() {
     assert(await page.evaluate(() => document.documentElement.classList.contains("no-motion")), "системная настройка проигнорирована");
     assert(await page.isChecked("#motion-mode"), "системное событие изменило переключатель предпочтения");
     await page.click('.nav-item[data-view="lua"]');
-    await page.waitForTimeout(50);
+    await page.waitForSelector("#view-lua.active");
     assert(await page.evaluate(() => !document.getAnimations().some(animation => animation.id.startsWith("cgs-"))), "переходы работают при уменьшении движения");
     const durations = await page.evaluate(() => [...document.querySelectorAll("button,.premium-panel,input,.switch i")].filter(element => element.getClientRects().length).flatMap(element => getComputedStyle(element).transitionDuration.split(",").map(parseFloat)));
     assert(durations.every(duration => duration <= 0.000001), "тема не отключает свои переходы");
@@ -708,7 +709,7 @@ async function run() {
     const details = page.locator("#collapse-theme");
     const overflow = await details.evaluate(element => element.style.overflow);
     await details.locator("summary").click();
-    await page.waitForTimeout(45);
+    await page.waitForFunction(() => document.getAnimations().some((animation) => animation.id === "cgs-accordion"));
     assert(await page.evaluate(() => document.getAnimations().some(animation => animation.id === "cgs-accordion")), "сворачивание без перехода");
     await details.locator("summary").evaluate(element => element.click());
     await page.evaluate(() => window.cgsMotion.applyMotion(false));
@@ -767,7 +768,7 @@ async function run() {
 
   await test("Английский язык: новые строки переведены", async () => {
     const { page, context } = await open({ view: "settings" });
-    await page.click('[data-language="en"]'); await page.waitForTimeout(150);
+    await page.click('[data-language="en"]'); await page.waitForFunction(() => document.body.innerText.includes("Compact mode"));
     const text = await page.evaluate(() => document.body.innerText);
     for (const value of ["Compact mode", "Font size", "Interface animations"]) assert(text.includes(value), "нет перевода: " + value);
     await page.click('[data-settings-tab="storage"]');
@@ -778,7 +779,7 @@ async function run() {
     const homeTab = await page.innerText("#settings-panel-home");
     for (const value of ["Open at startup", "Home blocks", "Module cards", "Rows per list"]) assert(homeTab.includes(value), "нет перевода: " + value);
     await page.click('[data-settings-tab="interface"]');
-    await page.click('[data-language="ru"]'); await page.waitForTimeout(150);
+    await page.click('[data-language="ru"]'); await page.waitForFunction(() => document.body.innerText.includes("Компактный режим"));
     assert((await page.evaluate(() => document.body.innerText)).includes("Компактный режим"), "возврат на русский");
     await context.close();
   });
@@ -830,7 +831,7 @@ async function run() {
       await equal(".save-selection-actions.equal-button-group");
       await page.click('.nav-item[data-view="lua"]');
       await page.click("#lua-tab-settings");
-      await page.waitForTimeout(180);
+      await page.waitForSelector("#lua-settings:not([hidden])");
       await equal(".manifest-loader-panel .manifest-loader-actions");
       await page.click('.nav-item[data-view="settings"]');
       await page.click('[data-settings-tab="modules"]');
@@ -858,7 +859,7 @@ async function run() {
         btn.classList.add("game-running");
         btn.querySelector("span:last-child").textContent = "Игра запущена";
       });
-      await page.waitForTimeout(60);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
       const panelAfter = await page.locator(".hv-selected-panel").boundingBox();
       const actionsAfter = await page.locator(".hv-selected-actions").boundingBox();
@@ -953,7 +954,7 @@ async function run() {
   await test("Окно 960×640 (минимальный размер): без ошибок во всех разделах", async () => {
     const { page, context, errors } = await open({ viewport: { width: 960, height: 640 }, storage: { "cgs-compact": "1", "cgs-font-scale": "120" } });
     for (const view of ["home", "fix", "saves", "dlc", "lua", "hypervisor", "files", "utilities", "optiscaler", "settings"]) {
-      await page.click(`.nav-item[data-view="${view}"]`); await page.waitForTimeout(80);
+      await page.click(`.nav-item[data-view="${view}"]`); await page.waitForFunction((v) => document.querySelector(`[data-view-panel="${v}"]`)?.classList.contains("active"), view);
       const wide = await page.evaluate(() => document.querySelector(".main-area").scrollWidth - document.querySelector(".main-area").clientWidth);
       assert(wide <= 1, `${view}: горизонтальная прокрутка ${wide}px`);
     }
@@ -1146,7 +1147,7 @@ async function run() {
     assert((await calls(page,"files_cancel_download")).length===0,"пауза вызывает отмену");
     await page.evaluate(()=>cgsStorage.flush());await reload(page);await page.waitForFunction(()=>document.documentElement.dataset.ready==="true");
     await page.waitForSelector('[data-files-action="resume"][data-files-url="https://example.com/r0.zip"]');
-    await page.click('[data-files-action="cancel"][data-files-url="https://example.com/r0.zip"]');await page.waitForTimeout(100);
+    await page.click('[data-files-action="cancel"][data-files-url="https://example.com/r0.zip"]');await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "files_discard_download"));
     assert((await calls(page,"files_discard_download")).length===1,"удаление сохранённых сегментов не вызвано");
   });
   await test("Ключ немедленно сохраняется перед API-вызовом, но не передаётся в API аргументах", async () => {
@@ -1380,7 +1381,7 @@ async function run() {
       await page.evaluate(() => window.cgsStorage.flush());
       await page.goto(PAGE);
       await page.waitForFunction(() => document.documentElement.dataset.ready === "true");
-      await page.waitForTimeout(150);
+      await page.waitForFunction(() => document.querySelector("[data-view-panel].active"));
       return page.evaluate(() => document.querySelector("[data-view-panel].active")?.dataset.viewPanel + ":" + (document.querySelector("[data-hv-tab].active")?.dataset.hvTab || ""));
     };
     assert(await page.inputValue("#start-view") === "home", "по умолчанию должна открываться главная");
@@ -1405,7 +1406,7 @@ async function run() {
     const rows = () => page.$$eval("#home-recent-games .home-item", (items) => items.length);
     const active = () => page.evaluate(() => document.querySelector("[data-view-panel].active")?.dataset.viewPanel);
     assert(await rows() === 4, "по умолчанию в списке не 4 строки");
-    await page.click("#home-customize"); await page.waitForTimeout(150);
+    await page.click("#home-customize"); await page.waitForSelector("#settings-panel-home.active");
     assert(await active() === "settings" && await page.isVisible("#settings-panel-home"), "кнопка не открыла вкладку «Главная и запуск»");
     const wide = await page.evaluate(() => document.querySelector(".main-area").scrollWidth - document.querySelector(".main-area").clientWidth);
     assert(wide <= 1, `горизонтальная прокрутка вкладки ${wide}px`);
@@ -1413,7 +1414,7 @@ async function run() {
     for (let i = 0; i < 4; i++) await page.click('.home-block-row[data-block="attention"] .order-up');
     await page.click('.home-module-chip[data-module="dlc"]');
     await page.click('[data-home-rows="6"]');
-    await reload(page); await page.waitForTimeout(300);
+    await reload(page);
     await page.click('.nav-item[data-view="home"]');
     const layout = await page.evaluate(() => {
       const root = document.querySelector("#view-home .home-layout");
@@ -1433,7 +1434,7 @@ async function run() {
     await page.click("#home-restore-dismissed");
     await page.click('.nav-item[data-view="home"]');
     assert((await page.textContent("#home-pending-jobs")).includes("job-hidden"), "скрытая запись не вернулась");
-    await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+    await page.setViewportSize({ width: 1440, height: 900 }); await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(await page.isVisible("#home-pending-jobs .home-item-id"), "номер операции не виден в широком окне");
     await page.click('.nav-item[data-view="settings"]');
     await page.click("label.pref-row:has(#home-show-ids)");
@@ -1468,16 +1469,16 @@ async function run() {
     await context.close();
   });
   await test("Лимит HubCap не запрашивается и не попадает на главную, когда выбран Ryuu", async () => {
-    const idle=async page=>{await page.waitForFunction(()=>window.__mockCalls.some(c=>c.command==="check_for_update"),null,{timeout:9000});await page.waitForTimeout(700);};
+    const idle=async page=>{await page.waitForFunction(()=>window.__mockCalls.some(c=>c.command==="check_for_update"),null,{timeout:9000});await page.waitForFunction(()=>window.__mockCalls.some(c=>c.command==="luatools_check_loader_updates"),null,{timeout:9000});};
     const {page}=await open({storage:{hubcapKey:"saved-test-secret",manifestService:"ryuu"}});await idle(page);
     assert((await calls(page,'hubcap_usage')).length===0,"лимит HubCap запрошен при выбранном Ryuu");
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent("cgs:request",{detail:{id:"bg-hubcap",command:"hubcap_usage",status:"failed",message:"Неверный ключ HubCap"}})));
     assert(!/hubcap/i.test(await page.textContent('#home-attention')),"фоновая ошибка HubCap попала в «Требует внимания»");
-    const hub=await open({storage:{hubcapKey:"saved-test-secret",manifestService:"hubcap"}});await idle(hub.page);
+    const hub=await open({storage:{hubcapKey:"saved-test-secret",manifestService:"hubcap"}});await idle(hub.page);await hub.page.waitForFunction(()=>window.__mockCalls.some(c=>c.command==="hubcap_usage"));
     assert((await calls(hub.page,'hubcap_usage')).length>0,"при выбранном HubCap лимит не обновляется");
   });
   await test("Открытие статуса не изменяет Steam в фоне", async () => {
-    const {page}=await open({view:'lua'});await page.waitForTimeout(4300);
+    const {page}=await open({view:'lua'});await page.waitForFunction(()=>window.__mockCalls.some(c=>c.command==="luatools_status"));await page.waitForTimeout(500);
     assert((await calls(page,'luatools_restore_manifests')).length===0,"диагностика выполняет фоновое восстановление");
   });
   await test("Предупреждения старого формата не превращаются в полный успех", async () => {
@@ -1743,7 +1744,7 @@ async function run() {
   });
   await test("VBS 2.0.1: фокус вне вкладки VBS не запускает фоновое сканирование", async () => {
     const {page} = await open({view:"home"});
-    await page.evaluate(()=>window.dispatchEvent(new Event('focus'))); await page.waitForTimeout(150);
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus'))); await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert((await calls(page,"vbs_scan")).length === 0, "лишний опрос вне вкладки");
   });
   await test("VBS 2.0.1: скрытая главная панель не сканируется, возврат в неё обновляет статус", async () => {
@@ -1753,7 +1754,7 @@ async function run() {
     await page.waitForSelector('#view-home.active'); await page.waitForTimeout(2150);
     const before = (await calls(page,"vbs_scan")).length;
     await page.evaluate(data=>{window.__CGS_MOCK_CONFIG__.vbs=data;window.dispatchEvent(new Event('focus'));}, externalVbs());
-    await page.waitForTimeout(150);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert((await calls(page,"vbs_scan")).length === before, "фоновый опрос скрытой панели VBS");
     await page.click('.nav-item[data-view="hypervisor"]');
     await page.waitForSelector('#vbs-external-card:not(.hidden)');
@@ -1987,6 +1988,7 @@ async function run() {
     await page.waitForSelector("#cgs-search:not([hidden])");
     assert(await page.evaluate(() => document.activeElement?.id === "cgs-search-input"), "поле поиска не получило фокус");
     await page.keyboard.type("громкость");
+    await page.waitForFunction(() => document.querySelector("#cgs-search-list .k-search-item.active .k-search-title")?.textContent.includes("громкость"));
     const first = await page.textContent("#cgs-search-list .k-search-item.active .k-search-title");
     assert(first.includes("громкость"), `первый результат: ${first}`);
     await page.keyboard.press("Enter");
@@ -2004,6 +2006,7 @@ async function run() {
     const {page} = await open({storage:{"cgs-collapse-collapse-search":"0"}});
     await page.click("#titlebar-search");
     await page.keyboard.type("fynbxbns"); // «античиты», набранные в английской раскладке
+    await page.waitForFunction(() => !document.querySelector("#cgs-search-note")?.classList.contains("hidden"));
     assert(await page.isVisible("#cgs-search-note"), "нет подсказки об исправленной раскладке");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector('[data-hv-tab="anticheat"]')?.classList.contains("active"));
@@ -2015,6 +2018,7 @@ async function run() {
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.press("Control+KeyA");
     await page.keyboard.type("нетакогопункта");
+    await page.waitForSelector("#cgs-search-list .k-search-empty");
     assert(await page.isVisible("#cgs-search-list .k-search-empty"), "нет сообщения «Ничего не найдено»");
   });
   await test("Быстрый поиск: своё сочетание и отключение сохраняются", async () => {
@@ -2036,7 +2040,6 @@ async function run() {
     await page.keyboard.press("Alt+KeyS");
     assert(!(await page.evaluate(() => window.cgsSearch.isOpen)), "выключенный поиск открывается сочетанием");
     await reload(page);
-    await page.waitForTimeout(450);
     assert(await page.isHidden("#titlebar-search"), "после перезапуска поиск снова включён");
     assert(!(await page.isChecked("#search-enabled")), "переключатель не отражает сохранённое значение");
   });
@@ -2045,7 +2048,7 @@ async function run() {
     await page.evaluate(() => window.cgsI18n.setLanguage("en"));
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.type("theme");
-    await page.waitForTimeout(60);
+    await page.waitForFunction(() => /Color theme/i.test(document.querySelector("#cgs-search-list .k-search-item.active .k-search-title")?.textContent || ""));
     const text = await page.textContent("#cgs-search .k-search-panel");
     assert(text.includes("Color theme") && !/[А-Яа-яЁё]/u.test(text), `в палитре остался русский текст: ${text}`);
   });
@@ -2054,6 +2057,7 @@ async function run() {
     const {page, errors} = await open({storage:{recentGames: JSON.stringify(games)}});
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.type("cyber");
+    await page.waitForFunction(() => document.querySelector("#cgs-search-list .k-search-item.active .k-search-title")?.textContent === "Cyber Quest");
     const game = await page.textContent("#cgs-search-list .k-search-item.active .k-search-title");
     assert(game === "Cyber Quest", `первым найдена не недавняя игра: ${game}`);
     await page.keyboard.press("Enter");
@@ -2061,6 +2065,7 @@ async function run() {
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.press("Control+KeyA");
     await page.keyboard.type("#pinned two");
+    await page.waitForFunction(() => !document.querySelector("#cgs-search-scope")?.classList.contains("hidden"));
     assert(await page.isVisible("#cgs-search-scope"), "префикс # не показал область поиска");
     assert((await page.inputValue("#cgs-search-input")) === "pinned two", "префикс остался в поле");
     await page.waitForFunction(() => document.querySelector("#cgs-search-list .k-search-item.active .k-search-title")?.textContent === "Pinned Game Two");
@@ -2074,6 +2079,7 @@ async function run() {
     const {page, errors} = await open();
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.type(">перезапуск стим");
+    await page.waitForFunction(() => document.querySelector("#cgs-search-list .k-search-item.active .k-search-title")?.textContent === "Перезапустить Steam");
     assert((await page.textContent("#cgs-search-list .k-search-item.active .k-search-title")) === "Перезапустить Steam", "действие не найдено");
     assert(await page.isVisible("#cgs-search-list .k-search-item.active .k-search-badge.danger"), "опасное действие не помечено");
     await page.keyboard.press("Enter");
@@ -2096,6 +2102,7 @@ async function run() {
     const before = await page.isChecked("#audio-master-toggle");
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.type("включить звуковые эффекты");
+    await page.waitForSelector("#cgs-search-list .k-search-item.active .k-search-switch");
     const state = () => page.getAttribute("#cgs-search-list .k-search-item.active .k-search-switch", "data-on");
     assert((await state()) === (before ? "1" : "0"), "переключатель в палитре не показывает текущее значение");
     await page.keyboard.press("Enter");
@@ -2125,14 +2132,17 @@ async function run() {
     const {page} = await open();
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.type("hvci");
+    await page.waitForFunction(() => [...document.querySelectorAll("#cgs-search-list .k-search-title")].some((e) => e.textContent.includes("VBS")));
     const titles = await page.$$eval("#cgs-search-list .k-search-title", (els) => els.slice(0, 4).map((e) => e.textContent));
     assert(titles.some((t) => t.includes("VBS")), `синоним hvci не нашёл VBS: ${titles}`);
     await page.keyboard.press("Control+KeyA");
     await page.keyboard.type("антчиты");
+    await page.waitForFunction(() => /Античит/.test(document.querySelector("#cgs-search-list .k-search-item.active .k-search-title")?.textContent || ""));
     const typo = await page.textContent("#cgs-search-list .k-search-item.active .k-search-title");
     assert(/Античит/.test(typo), `опечатка не исправлена: ${typo}`);
     await page.keyboard.press("Control+KeyA");
     await page.keyboard.type("@звук");
+    await page.waitForFunction(() => document.querySelector("#cgs-search-scope")?.textContent === "Настройки");
     assert((await page.textContent("#cgs-search-scope")) === "Настройки", "нет чипа области «Настройки»");
     const kinds = await page.$$eval("#cgs-search-list .k-search-badge", (els) => [...new Set(els.map((e) => e.textContent))]);
     assert(kinds.every((k) => ["Параметр", "Группа", "Вариант"].includes(k)), `с префиксом @ найдено лишнее: ${kinds}`);
@@ -2145,6 +2155,7 @@ async function run() {
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.press("Control+KeyA");
     await page.keyboard.press("Backspace");
+    await page.waitForFunction(() => document.querySelector("#cgs-search-list .k-search-group")?.textContent === "Недавние");
     const groups = await page.$$eval("#cgs-search-list .k-search-group", (els) => els.map((e) => e.textContent));
     const first = await page.textContent("#cgs-search-list .k-search-item .k-search-title");
     assert(groups[0] === "Недавние" && first.includes("громкость"), `нет недавних: ${groups} / ${first}`);
@@ -2154,6 +2165,7 @@ async function run() {
     const before = await page.isChecked("#audio-master-toggle");
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.type("включить звуковые эффекты");
+    await page.waitForSelector("#cgs-search-list .k-search-item.active .k-search-switch");
     await page.keyboard.press("Alt+Enter");
     assert(await page.isVisible("#cgs-search-list .k-search-item.binding"), "нет режима записи сочетания");
     await page.keyboard.press("Control+KeyC");
@@ -2167,12 +2179,11 @@ async function run() {
     assert((await page.isChecked("#audio-master-toggle")) === !before, "сочетание не переключает настройку");
     assert((await page.$$("#search-binds-list .search-bind")).length === 1, "сочетание не появилось в настройках");
     await reload(page);
-    await page.waitForTimeout(450);
     assert((await page.$$("#search-binds-list .search-bind")).length === 1, "сочетание пропало после перезапуска");
     await page.click("#search-binds-list .search-bind-remove");
     assert(await page.isVisible("#search-binds-list .search-binds-empty"), "сочетание не удалено");
     await page.keyboard.press("Alt+Shift+KeyJ");
-    await page.waitForTimeout(100);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert((await page.isChecked("#audio-master-toggle")) === !before, "удалённое сочетание всё ещё работает");
     assert(errors.length === 0, errors.join("\n"));
   });
@@ -2220,7 +2231,7 @@ async function run() {
   // Расположение панелей: ожидание конца плавного перехода и геометрия элементов
   const dockSettled = async (page) => {
     await page.waitForFunction(() => !/k-dock-transition|k-rail-returning|k-search-returning/.test(document.documentElement.className));
-    await page.waitForTimeout(80);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   };
   const rectOf = (page, selector) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; }, selector);
   const emptyRailPoint = (page) => page.evaluate(() => {
@@ -2291,7 +2302,6 @@ async function run() {
     assert(search.right <= actions.x && search.right > 1000, "строка поиска не справа");
 
     await reload(page);
-    await page.waitForTimeout(450);
     const after = await html();
     assert(/sidebar-dock-bottom/.test(after) && /sidebar-horizontal/.test(after) && /search-dock-right/.test(after), "после перезапуска положение не восстановлено: " + after);
     assert(await page.getAttribute('[data-sidebar-dock="bottom"]', "aria-pressed") === "true", "после перезапуска в настройках не отмечено «Снизу»");
@@ -2329,7 +2339,7 @@ async function run() {
     const home = await rectOf(page, '.sidebar .nav-item[data-view="home"]');
     const fix = await rectOf(page, '.sidebar .nav-item[data-view="fix"]');
     await dragMouse(page, { x: home.x + home.w / 2, y: home.y + home.h / 2 }, { x: fix.right - 4, y: home.y + home.h / 2 });
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => JSON.parse(window.cgsStorage.getItem("cgs-sidebar-order") || "[]")[0] === "fix");
     const order = await page.evaluate(() => JSON.parse(window.cgsStorage.getItem("cgs-sidebar-order") || "[]"));
     assert(order[0] === "fix" && order[1] === "home", "пункты горизонтальной рейки не переставились: " + order.slice(0, 3).join(","));
 
@@ -2356,7 +2366,7 @@ async function run() {
     assert((await page.textContent("#lc-status")).includes("Выберите папку"), "нет подсказки выбрать папку");
     // Отмена выбора папки не включает режим
     await page.click("#lc-enabled");
-    await page.waitForTimeout(80);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(!(await page.isChecked("#lc-enabled")), "переключатель включился без папки");
     assert((await calls(page, "local_cloud_set")).length === 0, "режим применён без папки");
     // Выбранная папка показывается до включения
@@ -2383,7 +2393,7 @@ async function run() {
     assert(await page.isVisible("#lc-help") && await page.getAttribute("#lc-info", "aria-expanded") === "true", "справка не раскрылась");
     // Перевод на английский без кириллицы
     await page.evaluate(() => window.cgsI18n.setLanguage("en"));
-    await page.waitForTimeout(120);
+    await page.waitForFunction(() => !/[А-Яа-яЁё]/.test(document.querySelector("#local-cloud-panel")?.innerText || ""));
     const english = await page.innerText("#local-cloud-panel");
     assert(!/[А-Яа-яЁё]/.test(english), "в панели осталась кириллица: " + english);
     assert(english.includes("Local Cloud") && english.includes("Steam did not exit within 30 seconds"), "нет перевода панели");
@@ -2443,7 +2453,7 @@ async function run() {
     assert(await page.isChecked("#lc-enabled"), "режим локального облака сбросился");
     // Английский язык: в окне не должно остаться кириллицы
     await page.evaluate(() => window.cgsI18n.setLanguage("en"));
-    await page.waitForTimeout(150);
+    await page.waitForFunction(() => !/[А-Яа-яЁё]/.test(document.querySelector("#lc-update-backdrop")?.innerText || ""));
     assert(!/[А-Яа-яЁё]/.test(await page.innerText("#lc-update-backdrop")), "в окне обновления осталась кириллица");
     assert(errors.length === 0, errors.join("\n"));
   });
@@ -2475,7 +2485,7 @@ async function run() {
     assert(!(await page.isChecked("#sp-enabled")), "переключатель остался включённым");
     // Перевод на английский без кириллицы
     await page.evaluate(() => window.cgsI18n.setLanguage("en"));
-    await page.waitForTimeout(150);
+    await page.waitForFunction(() => !/[А-Яа-яЁё]/.test(document.querySelector("#steam-patch-panel")?.innerText || ""));
     const english = await page.innerText("#steam-patch-panel");
     assert(!/[А-Яа-яЁё]/.test(english), "в панели патча осталась кириллица: " + english);
     assert(english.includes("0 bytes / no connection fix"), "нет перевода панели патча");
@@ -2535,6 +2545,7 @@ async function run() {
     const firstTitle = () => page.textContent("#cgs-search-list .k-search-item.active .k-search-title");
     await page.keyboard.press("Control+KeyK");
     await page.keyboard.type("облако");
+    await page.waitForFunction(() => document.querySelector("#cgs-search-list .k-search-item.active .k-search-title")?.textContent === "Локальное облако");
     assert((await firstTitle()) === "Локальное облако", "первым найдено не локальное облако");
     assert((await page.textContent("#cgs-search-list .k-search-item.active .k-search-badge")) === "Блок", "облако найдено не как блок страницы");
     if (SHOTS) await page.locator("#cgs-search .k-search-panel").screenshot({ path: path.join(SHOTS, "local-cloud-search.png") });
@@ -2547,7 +2558,7 @@ async function run() {
       await page.keyboard.press("Control+KeyK");
       await page.keyboard.press("Control+KeyA");
       await page.keyboard.type(query);
-      await page.waitForTimeout(60);
+      await page.waitForFunction((expected) => document.querySelector("#cgs-search-list .k-search-item.active .k-search-title")?.textContent === expected, expected);
       assert((await firstTitle()) === expected, `запрос «${query}» не нашёл ${expected}`);
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => !window.cgsSearch.isOpen);
@@ -2556,7 +2567,7 @@ async function run() {
   });
 
   const UPDATE_RELEASE = {
-    available: true, currentVersion: "11.1.0", latestVersion: "9.1.0", title: "Eclipse Studio 9.1.0",
+    available: true, currentVersion: "12.0.0", latestVersion: "9.1.0", title: "Eclipse Studio 9.1.0",
     notes: "## Что нового\n- Локальное облако\n- Обновление с перезапуском",
     releaseUrl: "https://github.com/Sparki1337/eclipse-studio/releases/tag/v9.1.0",
     installerUrl: null, portableUrl: "https://github.com/Sparki1337/eclipse-studio/releases/download/v9.1.0/EclipseStudio.exe",
@@ -2591,7 +2602,8 @@ async function run() {
     assert(!inert.titlebar, "кнопки окна заблокированы");
     // Процент, объём и скорость загрузки
     await page.evaluate(() => window.__mockEmit("cgs-update-progress", { phase: "downloading", downloaded: 5242880, total: 10485760, percent: 50, attempt: 0, message: "" }));
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => document.querySelector("#app-update-percent").textContent === "50%");
+    await page.waitForTimeout(120);
     await page.evaluate(() => window.__mockEmit("cgs-update-progress", { phase: "downloading", downloaded: 6291456, total: 10485760, percent: 60, attempt: 0, message: "" }));
     await page.waitForFunction(() => document.querySelector("#app-update-percent").textContent === "60%");
     const detail = await page.textContent("#app-update-detail");
@@ -2653,7 +2665,7 @@ async function run() {
     // Перезагрузка окна в том же запуске не расходует откладывание
     await reload(page);
     await page.waitForFunction(() => window.__mockCalls.some(c => c.command === "check_for_update"), null, { timeout: 9000 });
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() => (document.querySelector("#update-status")?.textContent || "").includes("Доступна версия"));
     assert(await page.isHidden("#app-update-backdrop"), "окно показано после откладывания");
     assert(await page.evaluate(() => cgsStorage.getItem("cgs-update-snooze-launches")) === "5", "перезагрузка израсходовала запуск");
     // Ручная проверка показывает окно даже при откладывании
@@ -2667,16 +2679,16 @@ async function run() {
     const { page, errors } = await open({
       view: "settings",
       storage: { "cgs-update-snooze-launches": "5", "cgs-language": "en" },
-      mock: updateMock({ sessionId: "launch-2", launchOutcome: { success: true, message: "Eclipse Studio обновлён до версии 11.1.0.", version: "11.1.0" } }),
+      mock: updateMock({ sessionId: "launch-2", launchOutcome: { success: true, message: "Eclipse Studio обновлён до версии 12.0.0.", version: "12.0.0" } }),
     });
-    await page.waitForFunction(() => document.querySelector("#toast-stack").textContent.includes("Eclipse Studio has been updated to version 11.1.0."));
+    await page.waitForFunction(() => document.querySelector("#toast-stack").textContent.includes("Eclipse Studio has been updated to version 12.0.0."));
     // Успешная установка сбрасывает откладывание, поэтому новое окно показывается сразу
     await dialogOpen(page);
     assert(await page.evaluate(() => cgsStorage.getItem("cgs-update-snooze-launches")) === null, "откладывание не сброшено после успешной установки");
     assert(errors.length === 0, errors.join("\n"));
     const second = await open({ view: "settings", storage: { "cgs-update-snooze-launches": "5" }, mock: updateMock({ sessionId: "launch-3" }) });
     await second.page.waitForFunction(() => window.__mockCalls.some(c => c.command === "check_for_update"), null, { timeout: 9000 });
-    await second.page.waitForTimeout(500);
+    await second.page.waitForFunction(() => (document.querySelector("#update-status")?.textContent || "").includes("Доступна версия"));
     assert(await second.page.isHidden("#app-update-backdrop"), "окно показано во время откладывания");
     assert(await second.page.evaluate(() => cgsStorage.getItem("cgs-update-snooze-launches")) === "4", "новый запуск не уменьшил счётчик");
   });
@@ -3041,7 +3053,7 @@ async function run() {
     const first = (await calls(page, "luatools_status")).length;
     await page.click('[data-view="home"]');
     await page.click('[data-view="lua"]');
-    await page.waitForTimeout(250);
+    await page.waitForSelector("#view-lua.active");
     const after = (await calls(page, "luatools_status")).length;
     assert(after === first, `вкладка пересчитала статус заново: ${first} → ${after}`);
     assert((await page.$$("#lua-games .lua-game")).length === 1, "список пропал при возврате");
@@ -3064,7 +3076,7 @@ async function run() {
     await page.evaluate(() => { window.__firstCard = document.querySelector("#lua-games .lua-game"); });
     await page.click("#lua-refresh-button");
     await page.waitForFunction(() => window.__mockCalls.filter((call) => call.command === "luatools_status").length >= 2);
-    await page.waitForTimeout(150);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(await page.evaluate(() => window.__firstCard === document.querySelector("#lua-games .lua-game")), "карточка пересобрана с нуля");
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
@@ -3086,7 +3098,7 @@ async function run() {
       } },
     });
     await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 1);
-    await page.waitForTimeout(200);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert((await calls(page, "luatools_names")).length === 0, "названия запрошены повторно");
     assert((await page.textContent("#lua-games .lua-game-name strong")).trim() === "ELDEN RING", "название не применилось");
     assert(errors.length === 0, errors.join("\n"));
@@ -3095,19 +3107,49 @@ async function run() {
 
   // Обложка подставляется, когда URL пришёл из Steam уже после отрисовки карточки
   await test("Eclipse Manifest: обложка подставляется из Steam", async () => {
+    const appid = "1245620";
     const header = "https://cdn.example.com/steam/header.jpg";
+    const capsule = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
     const { page, context, errors } = await open({ view: "lua", mock: { responses: {
       luatools_status: {
         steamPath: "C:\\Steam",
         externalCount: 0,
-        games: [{ appid: "1245620", enabled: true, status: "ready", external: false }],
+        games: [{ appid, enabled: true, status: "ready", external: false }],
       },
-      luatools_names: { "1245620": "ELDEN RING" },
-      luatools_headers: { "1245620": header },
+      luatools_names: { [appid]: "ELDEN RING" },
+      luatools_headers: { [appid]: header },
+      luatools_game_detail: { appid, name: "ELDEN RING", header, inLua: [], missing: [] },
     }}});
+    await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 1);
+    // В сетке сначала загружается портретная капсула Steam
+    await page.waitForFunction((expected) => document.querySelector("#lua-games .lua-game-cover img")?.getAttribute("src") === expected, capsule);
+    await page.waitForFunction(() => document.querySelector("#lua-games .lua-game-cover")?.classList.contains("loaded"));
+    assert(await page.evaluate(() => document.querySelector("#lua-games .lua-game-cover")?.dataset.coverKind === "capsule"), "в сетке не отмечена капсула");
+    // В списке используется горизонтальный header
+    await page.click("#lua-view-list");
+    await page.waitForFunction(() => document.querySelector("#lua-games")?.classList.contains("view-list"));
+    await page.waitForFunction((expected) => document.querySelector("#lua-games .lua-game-cover img")?.getAttribute("src") === expected, header);
+    await page.waitForFunction(() => document.querySelector("#lua-games .lua-game-cover")?.classList.contains("loaded"));
+    assert(await page.evaluate(() => document.querySelector("#lua-games .lua-game-cover")?.dataset.coverKind === "header"), "в списке не отмечен header");
+    // Возврат в сетку снова показывает капсулу
+    await page.click("#lua-view-grid");
+    await page.waitForFunction(() => !document.querySelector("#lua-games")?.classList.contains("view-list"));
+    await page.waitForFunction((expected) => document.querySelector("#lua-games .lua-game-cover img")?.getAttribute("src") === expected, capsule);
+    await page.waitForFunction(() => document.querySelector("#lua-games .lua-game-cover")?.classList.contains("loaded"));
+    // Детальная модалка использует горизонтальный баннер
+    await page.click(`#lua-games .lua-game[data-appid="${appid}"] .lua-action-details`);
+    await page.waitForSelector("#lua-detail-backdrop:not(.hidden)");
+    await page.waitForFunction((expected) => document.querySelector("#lua-detail-banner")?.getAttribute("src") === expected, header);
+    await page.waitForFunction(() => document.querySelector("#lua-detail-banner")?.parentElement?.classList.contains("loaded"));
+    await page.click("#lua-detail-close");
+    await page.waitForFunction(() => document.querySelector("#lua-detail-backdrop")?.classList.contains("hidden"));
+    // Если капсула недоступна, в сетке остаётся fallback на header
+    await page.route(/library_600x900\.jpg/, (route) => route.fulfill({ status: 200, contentType: "text/plain", body: "not an image" }));
+    await reload(page);
     await page.waitForFunction(() => document.querySelectorAll("#lua-games .lua-game").length === 1);
     await page.waitForFunction((expected) => document.querySelector("#lua-games .lua-game-cover img")?.getAttribute("src") === expected, header);
     await page.waitForFunction(() => document.querySelector("#lua-games .lua-game-cover")?.classList.contains("loaded"));
+    assert(await page.evaluate(() => document.querySelector("#lua-games .lua-game-cover")?.dataset.coverKind === "header"), "fallback на header не сработал");
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });
@@ -3116,6 +3158,25 @@ async function run() {
     const { page, context, errors } = await open({ view: "optiscaler" });
     await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game").length === 1);
     assert((await page.textContent("#opti-library-count")).trim() === "1", "не найден счётчик игр OptiScaler");
+
+    // Кнопка «Открыть» должна заполнять строку пути по высоте, как «Выбрать»
+    const scanGeometry = await page.evaluate(() => {
+      const entry = document.querySelector("#view-optiscaler .path-entry");
+      const scan = document.querySelector("#opti-scan-button");
+      const browse = document.querySelector("#opti-browse-button");
+      const e = entry.getBoundingClientRect();
+      const s = scan.getBoundingClientRect();
+      const b = browse.getBoundingClientRect();
+      return {
+        entryH: Math.round(e.height),
+        scanH: Math.round(s.height),
+        browseH: Math.round(b.height),
+        inside: s.top >= e.top - 0.5 && s.bottom <= e.bottom + 0.5 && s.left >= e.left - 0.5 && s.right <= e.right + 0.5,
+      };
+    });
+    assert(scanGeometry.scanH >= 34 && scanGeometry.scanH <= 38, "кнопка «Открыть» слишком низкая: " + JSON.stringify(scanGeometry));
+    assert(Math.abs(scanGeometry.scanH - scanGeometry.browseH) <= 2, "высота «Открыть» не совпадает с «Выбрать»: " + JSON.stringify(scanGeometry));
+    assert(scanGeometry.inside, "кнопка «Открыть» вылезает за строку пути: " + JSON.stringify(scanGeometry));
 
     // Проверка панели кэша и его очистки
     await page.waitForFunction(() => (document.querySelector("#opti-cache-meta")?.textContent || "").includes("3 "));
@@ -3150,6 +3211,8 @@ async function run() {
       return !text.startsWith("НЕ ") && text.includes("УСТАНОВЛЕН");
     });
     assert((await page.textContent("#opti-state-chip")).includes("winmm.dll"), "установленный proxy не показан");
+    const installCall = (await calls(page, "optiscaler_install")).at(-1);
+    assert(installCall?.args?.request?.digest === "sha256:" + "c".repeat(64), "digest OptiScaler не передан: " + JSON.stringify(installCall?.args));
 
     // Проверка одинаковой высоты кнопок "Обновить / переустановить" и "Удалить и восстановить"
     const dockHeights = await page.evaluate(() => {
@@ -3164,6 +3227,10 @@ async function run() {
     await page.waitForFunction(() => !document.querySelector("#opti-fg-remove-btn")?.classList.contains("hidden"));
     assert((await page.$eval("#opti-fg-input", (el) => el.value)) === "nvngxfg", "быстрый профиль не обновил FG Input");
     assert((await page.$eval("#opti-fg-nvgx", (el) => el.value)) === "MFGUnlocker", "быстрый профиль не обновил FG Nvgx");
+    const mfgCall = (await calls(page, "optiscaler_install_mfg_unlocker")).at(-1);
+    assert(mfgCall?.args?.digest === "sha256:" + "d".repeat(64), "digest MFG не передан: " + JSON.stringify(mfgCall?.args));
+    const xefgCall = (await calls(page, "optiscaler_install_xefg")).at(-1);
+    assert(xefgCall?.args?.digest === "sha256:" + "a".repeat(64), "digest XeFG не передан: " + JSON.stringify(xefgCall?.args));
 
     await page.click("label.opti-switch-row:has(#opti-log-to-file)");
     assert(await page.$eval("#opti-log-to-file", (el) => el.checked), "переключатель LogToFile не включился");
@@ -3175,6 +3242,457 @@ async function run() {
     // Удаление и восстановление OptiScaler
     await page.click("#opti-uninstall-btn");
     await page.waitForFunction(() => (document.querySelector("#opti-state-chip")?.textContent || "").trim() === "НЕ УСТАНОВЛЕН");
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("OptiScaler: панель настроек открывается сразу во время проверки", async () => {
+    const { page, context, errors } = await open({ view: "optiscaler", mock: { optiInspectPending: true } });
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game").length === 1);
+    await page.click("#opti-game-list .dlc-library-game");
+    // Панель должна открыться сразу, не дожидаясь ответа optiscaler_inspect
+    await page.waitForFunction(() => !document.querySelector("#opti-workspace")?.classList.contains("hidden"));
+    await page.waitForFunction(() => typeof window.__pendingOptiInspect?.finish === "function");
+    const loading = await page.evaluate(() => ({
+      title: document.querySelector("#opti-game-title")?.textContent?.trim(),
+      chip: document.querySelector("#opti-state-chip")?.textContent?.trim(),
+      loadingClass: document.querySelector("#opti-workspace")?.classList.contains("opti-loading"),
+      libraryHidden: document.querySelector("#opti-library-panel")?.classList.contains("hidden"),
+    }));
+    assert(loading.title === "Alan Wake 2", "заголовок загрузки неверный: " + JSON.stringify(loading));
+    assert(loading.chip === "Проверяем…", "индикатор проверки не показан: " + JSON.stringify(loading));
+    assert(loading.loadingClass && loading.libraryHidden, "панель не в режиме загрузки: " + JSON.stringify(loading));
+    // Повторный клик во время проверки не запускает второй inspect
+    await page.evaluate(() => document.querySelector("#opti-game-list .dlc-library-game")?.click());
+    const inspectCalls = await calls(page, "optiscaler_inspect");
+    assert(inspectCalls.length === 1, "параллельный inspect не заблокирован: " + inspectCalls.length);
+    await page.evaluate(() => window.__pendingOptiInspect.finish());
+    await page.waitForFunction(() => !document.querySelector("#opti-workspace")?.classList.contains("opti-loading"));
+    await page.waitForFunction(() => (document.querySelector("#opti-state-chip")?.textContent || "").trim() === "НЕ УСТАНОВЛЕН");
+    assert((await page.textContent("#opti-game-title")).trim() === "Alan Wake 2", "данные не заполнились после проверки");
+    // Кнопка «Назад» возвращает библиотеку
+    await page.click("#opti-back");
+    await page.waitForFunction(() => document.querySelector("#opti-workspace")?.classList.contains("hidden") && !document.querySelector("#opti-library-panel")?.classList.contains("hidden"));
+    // «Назад» во время проверки не даёт запоздавшему ответу снова открыть панель
+    await page.click("#opti-game-list .dlc-library-game");
+    await page.waitForFunction(() => typeof window.__pendingOptiInspect?.finish === "function");
+    await page.click("#opti-back");
+    await page.waitForFunction(() => document.querySelector("#opti-workspace")?.classList.contains("hidden"));
+    await page.evaluate(() => window.__pendingOptiInspect.finish());
+    await page.waitForFunction(() => !window.__pendingOptiInspect);
+    await page.waitForTimeout(60);
+    assert(await page.evaluate(() => document.querySelector("#opti-workspace")?.classList.contains("hidden")), "запоздавший ответ снова открыл панель");
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("OptiScaler: комплект Unity — выбор версий компонентов", async () => {
+    const unityGame = {
+      gameDir: "D:\\UnityGames\\TestUnity",
+      gameName: "Test Unity Game",
+      engine: "Unity",
+      profile: "unity",
+      exes: [{
+        path: "D:\\UnityGames\\TestUnity\\TestUnity.exe",
+        relativePath: "TestUnity.exe",
+        installDir: "D:\\UnityGames\\TestUnity",
+        hasOptiscaler: false,
+        installedVersion: null,
+        installedProxy: null,
+        existingProxies: [],
+      }],
+      selectedExe: "D:\\UnityGames\\TestUnity\\TestUnity.exe",
+      detectedUpscalers: [],
+      isVulkan: false,
+      installed: false,
+      managed: false,
+      installedVersion: null,
+      installedChannel: null,
+      installedProxy: null,
+      unityBridgeInstalled: false,
+      bridgeVersion: null,
+      mfgUnlockerInstalled: false,
+      mfgUnlockerVersion: null,
+      xefgInstalled: false,
+      xefgVersion: null,
+      xefgVariant: null,
+      config: {
+        gpuPreset: "auto", upscaler: "auto", spoofing: "auto", shortcutKey: "0x2D",
+        overlayMenu: true, showFps: false, logToFile: false, fgEnabled: "auto",
+        fgInput: "auto", fgOutput: "auto", fgNvgx: "auto", loadAsiPlugins: false,
+      },
+      rawIni: "",
+    };
+    const { page, context, errors } = await open({ view: "optiscaler", mock: { responses: { optiscaler_inspect: unityGame } } });
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game").length === 1);
+    await page.click("#opti-game-list .dlc-library-game");
+    await page.waitForFunction(() => !document.querySelector("#opti-workspace")?.classList.contains("hidden"));
+    await page.waitForFunction(() => !document.querySelector("#unity-pack")?.classList.contains("hidden"));
+    await page.waitForFunction(() => document.querySelectorAll("#unity-bridge-select option").length >= 2
+      && document.querySelectorAll("#unity-mfg-select option").length >= 2
+      && document.querySelectorAll("#unity-xefg-select option").length >= 2);
+    const defaults = await page.evaluate(() => ({
+      bridge: document.querySelector("#unity-bridge-select")?.value,
+      mfg: document.querySelector("#unity-mfg-select")?.value,
+      xefg: document.querySelector("#unity-xefg-select")?.value,
+      note: document.querySelector("#unity-pack-note")?.textContent || "",
+    }));
+    assert(defaults.bridge === "v1.0.0" && defaults.mfg === "v1.2.0" && defaults.xefg === "build-17", "по умолчанию выбраны не последние версии: " + JSON.stringify(defaults));
+    assert(defaults.note.includes("Можно выбрать версии компонентов"), "заметка о выборе версий не показана: " + defaults.note);
+    await page.selectOption("#unity-bridge-select", "v0.9.0");
+    await page.selectOption("#unity-mfg-select", "v1.1.0");
+    await page.selectOption("#unity-xefg-select", "build-16");
+    const selected = await page.evaluate(() => ({
+      bridge: document.querySelector("#unity-bridge-select")?.value,
+      mfg: document.querySelector("#unity-mfg-select")?.value,
+      xefg: document.querySelector("#unity-xefg-select")?.value,
+    }));
+    assert(selected.bridge === "v0.9.0" && selected.mfg === "v1.1.0" && selected.xefg === "build-16", "выбор версий не сохранился: " + JSON.stringify(selected));
+    await page.click("#opti-install-btn");
+    await page.waitForFunction(() => window.__optiRequest);
+    const request = await page.evaluate(() => window.__optiRequest);
+    assert(request?.unityBridgeVersion === "v0.9.0", "unityBridgeVersion не передан: " + JSON.stringify(request));
+    assert(request?.unityMfgVersion === "v1.1.0", "unityMfgVersion не передан: " + JSON.stringify(request));
+    assert(request?.unityXefgVersion === "build-16", "unityXefgVersion не передан: " + JSON.stringify(request));
+    await page.waitForFunction(() => document.querySelectorAll("#unity-bridge-select option").length >= 2);
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("OptiScaler: кастомный прогресс установки — процент и indeterminate", async () => {
+    const { page, context, errors } = await open({ view: "optiscaler", mock: { optiInstallPending: true } });
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game").length === 1);
+    await page.click("#opti-game-list .dlc-library-game");
+    await page.waitForFunction(() => !document.querySelector("#opti-workspace")?.classList.contains("hidden"));
+    await page.waitForFunction(() => {
+      const label = document.querySelector("#opti-release-label")?.textContent || "";
+      return label && !label.includes("Загрузка");
+    });
+    await page.waitForFunction(() => !document.querySelector("#opti-install-btn")?.disabled);
+    await page.click("#opti-install-btn");
+    await page.waitForFunction(() => typeof window.__pendingOptiInstall?.finish === "function");
+
+    const initial = await page.evaluate(() => {
+      const track = document.querySelector("#opti-progress-bar");
+      const fill = document.querySelector("#opti-progress-fill");
+      const wrap = document.querySelector("#opti-progress-wrap");
+      return {
+        hidden: wrap.classList.contains("hidden"),
+        indeterminate: track.classList.contains("is-indeterminate"),
+        ariaNow: track.getAttribute("aria-valuenow"),
+        trackWidth: track.getBoundingClientRect().width,
+        fillWidth: fill.getBoundingClientRect().width,
+        animation: getComputedStyle(fill).animationName,
+      };
+    });
+    assert(!initial.hidden && initial.indeterminate, "старт установки не показал indeterminate-полосу");
+    assert(initial.ariaNow === null, "у indeterminate остался aria-valuenow");
+    assert(initial.trackWidth > 0 && initial.fillWidth > 0 && initial.animation !== "none", "indeterminate-полоса не видна или не анимирована");
+
+    await page.evaluate(() => window.__mockEmit("optiscaler:progress", {
+      phase: "download", message: "Загрузка OptiScaler…", downloaded: 60, total: 100, percent: 60, speedBps: 1048576,
+    }));
+    await page.waitForFunction(() => document.querySelector("#opti-progress-bar")?.getAttribute("aria-valuenow") === "60");
+    await page.waitForFunction(() => {
+      const track = document.querySelector("#opti-progress-bar");
+      const fill = document.querySelector("#opti-progress-fill");
+      const tw = track?.getBoundingClientRect().width || 0;
+      return tw > 0 && Math.abs(fill.getBoundingClientRect().width / tw - 0.6) < 0.03;
+    });
+    const determinate = await page.evaluate(() => {
+      const track = document.querySelector("#opti-progress-bar");
+      const fill = document.querySelector("#opti-progress-fill");
+      return { indeterminate: track.classList.contains("is-indeterminate"), ariaNow: track.getAttribute("aria-valuenow"), width: fill.style.width };
+    });
+    assert(!determinate.indeterminate && determinate.ariaNow === "60" && determinate.width === "60%", "точный процент не отображён");
+
+    await page.evaluate(() => window.__mockEmit("optiscaler:progress", {
+      phase: "extract", message: "Распаковка архива OptiScaler…", downloaded: 0, total: 0, percent: 0, speedBps: 0,
+    }));
+    await page.waitForFunction(() => document.querySelector("#opti-progress-bar")?.classList.contains("is-indeterminate"));
+    const extracting = await page.evaluate(() => {
+      const track = document.querySelector("#opti-progress-bar");
+      const fill = document.querySelector("#opti-progress-fill");
+      return {
+        visible: track.getBoundingClientRect().width > 0 && fill.getBoundingClientRect().width > 0,
+        animation: getComputedStyle(fill).animationName,
+        ariaNow: track.getAttribute("aria-valuenow"),
+      };
+    });
+    assert(extracting.visible && extracting.animation !== "none" && extracting.ariaNow === null, "extract без total не показал indeterminate");
+
+    await page.evaluate(() => window.__mockEmit("optiscaler:progress", {
+      phase: "install", message: "Копирование файлов…", downloaded: 0, total: 0, percent: 0, speedBps: 0,
+    }));
+    await page.waitForFunction(() => document.querySelector("#opti-progress-bar")?.classList.contains("is-indeterminate"));
+    assert(await page.evaluate(() => getComputedStyle(document.querySelector("#opti-progress-fill")).animationName !== "none"), "install без total не анимирован");
+
+    await page.evaluate(() => window.__mockEmit("optiscaler:progress", {
+      phase: "extract", message: "Используем кэш: OptiScaler.7z", downloaded: 100, total: 100, percent: 100, speedBps: 0,
+    }));
+    await page.waitForFunction(() => document.querySelector("#opti-progress-bar")?.getAttribute("aria-valuenow") === "100");
+    assert(await page.evaluate(() => !document.querySelector("#opti-progress-bar").classList.contains("is-indeterminate")), "extract с total не показал процент");
+
+    await page.evaluate(() => window.__pendingOptiInstall.finish());
+    await page.waitForFunction(() => document.querySelector("#opti-progress-wrap")?.classList.contains("hidden"));
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("OptiScaler: поиск фильтрует карточки без пересоздания", async () => {
+    const { page, context, errors } = await open({ view: "optiscaler", mock: { optiscalerLaunchers: [
+      { launcher: "epic", launcherName: "Epic Games", name: "Alan Wake 2", gameDir: "D:\\Epic\\AlanWake2", appId: "AlanWake2" },
+      { launcher: "steam", launcherName: "Steam", name: "Control", gameDir: "D:\\Steam\\Control", appId: "870780" },
+    ] } });
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game").length === 2);
+    await page.evaluate(() => { window.__firstOptiCard = document.querySelector("#opti-game-list .dlc-library-game"); });
+    await page.fill("#opti-library-search", "control");
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game:not(.hidden)").length === 1);
+    const filtered = await page.evaluate(() => ({
+      same: window.__firstOptiCard === document.querySelector("#opti-game-list .dlc-library-game"),
+      visible: [...document.querySelectorAll("#opti-game-list .dlc-library-game:not(.hidden)")].map((el) => el.querySelector("strong")?.textContent),
+      count: document.querySelector("#opti-library-count")?.textContent,
+    }));
+    assert(filtered.same, "карточки пересозданы при поиске");
+    assert(filtered.visible.length === 1 && filtered.visible[0] === "Control", "поиск не отфильтровал карточки");
+    assert(filtered.count === "1", "счётчик не обновился");
+    await page.fill("#opti-library-search", "нет такой игры");
+    await page.waitForFunction(() => !document.querySelector("#opti-library-empty")?.classList.contains("hidden"));
+    assert((await page.textContent("#opti-library-status")).includes("По запросу игры не найдены"), "нет сообщения об отсутствии совпадений");
+    await page.fill("#opti-library-search", "");
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game:not(.hidden)").length === 2);
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("OptiScaler: источник XeFG Valarck — переключение, релиз и установка", async () => {
+    const { page, context, errors } = await open({ view: "optiscaler" });
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game").length === 1);
+    await page.click("#opti-game-list .dlc-library-game");
+    await page.waitForFunction(() => !document.querySelector("#opti-workspace")?.classList.contains("hidden"));
+    await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "optiscaler_xefg_releases" && c.args.source === "fakemichau"));
+    await page.waitForFunction(() => (document.querySelector("#opti-xefg-label")?.textContent || "").includes("build-17"));
+    assert((await page.getAttribute("#opti-xefg-source-fake", "aria-pressed")) === "true", "по умолчанию выбран не FakeMichau");
+    await page.click("#opti-xefg-source-vlck");
+    await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "optiscaler_xefg_releases" && c.args.source === "valarck"));
+    await page.waitForFunction(() => (document.querySelector("#opti-xefg-label")?.textContent || "").includes("build-30+vlck-v20"));
+    assert((await page.getAttribute("#opti-xefg-source-vlck", "aria-pressed")) === "true", "Valarck не выбран");
+    assert(await page.evaluate(() => window.cgsStorage.getItem("optiXefgSource")) === "valarck", "источник XeFG не сохранён");
+    assert((await page.textContent("#opti-xefg-status")).includes("dlssg-to-xefg-vlck"), "путь Valarck не показан до установки");
+    await page.click("#opti-xefg-btn");
+    await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "optiscaler_install_xefg" && c.args.source === "valarck"));
+    const install = (await calls(page, "optiscaler_install_xefg")).at(-1);
+    assert(install.args.version === "build-30+vlck-v20" && install.args.digest === "sha256:" + "b".repeat(64), "не переданы версия/digest Valarck: " + JSON.stringify(install.args));
+    await page.waitForFunction(() => window.__optiXefgVariant === "valarck");
+    await page.waitForFunction(() => (document.querySelector("#opti-xefg-status")?.textContent || "").includes("build-30+vlck-v20"));
+    assert(await page.evaluate(() => window.__optiXefgVariant) === "valarck", "вариант XeFG не обновился");
+    assert((await page.textContent("#opti-xefg-status")).includes("build-30+vlck-v20"), "версия Valarck не показана");
+    await page.click("#opti-xefg-source-fake");
+    await page.waitForFunction(() => (document.querySelector("#opti-xefg-label")?.textContent || "").includes("build-17"));
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("OptiScaler: инструменты RR — OpenRR и OtterRR устанавливаются и удаляются", async () => {
+    const { page, context, errors } = await open({ view: "optiscaler" });
+    await page.waitForFunction(() => document.querySelectorAll("#opti-game-list .dlc-library-game").length === 1);
+    await page.click("#opti-game-list .dlc-library-game");
+    await page.waitForFunction(() => !document.querySelector("#opti-workspace")?.classList.contains("hidden"));
+    await page.click("#rr-tools");
+    await page.waitForFunction(() => document.querySelectorAll("#rr-cards .rr-card").length === 2);
+    const cards = await page.$$eval("#rr-cards .rr-card", (els) => els.map((el) => ({ id: el.dataset.rrTool, text: el.textContent })));
+    assert(cards.some((c) => c.id === "openrr" && c.text.includes("OpenRR") && c.text.includes("openrr-amd")), "нет карточки OpenRR");
+    assert(cards.some((c) => c.id === "otterrr" && c.text.includes("OtterRR") && c.text.includes("OtterRR\\")), "нет карточки OtterRR");
+    await page.waitForFunction(() => !document.querySelector('[data-rr-tool="openrr"] [data-rr-action="install"]')?.disabled);
+    await page.click('[data-rr-tool="openrr"] [data-rr-action="install"]');
+    await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "rr_apply" && c.args.tool === "openrr" && c.args.remove === false));
+    await page.waitForSelector('[data-rr-tool="openrr"] [data-rr-action="remove"]');
+    assert((await page.textContent('[data-rr-tool="openrr"]')).includes("v0.2.0"), "версия OpenRR не обновилась");
+    await page.click('[data-rr-tool="openrr"] [data-rr-action="remove"]');
+    await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "rr_apply" && c.args.tool === "openrr" && c.args.remove === true));
+    await page.waitForSelector('[data-rr-tool="openrr"] [data-rr-action="install"]');
+    await page.waitForFunction(() => !document.querySelector('[data-rr-tool="otterrr"] [data-rr-action="install"]')?.disabled);
+    await page.click('[data-rr-tool="otterrr"] [data-rr-action="install"]');
+    await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "rr_apply" && c.args.tool === "otterrr" && c.args.remove === false));
+    await page.waitForSelector('[data-rr-tool="otterrr"] [data-rr-action="remove"]');
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("Доступность: кастомный селект, вкладки, навигация и модалки", async () => {
+    const { page, context, errors } = await open({ view: "settings" });
+    assert(await page.getAttribute('.nav-item[data-view="settings"]', "aria-current") === "page", "активный пункт навигации без aria-current");
+    assert(await page.getAttribute('.nav-item[data-view="home"]', "aria-current") === null, "неактивный пункт навигации с aria-current");
+    const tabs = await page.$$eval(".settings-tab-btn", (els) => els.map((el) => ({ id: el.id, controls: el.getAttribute("aria-controls") })));
+    for (const tab of tabs) {
+      assert(tab.id && tab.controls, "вкладка настроек без id/aria-controls: " + JSON.stringify(tab));
+      const panel = await page.$eval(`#${tab.controls}`, (el, id) => ({ role: el.getAttribute("role"), labelledby: el.getAttribute("aria-labelledby") === id }), tab.id);
+      assert(panel.role === "tabpanel" && panel.labelledby, "панель вкладки без role/aria-labelledby: " + JSON.stringify(panel));
+    }
+    await page.focus("#settings-tab-interface");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector(".settings-tab-btn.active")?.dataset.settingsTab === "home");
+    assert(await page.evaluate(() => document.activeElement?.id === "settings-tab-home"), "стрелка не перевела фокус на следующую вкладку");
+    const hvTabs = await page.$$eval("[data-hv-tab]", (els) => els.map((el) => ({ id: el.id, controls: el.getAttribute("aria-controls") })));
+    for (const tab of hvTabs) {
+      assert(tab.id && tab.controls, "вкладка гипервизора без id/aria-controls");
+      assert(await page.$eval(`#${tab.controls}`, (el, id) => el.getAttribute("role") === "tabpanel" && el.getAttribute("aria-labelledby") === id, tab.id), "панель гипервизора без role/aria-labelledby");
+    }
+    await page.click('[data-settings-tab="interface"]');
+    const trigger = page.locator("#ui-font-trigger");
+    assert((await trigger.getAttribute("aria-label") || "").length > 0, "у триггера селекта нет доступного имени");
+    assert(await trigger.getAttribute("aria-haspopup") === "listbox", "нет aria-haspopup");
+    await trigger.click();
+    await page.waitForSelector(".custom-select-dropdown[role=listbox]");
+    const openState = await page.evaluate(() => {
+      const trigger = document.querySelector("#ui-font-trigger");
+      const list = document.querySelector(".custom-select-dropdown");
+      const active = list.querySelector(".custom-select-option.selected");
+      return {
+        expanded: trigger.getAttribute("aria-expanded"), controls: trigger.getAttribute("aria-controls"), listId: list.id,
+        active: trigger.getAttribute("aria-activedescendant"), activeId: active?.id,
+        options: [...list.querySelectorAll(".custom-select-option")].every((o) => o.getAttribute("role") === "option"),
+      };
+    });
+    assert(openState.expanded === "true" && openState.controls === openState.listId && openState.active === openState.activeId && openState.options, "aria-атрибуты открытого селекта неверны: " + JSON.stringify(openState));
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector(".custom-select-dropdown"));
+    assert(await page.evaluate(() => document.activeElement?.id === "ui-font-trigger"), "фокус не вернулся на триггер селекта");
+    for (const id of ["telegram-hub-backdrop", "lua-detail-backdrop", "loader-update-backdrop"]) {
+      assert(await page.$eval(`#${id} [role="dialog"]`, (el) => el.getAttribute("aria-modal") === "true"), `модалка ${id} без role=dialog/aria-modal`);
+    }
+    await page.click("#open-telegram-hub");
+    await page.waitForSelector("#telegram-hub-backdrop:not(.hidden)");
+    assert(await page.evaluate(() => document.querySelector(".app-shell").inert), "фон не стал inert при открытой модалке");
+    assert(await page.evaluate(() => document.activeElement?.id === "telegram-hub-close"), "фокус не переведён в модалку");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#telegram-hub-backdrop", { state: "hidden" });
+    await page.waitForFunction(() => !document.querySelector(".app-shell").inert);
+    const unnamed = await page.evaluate(() => [...document.querySelectorAll("input, select, textarea")].filter((el) => {
+      if (el.type === "hidden") return false;
+      if (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")) return false;
+      if (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) return false;
+      if (el.closest("label")) return false;
+      return true;
+    }).map((el) => el.outerHTML.slice(0, 120)));
+    assert(unnamed.length === 0, "поля без доступного имени: " + unnamed.join(" | "));
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("Английский язык: основные экраны без русских строк", async () => {
+    const { page, context, errors } = await open({ storage: { "cgs-language": "en" } });
+    for (const view of ["home", "fix", "saves", "dlc", "lua", "hypervisor", "files", "utilities", "optiscaler", "settings"]) {
+      await page.click(`.nav-item[data-view="${view}"]`);
+      await page.waitForFunction((v) => document.querySelector(`[data-view-panel="${v}"]`)?.classList.contains("active"), view);
+      const leftovers = await page.evaluate((v) => {
+        const panel = document.querySelector(`[data-view-panel="${v}"]`);
+        const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+        const out = []; let node;
+        while ((node = walker.nextNode())) {
+          const text = node.nodeValue.trim();
+          if (!text || !/[А-Яа-яЁё]/u.test(text)) continue;
+          const parent = node.parentElement;
+          if (!parent || parent.closest("[data-i18n-skip], script, style")) continue;
+          out.push(text.slice(0, 120));
+        }
+        return [...new Set(out)];
+      }, view);
+      assert(leftovers.length === 0, `в разделе ${view} остались русские строки: ${leftovers.join(" | ")}`);
+    }
+    await page.click('.nav-item[data-view="fix"]');
+    await page.click("#scan-button");
+    await page.waitForFunction(() => document.querySelector("#toast-stack")?.textContent.includes("Specify the game folder first"));
+    await page.click('.nav-item[data-view="settings"]');
+    await page.click('[data-settings-tab="modules"]');
+    const placeholder = await page.getAttribute("#hubcap-key", "placeholder");
+    assert(placeholder.includes("Key is saved in Windows") || placeholder.includes("HubCap API key"), "подсказка ключа HubCap не переведена: " + placeholder);
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("Поле ввода: нативное контекстное меню не блокируется", async () => {
+    const { page, context, errors } = await open({ view: "fix" });
+    const result = await page.evaluate(() => {
+      const check = (el) => {
+        const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+        const allowed = el.dispatchEvent(event);
+        return { prevented: event.defaultPrevented, allowed };
+      };
+      const input = check(document.querySelector("#game-path"));
+      const area = document.createElement("textarea");
+      document.body.append(area);
+      const textarea = check(area);
+      area.remove();
+      const editable = document.createElement("div");
+      editable.contentEditable = "true";
+      document.body.append(editable);
+      const contenteditable = check(editable);
+      editable.remove();
+      const nav = check(document.querySelector('.nav-item[data-view="home"]'));
+      return { input, textarea, contenteditable, nav };
+    });
+    assert(!result.input.prevented && result.input.allowed, "контекстное меню в input заблокировано");
+    assert(!result.textarea.prevented && result.textarea.allowed, "контекстное меню в textarea заблокировано");
+    assert(!result.contenteditable.prevented && result.contenteditable.allowed, "контекстное меню в contenteditable заблокировано");
+    assert(result.nav.prevented && !result.nav.allowed, "глобальный запрет контекстного меню сломан");
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("Кряки: повторный вход не сбрасывает страницу и не показывает спиннер", async () => {
+    const { page, context, errors } = await open({ view: "files" });
+    await page.waitForSelector("#files-grid .file-card");
+    await page.click("#files-next");
+    await page.waitForFunction(() => document.querySelector("#files-page-state")?.textContent.includes("2"));
+    const before = await calls(page, "files_catalog");
+    await page.evaluate(() => {
+      window.__filesSpinnerSeen = false;
+      const loading = document.querySelector("#files-loading");
+      new MutationObserver(() => { if (!loading.classList.contains("hidden")) window.__filesSpinnerSeen = true; })
+        .observe(loading, { attributes: true, attributeFilter: ["class"] });
+    });
+    await page.click('.nav-item[data-view="home"]');
+    await page.click('.nav-item[data-view="files"]');
+    await page.waitForFunction((count) => window.__mockCalls.filter((c) => c.command === "files_catalog").length > count, before.length);
+    await page.waitForFunction(() => document.querySelector("#files-page-state")?.textContent.includes("2"));
+    assert(await page.evaluate(() => window.__filesSpinnerSeen) === false, "при повторном входе показан спиннер");
+    assert((await page.textContent("#files-page-state")).includes("2"), "страница сброшена при повторном входе");
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("Кряки: копирование пароля показывает фидбек и возвращает кнопку", async () => {
+    const { page, context, errors } = await open({ view: "files", storage: { filesViewMode: "grid" } });
+    const url = "https://example.com/one.zip";
+    const button = `[data-files-action="copy"][data-files-url="${url}"]`;
+    await page.waitForSelector(button);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+    });
+    const snapshot = () => page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      return { text: el.querySelector("span")?.textContent || "", svg: el.querySelector("svg")?.outerHTML || "" };
+    }, button);
+    const before = await snapshot();
+    await page.click(button);
+    await page.waitForFunction((sel) => document.querySelector(sel)?.querySelector("span")?.textContent === "Скопировано", button);
+    // Повторный клик не должен затирать исходный текст кнопки
+    await page.click(button);
+    await page.waitForFunction((sel) => document.querySelector(sel)?.querySelector("span")?.textContent === "Копировать пароль", button, { timeout: 4000 });
+    const after = await snapshot();
+    assert(after.text === before.text && after.svg === before.svg, "кнопка копирования не восстановилась");
+    assert(errors.length === 0, errors.join("\n"));
+    await context.close();
+  });
+
+  await test("Eclipse Manifest: первый статус при старте получает сохранённый путь Steam", async () => {
+    const { page, context, errors } = await open({ view: "lua", storage: { luaSteamPath: "C:\\Steam" }, mock: { responses: {
+      luatools_status: { steamPath: "C:\\Steam", externalCount: 0, games: [] },
+    } } });
+    await page.waitForFunction(() => window.__mockCalls.some((c) => c.command === "luatools_status"));
+    const first = (await calls(page, "luatools_status"))[0];
+    assert(first.args.steamPath === "C:\\Steam", "первый luatools_status ушёл без пути Steam: " + JSON.stringify(first.args));
     assert(errors.length === 0, errors.join("\n"));
     await context.close();
   });

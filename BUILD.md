@@ -129,7 +129,7 @@ src-tauri/resources/local-cloud/
 python scripts/bump_version.py
 
 # Или передача версии аргументом:
-python scripts/bump_version.py 11.1.0
+python scripts/bump_version.py 12.0.0
 ```
 Скрипт автоматически:
 * Обновляет `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json` и `package-lock.json`.
@@ -272,7 +272,7 @@ npm test
 ---
 
 <div align="center">
-  <sub>Eclipse Studio v11.1.0 • Инструкция по сборке</sub>
+  <sub>Eclipse Studio v12.0.0 • Инструкция по сборке</sub>
 </div>
 
 ## Проверки перед portable-сборкой
@@ -280,6 +280,15 @@ npm test
 `npm run quality` запускает контракты, регрессии сохранения состояния, UI, CSP, проверки потокового скачивания с лимитом 64 MiB, DPAPI и файловых транзакций на временных данных Windows, typecheck плагина, Rust tests, rustfmt и clippy. UEFI проверяется чистой моделью транзакции, EFI-фикстурами во временных каталогах и моками BCD WMI. Ничего не меняет в рабочем Steam/BCD/реестре.
 
 `npm run build` и `python scripts/build.py --type portable` сначала выполняют quality gate. Прямая release-сборка Cargo также отказывается вшивать Dist, не соответствующий исходникам и lock-файлу. Сборка плагина: `npm run build:plugin`.
+
+### Ускорение сборки
+
+* `src-tauri/Cargo.toml`: крейт собирается только как `rlib` (без `staticlib`/`cdylib`), release-профиль использует `lto = "thin"` и `codegen-units = 16` при сохранении `opt-level = "s"`, `panic = "abort"` и `strip = true`.
+* `src-tauri/tauri.conf.json`: `bundle.targets` ограничен `["nsis"]`, поэтому `tauri build` не собирает лишние форматы установщиков.
+* `scripts/quality.cjs`: независимые проверки (Node, Python, PowerShell, typecheck) идут пулом, cargo-шаги — последовательно из-за общего target lock; `ECLIPSE_OFFLINE=1` по-прежнему добавляет `--offline`.
+* `tests/safety-core` собирается с `CARGO_TARGET_DIR=src-tauri/target`, чтобы не дублировать зависимости в отдельном `tests/safety-core/target`.
+* `python scripts/build.py --skip-quality` — только для локальной разработки: пропускает quality gate. Для релиза полный `npm run quality` обязателен; `scripts/release.py` этот флаг не использует.
+* Целостность `eclipse-optiscaler/.millennium/Dist/index.js` проверяется `node scripts/optiscaler-integrity.cjs check` (входит в quality gate и release-сборку).
 
 Карта целостности плагина версии 2 нормализует CRLF → LF только для перечисленных текстовых входов и JS-bundle. Поэтому checkout с другими переводами строк не считается изменением содержимого. Для бинарных ресурсов такой нормализации нет. После реального изменения исходников сначала пересоберите изменённый компонент, затем обновляйте карту; одна перезапись ожидаемых хешей не заменяет сборку.
 

@@ -29,8 +29,6 @@ html[data-theme="cosmos"]   { --theme-bg:#09061a; --shell-a:rgba(19,13,38,.985);
 html[data-theme="rose"]     { --theme-bg:#0e050c; --shell-a:rgba(26,10,24,.985); --shell-b:rgba(14,5,12,.99); --side-a:rgba(20,8,19,.9); --side-b:rgba(12,5,12,.94); --titlebar-bg:rgba(11,4,10,.72); --panel-a:rgba(36,15,34,.88); --panel-b:rgba(21,9,20,.86); --panel-solid:#170915; --glow-2:var(--accent); --line:rgba(255,150,235,.08); --line-strong:rgba(255,150,235,.15); }
 
 html, body { background: var(--theme-bg); }
-.ambient-a { opacity: var(--glow-opacity); }
-.ambient-b { background: var(--glow-2); }
 .app-shell { background: radial-gradient(circle at 73% -10%, rgba(var(--accent-rgb), .08), transparent 31%), linear-gradient(145deg, var(--shell-a), var(--shell-b)); transition: background .35s ease; }
 .titlebar { background: var(--titlebar-bg); }
 .sidebar { background: linear-gradient(180deg, var(--side-a), var(--side-b)); }
@@ -727,7 +725,7 @@ html[data-theme="light"] .toast.error {
   color: var(--muted);
   font: 700 12px var(--font);
   cursor: pointer;
-  transition: all 180ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease, opacity 180ms ease, filter 180ms ease;
   user-select: none;
   min-width: 0;
 }
@@ -1043,7 +1041,7 @@ html.no-motion .settings-tab-panel {
   background: rgba(255, 255, 255, 0.03);
   color: var(--muted);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
   flex-shrink: 0;
 }
 .font-scale-reset-btn svg {
@@ -1074,7 +1072,7 @@ html.no-motion .settings-tab-panel {
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.02);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
   user-select: none;
 }
 .svc-option:hover {
@@ -1112,7 +1110,7 @@ html.no-motion .settings-tab-panel {
   background: rgba(255, 255, 255, 0.03);
   color: var(--muted);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
 }
 .svc-card-ext-btn svg {
   width: 13px;
@@ -1400,7 +1398,7 @@ html.no-motion .settings-tab-panel {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
 }
 .svc-tool-btn svg {
   width: 14px;
@@ -1532,7 +1530,7 @@ html.no-motion .settings-tab-panel {
   color: var(--text);
   font: 700 10.5px var(--font);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
 }
 .download-action-btn:hover {
   color: var(--accent);
@@ -1549,7 +1547,7 @@ html.no-motion .settings-tab-panel {
   background: rgba(255, 255, 255, 0.04);
   color: var(--muted);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
 }
 .download-action-icon-btn svg {
   width: 14px;

@@ -1,5 +1,4 @@
 //! Поддержка комплекта Unity: UnityUpscalerBridge + MFGUnlocker + dlssg-to-xefg с проверкой SHA-256.
-
 use super::*;
 use sha2::{Digest, Sha256};
 
@@ -78,6 +77,46 @@ pub(super) fn fetch(
     fetch_release(repo, "latest", prefix, suffix, dest, app)
 }
 
+fn normalize_tag(tag: Option<&str>) -> Result<Option<String>, String> {
+    let Some(raw) = tag.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if raw.len() > 128
+        || !raw
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'+'))
+    {
+        return Err("Недопустимый тег версии компонента Unity".into());
+    }
+    Ok(Some(raw.to_string()))
+}
+
+fn release_ref(tag: Option<&str>) -> Result<String, String> {
+    Ok(match normalize_tag(tag)? {
+        Some(tag) => format!("tags/{tag}"),
+        None => "latest".into(),
+    })
+}
+
+fn release_api_url(repo: &str, release: &str) -> Result<String, String> {
+    if release == "latest" {
+        return Ok(format!(
+            "https://api.github.com/repos/{repo}/releases/latest"
+        ));
+    }
+    if let Some(tag) = release.strip_prefix("tags/") {
+        let tag = normalize_tag(Some(tag))?.ok_or("Пустой тег версии компонента Unity")?;
+        return Ok(format!(
+            "https://api.github.com/repos/{repo}/releases/tags/{}",
+            encode_path_segment(&tag)
+        ));
+    }
+    Ok(format!(
+        "https://api.github.com/repos/{repo}/releases/{}",
+        encode_path_segment(release)
+    ))
+}
+
 pub(super) fn fetch_release(
     repo: &str,
     release: &str,
@@ -89,6 +128,21 @@ pub(super) fn fetch_release(
     let (tag, asset) = release_asset(repo, release, prefix, suffix)?;
     asset.stage(dest, app)?;
     Ok(tag)
+}
+
+fn fetch_selected(
+    repo: &str,
+    release: &str,
+    prefix: &str,
+    suffix: &str,
+    dest: &Path,
+    app: Option<&AppHandle>,
+) -> Result<String, String> {
+    if release == "latest" {
+        fetch(repo, prefix, suffix, dest, app)
+    } else {
+        fetch_release(repo, release, prefix, suffix, dest, app)
+    }
 }
 
 pub(super) fn release_asset(
@@ -109,9 +163,7 @@ pub(super) fn release_asset(
     let request = || -> Result<Release, String> {
         let mut json = Vec::new();
         http_client(20)?
-            .get(format!(
-                "https://api.github.com/repos/{repo}/releases/{release}"
-            ))
+            .get(release_api_url(repo, release)?)
             .send()
             .and_then(|r| r.error_for_status())
             .map_err(|e| format!("{repo}: {e}"))?
@@ -130,7 +182,7 @@ pub(super) fn release_asset(
         None => request()?,
     };
     if release != "latest" && release != format!("tags/{}", rel.tag_name) {
-        return Err("Версия DLL не совпадает с версией MFGUnlocker".into());
+        return Err("Версия компонента не совпадает с запрошенным тегом".into());
     }
     let asset = rel
         .assets
@@ -170,7 +222,14 @@ impl Asset {
     }
 
     fn download(&self, dest: &Path, app: Option<&AppHandle>) -> Result<(), String> {
-        download_archive(&self.browser_download_url, dest, app, &self.name)?;
+        download_archive(
+            &self.browser_download_url,
+            dest,
+            app,
+            &self.name,
+            &self.digest,
+            Some(self.size),
+        )?;
         self.verify(dest)
     }
 
@@ -198,8 +257,10 @@ impl Asset {
         }
         self.download(dest, app)?;
         if let Some(path) = cache {
-            if fs::create_dir_all(path.parent().unwrap()).is_ok() {
-                let _ = fs::copy(dest, path);
+            if let Some(parent) = path.parent() {
+                if fs::create_dir_all(parent).is_ok() {
+                    let _ = fs::copy(dest, path);
+                }
             }
         }
         Ok(())
@@ -236,62 +297,80 @@ pub(super) struct Bundle {
 }
 
 impl Bundle {
-    pub fn prepare(unity: bool, app: Option<&AppHandle>) -> Result<Self, String> {
+    pub fn prepare(
+        unity: bool,
+        app: Option<&AppHandle>,
+        bridge_version: Option<&str>,
+        mfg_version: Option<&str>,
+        xefg_version: Option<&str>,
+    ) -> Result<Self, String> {
         let temp = tempfile::tempdir().map_err(err)?;
         let root = temp.path();
         let mut files: Vec<(String, PathBuf)> = vec![];
         let mut versions = vec![];
         let mut sources = Vec::new();
-        let mut bridge_version = None;
+        let mut bridge_tag: Option<String> = None;
         if unity {
+            let mfg_release = release_ref(mfg_version)?;
             let zip = root.join("mfg.zip");
-            let tag = fetch("dashdogy/MFG-Unlocker", "MFGUnlocker-", ".zip", &zip, app)?;
+            let tag = fetch_selected(
+                "dashdogy/MFG-Unlocker",
+                &mfg_release,
+                "MFGUnlocker-",
+                ".zip",
+                &zip,
+                app,
+            )?;
             let unpacked = cache::unpack(cache::base(), &zip, "mfg")?;
+            let dir = unpacked.path().to_path_buf();
             sources.push(unpacked);
-            let dir = sources.last().unwrap().path();
             files.push((
                 "MFGUnlocker.asi".into(),
-                exact(dir, &["MFGUnlocker.dll", "MFGUnlocker.asi"])?,
+                exact(&dir, &["MFGUnlocker.dll", "MFGUnlocker.asi"])?,
             ));
             let version = root.join("mfg-version");
             fs::write(&version, &tag).map_err(err)?;
             files.push((".mfg-unlocker-version".into(), version));
             versions.push(format!("MFGUnlocker {tag}"));
 
+            let bridge_release = release_ref(bridge_version)?;
             let zip = root.join("bridge.zip");
-            let tag = fetch(
+            let tag = fetch_selected(
                 "cdozdil/UnityUpscalerBridge",
+                &bridge_release,
                 "UnityUpscalerBridge-",
                 ".zip",
                 &zip,
                 app,
             )?;
             let unpacked = cache::unpack(cache::base(), &zip, "bridge")?;
+            let dir = unpacked.path().to_path_buf();
             sources.push(unpacked);
-            let dir = sources.last().unwrap().path();
             for name in ["UnityUpscalerBridge.asi", "UnityUpscalerBridge.ini"] {
-                files.push((name.into(), exact(dir, &[name])?));
+                files.push((name.into(), exact(&dir, &[name])?));
             }
-            bridge_version = Some(tag.clone());
+            bridge_tag = Some(tag.clone());
             versions.push(format!("UnityUpscalerBridge {tag}"));
             for (relative, _) in &mut files {
                 *relative = format!("optiscaler/plugins/{relative}");
             }
 
+            let xefg_release = release_ref(xefg_version)?;
             let zip = root.join("xefg.zip");
-            let tag = fetch(
+            let tag = fetch_selected(
                 "FakeMichau/dlssg-to-xefg",
+                &xefg_release,
                 "dlssg-to-xefg-",
                 ".zip",
                 &zip,
                 app,
             )?;
             let unpacked = cache::unpack(cache::base(), &zip, "xefg")?;
+            let dir = unpacked.path().to_path_buf();
             sources.push(unpacked);
-            let dir = sources.last().unwrap().path();
             let dll = XEFG_DLL_NAME;
             let custom = "optiscaler/custom/FakeMichau/dlssg";
-            files.push((format!("{custom}/{dll}"), exact(dir, &[dll])?));
+            files.push((format!("{custom}/{dll}"), exact(&dir, &[dll])?));
             let version = root.join("xefg-version");
             fs::write(&version, &tag).map_err(err)?;
             files.push((format!("{custom}/{XEFG_VERSION_FILE}"), version));
@@ -300,9 +379,34 @@ impl Bundle {
         Ok(Self {
             files,
             versions,
-            bridge_version,
+            bridge_version: bridge_tag,
             _temp: temp,
             _sources: sources,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_and_encodes_component_tags() {
+        assert_eq!(release_ref(None).unwrap(), "latest");
+        assert_eq!(release_ref(Some("  ")).unwrap(), "latest");
+        assert_eq!(
+            release_ref(Some("v1.2.3+build-4")).unwrap(),
+            "tags/v1.2.3+build-4"
+        );
+        assert!(release_ref(Some("v1 2")).is_err());
+        assert!(release_ref(Some("v1\n2")).is_err());
+        assert_eq!(
+            release_api_url("cdozdil/UnityUpscalerBridge", "tags/v1.2.3+build-4").unwrap(),
+            "https://api.github.com/repos/cdozdil/UnityUpscalerBridge/releases/tags/v1.2.3%2Bbuild-4"
+        );
+        assert_eq!(
+            release_api_url("cdozdil/UnityUpscalerBridge", "latest").unwrap(),
+            "https://api.github.com/repos/cdozdil/UnityUpscalerBridge/releases/latest"
+        );
     }
 }

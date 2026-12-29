@@ -1,10 +1,11 @@
-//! Все распаковщики используют одинаковую политику; небезопасный CLI-fallback запрещён
+//! Единая политика распаковки ZIP/RAR/7Z: лимиты, относительные пути, запрет ссылок.
 use crate::safe_path;
 use std::{
     collections::BTreeSet,
     fs,
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
+    sync::OnceLock,
 };
 pub const MAX_FILES: usize = 250_000;
 pub const MAX_BYTES: u64 = 10 * 1024 * 1024 * 1024;
@@ -68,8 +69,10 @@ pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Re
     {
         "zip" => zip_extract(archive, destination, password),
         "rar" => rar_extract(archive, destination, password),
+        "7z" => sevenz_extract(archive, destination),
         _ => Err(
-            "Поддерживаются только ZIP и RAR. Внешняя распаковка без проверки отключена.".into(),
+            "Поддерживаются только ZIP, RAR и 7Z. Внешняя распаковка без проверки отключена."
+                .into(),
         ),
     }?;
     validate_tree(destination)
@@ -116,13 +119,106 @@ pub fn zip_extract(path: &Path, dest: &Path, password: Option<&str>) -> Result<(
         if copied != size {
             return Err("Размер записи ZIP не совпадает с заголовком".into());
         }
-        output
-            .flush()
-            .and_then(|_| output.sync_all())
-            .map_err(|e| e.to_string())?;
+        output.flush().map_err(|e| e.to_string())?;
     }
     Ok(())
 }
+type SevenZDecoder = fn(&Path, &Path) -> Result<(), String>;
+static SEVENZ_DECODER: OnceLock<SevenZDecoder> = OnceLock::new();
+
+/// Регистрирует безопасный декодер 7Z из модуля с зависимостью sevenz-rust2.
+pub fn register_sevenz_decoder(decoder: SevenZDecoder) {
+    let _ = SEVENZ_DECODER.set(decoder);
+}
+
+/// Безопасная распаковка 7Z через зарегистрированный декодер.
+pub fn sevenz_extract(path: &Path, dest: &Path) -> Result<(), String> {
+    let decoder = SEVENZ_DECODER
+        .get()
+        .ok_or("Распаковка 7Z недоступна: декодер не зарегистрирован")?;
+    decoder(path, dest)
+}
+
+/// Политика безопасной распаковки 7Z: лимиты, пути, запрет ссылок и перезаписи.
+pub struct SevenZPolicy {
+    dest: PathBuf,
+    budget: Budget,
+    archive_size: u64,
+}
+
+impl SevenZPolicy {
+    pub fn new(dest: &Path, archive_size: u64) -> Self {
+        Self {
+            dest: dest.to_path_buf(),
+            budget: Budget::default(),
+            archive_size,
+        }
+    }
+
+    pub fn check_entry(
+        &mut self,
+        name: &str,
+        size: u64,
+        compressed_size: u64,
+        is_directory: bool,
+        is_anti_item: bool,
+        windows_attributes: u32,
+    ) -> Result<(), String> {
+        if is_anti_item {
+            return Err("Служебные записи 7Z запрещены".into());
+        }
+        let unix_mode = (windows_attributes >> 16) & 0o177777;
+        if windows_attributes & 0x400 != 0 || (unix_mode != 0 && !regular_mode(Some(unix_mode))) {
+            return Err("Ссылки и специальные файлы в 7Z запрещены".into());
+        }
+        self.budget.add(name, size, is_directory)?;
+        if size > 1024 * 1024 && compressed_size > 0 && size / compressed_size > 1000 {
+            return Err("Слишком высокая степень сжатия 7Z".into());
+        }
+        Ok(())
+    }
+
+    pub fn write_entry(
+        &mut self,
+        name: &str,
+        size: u64,
+        is_directory: bool,
+        reader: &mut dyn Read,
+    ) -> Result<(), String> {
+        let name = name.trim_end_matches(['/', '\\']);
+        let target = safe_path::join(&self.dest, name)?;
+        if is_directory {
+            fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut output = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+            .map_err(|e| e.to_string())?;
+        let copied = std::io::copy(&mut reader.take(size.saturating_add(1)), &mut output)
+            .map_err(|e| format!("7Z: {e}"))?;
+        if copied != size {
+            return Err("Размер записи 7Z не совпадает с заголовком".into());
+        }
+        output.flush().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn finish(&self) -> Result<(), String> {
+        if self.budget.bytes > 1024 * 1024
+            && self.archive_size > 0
+            && self.budget.bytes / self.archive_size > 1000
+        {
+            return Err("Слишком высокая степень сжатия 7Z".into());
+        }
+        Ok(())
+    }
+}
+
 pub fn rar_extract(path: &Path, dest: &Path, password: Option<&str>) -> Result<(), String> {
     let mut archive = unrar::Archive::with_password(path, password.unwrap_or(""))
         .open_for_processing()
@@ -168,7 +264,7 @@ pub fn rar_extract(path: &Path, dest: &Path, password: Option<&str>) -> Result<(
             .map_err(|e| e.to_string())?;
         output
             .write_all(&bytes)
-            .and_then(|_| output.sync_all())
+            .and_then(|_| output.flush())
             .map_err(|e| e.to_string())?;
         archive = next;
     }

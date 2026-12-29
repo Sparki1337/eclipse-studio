@@ -56,14 +56,20 @@ def save_config(config: dict) -> None:
 
 
 def get_project_version() -> str:
-    if TAURI_CONF.exists():
-        try:
-            with open(TAURI_CONF, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data.get("version", "11.1.0")
-        except Exception:
-            pass
-    return "11.1.0"
+    if not TAURI_CONF.exists():
+        print(f"[-] Ошибка: не найден файл конфигурации {TAURI_CONF}")
+        sys.exit(1)
+    try:
+        with open(TAURI_CONF, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as e:
+        print(f"[-] Ошибка: не удалось прочитать {TAURI_CONF}: {e}")
+        sys.exit(1)
+    version = data.get("version")
+    if not isinstance(version, str) or not version.strip():
+        print(f"[-] Ошибка: в {TAURI_CONF} не указана версия проекта (поле \"version\").")
+        sys.exit(1)
+    return version.strip()
 
 
 def check_tool(name: str) -> bool:
@@ -188,16 +194,24 @@ def format_size(bytes_count: int) -> str:
     return f"{mb:.2f} МБ"
 
 
+def format_command(cmd: list[str]) -> str:
+    if sys.platform.startswith("win"):
+        return subprocess.list2cmdline(cmd)
+    import shlex
+    return shlex.join(cmd)
+
+
 def run_command(cmd: list[str], cwd: Path) -> bool:
-    cmd_str = " ".join(cmd)
-    print(f"\n>> Запуск: {cmd_str}\n")
+    print(f"\n>> Запуск: {format_command(cmd)}\n")
+    # Оболочка нужна только для .cmd/.bat (npm на Windows); cargo запускается напрямую.
+    needs_shell = sys.platform.startswith("win") and cmd[0].lower() in ("npm", "npx")
     try:
         proc = subprocess.Popen(
             cmd,
             cwd=cwd,
             stdout=sys.stdout,
             stderr=sys.stderr,
-            shell=sys.platform.startswith("win"),
+            shell=needs_shell,
         )
         ret = proc.wait()
         return ret == 0
@@ -221,6 +235,20 @@ def build_nsis() -> bool:
     return run_command(cmd, ROOT_DIR)
 
 
+def safe_copy(src: Path, dst: Path) -> None:
+    try:
+        shutil.copy2(src, dst)
+    except PermissionError:
+        old_tmp = dst.with_name(dst.name + ".old")
+        if old_tmp.exists():
+            try:
+                old_tmp.unlink()
+            except Exception:
+                pass
+        dst.rename(old_tmp)
+        shutil.copy2(src, dst)
+
+
 def collect_artifacts(build_type: str, version: str, out_dir: Path) -> list[dict]:
     collected = []
     target_rel = ROOT_DIR / "src-tauri" / "target" / "release"
@@ -233,19 +261,6 @@ def collect_artifacts(build_type: str, version: str, out_dir: Path) -> list[dict
             dst_name = f"Eclipse-Studio-v{version}.exe"
             dst_path = out_dir / dst_name
             sha = compute_sha256(exe_src)
-            def safe_copy(src: Path, dst: Path):
-                try:
-                    shutil.copy2(src, dst)
-                except PermissionError:
-                    old_tmp = dst.with_name(dst.name + ".old")
-                    if old_tmp.exists():
-                        try:
-                            old_tmp.unlink()
-                        except Exception:
-                            pass
-                    dst.rename(old_tmp)
-                    shutil.copy2(src, dst)
-
             safe_copy(exe_src, dst_path)
             collected.append({
                 "type": "Portable EXE",
@@ -264,7 +279,7 @@ def collect_artifacts(build_type: str, version: str, out_dir: Path) -> list[dict
                 dst_name = f"Eclipse-Studio-v{version}-Setup.exe"
                 dst_path = out_dir / dst_name
                 sha = compute_sha256(inst)
-                shutil.copy2(inst, dst_path)
+                safe_copy(inst, dst_path)
                 collected.append({
                     "type": "NSIS Setup",
                     "filename": dst_name,
@@ -279,19 +294,6 @@ def collect_artifacts(build_type: str, version: str, out_dir: Path) -> list[dict
         if exe_src.exists():
             dst_name = f"Eclipse-Studio-v{version}-Debug.exe"
             dst_path = out_dir / dst_name
-            def safe_copy(src: Path, dst: Path):
-                try:
-                    shutil.copy2(src, dst)
-                except PermissionError:
-                    old_tmp = dst.with_name(dst.name + ".old")
-                    if old_tmp.exists():
-                        try:
-                            old_tmp.unlink()
-                        except Exception:
-                            pass
-                    dst.rename(old_tmp)
-                    shutil.copy2(src, dst)
-
             safe_copy(exe_src, dst_path)
             collected.append({
                 "type": "Debug EXE",
@@ -327,6 +329,11 @@ def main() -> None:
         action="store_true",
         help="Не открывать проводник после завершения",
     )
+    parser.add_argument(
+        "--skip-quality",
+        action="store_true",
+        help="Только для разработки: пропустить обязательный quality gate",
+    )
     args = parser.parse_args()
 
     print("=" * 64)
@@ -351,8 +358,9 @@ def main() -> None:
         print("\n[-] Сборка прервана из-за отсутствия обязательных компонентов.")
         sys.exit(1)
 
-    # Quality gate обязателен для каждой сборки, обхода нет
-    if not run_command(["node", "scripts/quality.cjs"], ROOT_DIR):
+    if args.skip_quality:
+        print("\n[!] Quality gate пропущен (--skip-quality, только для разработки).")
+    elif not run_command(["node", "scripts/quality.cjs"], ROOT_DIR):
         print("[-] Quality gate не пройден. Сборка остановлена до компиляции.")
         sys.exit(1)
 

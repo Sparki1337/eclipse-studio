@@ -8,7 +8,7 @@
 
 **Автономный центр управления Steam-играми, дополнениями, сетевыми фиксами, OptiScaler и системной средой**
 
-[![Версия](https://img.shields.io/badge/Версия-11.1.0-63f5c2?style=for-the-badge&logo=tauri&logoColor=black)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
+[![Версия](https://img.shields.io/badge/Версия-12.0.0-63f5c2?style=for-the-badge&logo=tauri&logoColor=black)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
 [![Платформа](https://img.shields.io/badge/Платформа-Windows_10_|_11_(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://microsoft.com/windows)
 [![Процессоры](https://img.shields.io/badge/CPU-Поддержка_AVX2-5c6bc0?style=for-the-badge)](#-о-проекте)
 [![Стек](https://img.shields.io/badge/Стек-Rust_+_Tauri_v2-f74c00?style=for-the-badge&logo=rust&logoColor=white)](https://tauri.app/)
@@ -123,7 +123,7 @@
 > [!NOTE]
 > **Требования**: Windows 10 / 11 (64-bit) и процессор с поддержкой инструкций **AVX2** (Intel Core 4-го поколения Haswell+ / AMD Excavator и Ryzen+).
 
-1. Скачайте актуальный файл `Eclipse-Studio-v11.1.0.exe` в разделе **[Releases](https://github.com/Sparki1337/eclipse-studio/releases/latest)**.
+1. Скачайте актуальный файл `Eclipse-Studio-v12.0.0.exe` в разделе **[Releases](https://github.com/Sparki1337/eclipse-studio/releases/latest)**.
 2. Поместите файл в любую папку (установка не нужна).
 3. Запустите программу — для работы с VBS, Test Mode и реестром Steam рекомендуется запуск от имени администратора.
 
@@ -199,6 +199,6 @@ eclipse-studio/
 
 <div align="center">
 
-**Eclipse Studio v11.1.0** • 2026
+**Eclipse Studio v12.0.0** • 2026
 
 </div>

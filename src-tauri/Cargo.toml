@@ -1,13 +1,13 @@
 [package]
 name = "eclipse-studio"
-version = "11.1.0"
+version = "12.0.0"
 description = "Eclipse Studio desktop application"
 authors = ["Sparki"]
 edition = "2021"
 
 [lib]
 name = "eclipse_studio_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.6.1", features = [] }
@@ -43,9 +43,13 @@ rfd = { version = "0.16", default-features = false, features = ["gtk3"] }
 [profile.dev.package."*"]
 debug = "line-tables-only"
 
+# memchr в dev-профиле без оптимизации сильно замедляет первый разбор крупных exe
+[profile.dev.package.memchr]
+opt-level = 3
+
 [profile.release]
 panic = "abort"
-codegen-units = 1
-lto = true
+codegen-units = 16
+lto = "thin"
 opt-level = "s"
 strip = true

@@ -469,6 +469,23 @@ impl<'a> Object<'a> {
             .collect()
     }
 }
+/// Возвращает имена активных видеокарт (ConfigManagerErrorCode = 0).
+pub(crate) fn video_adapters() -> Result<Vec<String>, String> {
+    let connection = Connection::open(r"root\CIMV2")?;
+    let objects = connection
+        .query("SELECT Name FROM Win32_VideoController WHERE ConfigManagerErrorCode = 0")?;
+    let mut names = Vec::new();
+    for object in &objects {
+        if let Ok(name) = object.text("Name") {
+            let trimmed = name.trim();
+            if !trimmed.is_empty() {
+                names.push(trimmed.to_string());
+            }
+        }
+    }
+    Ok(names)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

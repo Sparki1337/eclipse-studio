@@ -21,12 +21,27 @@
     $("#dlc-library-scan").classList.toggle("hidden", detail);
   }
 
+  const coverCache = new Map();
+  let coverGeneration = 0;
+  let coverLibraryKey = "";
+
+  function clearDlcCovers() {
+    coverGeneration += 1;
+    for (const url of coverCache.values()) URL.revokeObjectURL(url);
+    coverCache.clear();
+    state.dlc.coverObjectUrls = [];
+  }
+  window.addEventListener("pagehide", clearDlcCovers);
+
   function renderDlcLibrary() {
     const list = $("#dlc-game-list");
     const filter = $("#dlc-library-search").value.trim().toLowerCase();
     const games = state.dlc.games.filter((game) => !filter || game.name.toLowerCase().includes(filter) || String(game.appid).includes(filter));
-    state.dlc.coverObjectUrls.forEach((url) => URL.revokeObjectURL(url));
-    state.dlc.coverObjectUrls = [];
+    const libraryKey = state.dlc.games.map((game) => `${game.gameDir}|${game.appid || ""}`).join("\n");
+    if (libraryKey !== coverLibraryKey) {
+      clearDlcCovers();
+      coverLibraryKey = libraryKey;
+    }
     list.replaceChildren();
     list.classList.toggle("hidden", !games.length);
     $("#dlc-library-empty").classList.toggle("hidden", games.length > 0);
@@ -39,17 +54,31 @@
       const cover = document.createElement("div"); cover.className = "dlc-library-cover";
       const placeholder = document.createElement("span");
       placeholder.innerHTML = '<svg viewBox="0 0 24 24" style="width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6"><line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="6"/></svg>';
-      const image = document.createElement("img"); image.src = game.headerImage; image.alt = ""; image.loading = "lazy";
-      image.onerror = async () => {
-        image.onerror = null;
-        try {
-          const cover = await call("steam_library_cover", { appid: Number(game.appid), steamPath: state.lua.steamPath || null });
-          if (!cover?.bytes?.length || !image.isConnected) return image.remove();
-          const url = URL.createObjectURL(new Blob([new Uint8Array(cover.bytes)], { type: cover.mime || "image/jpeg" }));
-          state.dlc.coverObjectUrls.push(url);
-          image.src = url;
-        } catch (_) { image.remove(); }
-      };
+      const image = document.createElement("img"); image.alt = ""; image.loading = "lazy";
+      const coverKey = String(game.appid || game.gameDir || game.name);
+      const cachedCover = coverCache.get(coverKey);
+      if (cachedCover) {
+        image.src = cachedCover;
+      } else if (game.headerImage) {
+        image.src = game.headerImage;
+        image.onerror = async () => {
+          image.onerror = null;
+          try {
+            const generation = coverGeneration;
+            const coverRes = await call("steam_library_cover", { appid: Number(game.appid), steamPath: state.lua.steamPath || null });
+            if (!coverRes?.bytes?.length) return image.remove();
+            const url = URL.createObjectURL(new Blob([new Uint8Array(coverRes.bytes)], { type: coverRes.mime || "image/jpeg" }));
+            if (generation !== coverGeneration) {
+              URL.revokeObjectURL(url);
+              return image.remove();
+            }
+            coverCache.set(coverKey, url);
+            state.dlc.coverObjectUrls.push(url);
+            if (!image.isConnected) return;
+            image.src = url;
+          } catch (_) { image.remove(); }
+        };
+      }
       cover.append(placeholder, image);
       const copy = document.createElement("div"); copy.className = "dlc-library-copy";
       const name = document.createElement("strong"); name.textContent = game.name;
@@ -220,7 +249,6 @@
       return row;
     };
 
-    // Порционная отрисовка крупных каталогов DLC (сотни позиций) без блокировки кадра
     const CHUNK = 45;
     let index = 0;
     const renderChunk = () => {

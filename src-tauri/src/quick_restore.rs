@@ -108,15 +108,19 @@ impl Game {
                 }
                 if parts.len() >= 3
                     && parts[parts.len() - 2].eq_ignore_ascii_case("saved")
-                    && matches!(
-                        parts.last().unwrap().to_ascii_lowercase().as_str(),
-                        "savegames" | "saves" | "savegame"
-                    )
+                    && parts.last().is_some_and(|last| {
+                        matches!(
+                            last.to_ascii_lowercase().as_str(),
+                            "savegames" | "saves" | "savegame"
+                        )
+                    })
                 {
                     parts.truncate(parts.len() - 2);
                 }
                 if (1..=3).contains(&parts.len())
-                    && keys.contains(&normalize_game_token(parts.last().unwrap()))
+                    && parts
+                        .last()
+                        .is_some_and(|last| keys.contains(&normalize_game_token(last)))
                 {
                     return true;
                 }
@@ -340,7 +344,7 @@ fn preview(game: &Game, archive: &Path, exe: &str) -> ResultOf<(Plan, Value)> {
     let token = stage
         .path()
         .file_name()
-        .unwrap()
+        .ok_or("Не удалось определить имя временной папки")?
         .to_string_lossy()
         .into_owned();
     let folders: Vec<_> = targets.values().map(|(p, _)| p).collect();
@@ -454,7 +458,11 @@ fn execute(plan: &Plan, base: &Path, progress: impl Fn(usize, usize)) -> ResultO
         }
         progress(plan.changes.len() + i + 1, plan.changes.len() * 2);
     }
-    let token = saved.file_name().unwrap().to_string_lossy().into_owned();
+    let token = saved
+        .file_name()
+        .ok_or("Не удалось определить имя резервной копии")?
+        .to_string_lossy()
+        .into_owned();
     Ok((
         Plan {
             _stage: None,

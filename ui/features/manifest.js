@@ -4,7 +4,6 @@
   // manifest — раздел «Eclipse Manifest»: обложки, игры Lua/depotcache, загрузчик OpenSteamTool, Millennium, HubCap/Ryuu
   window.cgsManifest = {
     create({ state, $, $$, invoke, call, setBusy, log, toast, errorText, consumeResult, showModal, updateAboutInfo, secretSaveTimers }) {
-  // Кэш прямых ссылок на обложки добавленных игр в window.cgsStorage
   const LUA_COVERS_STORAGE_KEY = "cgs-lua-covers";
 
   function loadStoredLuaCovers() {
@@ -95,7 +94,6 @@
   }
 
 
-    // Инициализируем кэш имён, обложек и режима отображения до первого переключения на вкладку
     state.lua.names = loadStoredLuaNames();
     state.lua.headers = loadStoredLuaCovers();
 
@@ -109,10 +107,28 @@
     }
   }
 
+  let luaViewModeCurrent = "";
+
   function applyLuaViewMode(mode = readLuaViewMode()) {
     const valid = mode === "list" ? "list" : "grid";
     const list = $("#lua-games");
-    if (list) list.classList.toggle("view-list", valid === "list");
+    const changed = luaViewModeCurrent !== valid;
+    luaViewModeCurrent = valid;
+    if (list) {
+      list.classList.toggle("view-list", valid === "list");
+      if (changed) {
+        const preferCapsule = valid !== "list";
+        const desiredKind = preferCapsule ? "capsule" : "header";
+        list.querySelectorAll(".lua-game").forEach((card) => {
+          const cover = card.querySelector(".lua-game-cover");
+          const image = cover?.querySelector("img");
+          if (!cover || !image || cover.dataset.coverRequested !== "1") return;
+          if (cover.dataset.coverKind === desiredKind && cover.classList.contains("loaded")) return;
+          luaCoverObserver?.unobserve(cover);
+          loadCover(cover, image, card.dataset.appid, { preferCapsule });
+        });
+      }
+    }
     $$(".lua-view-btn").forEach((btn) => {
       const active = btn.dataset.luaMode === valid;
       btn.classList.toggle("active", active);
@@ -134,45 +150,131 @@
     ];
   }
 
-  function loadCover(cover, img, appid) {
+  function steamCapsuleUrls(appid) {
+    return [
+      `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`,
+      `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/library_600x900.jpg`,
+      `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/library_600x900.jpg`,
+    ];
+  }
+
+  // Кэш портретных капсул: URL при успехе или null, если все адреса недоступны
+  const luaCapsuleCache = new Map();
+  const luaCapsulePending = new Map();
+
+  function resolveLuaCapsuleUrl(appid) {
+    const key = String(appid);
+    if (!key) return Promise.resolve(null);
+    if (luaCapsuleCache.has(key)) return Promise.resolve(luaCapsuleCache.get(key));
+    if (luaCapsulePending.has(key)) return luaCapsulePending.get(key);
+    const urls = steamCapsuleUrls(key);
+    const promise = new Promise((resolve) => {
+      let index = 0;
+      const probe = new Image();
+      probe.decoding = "async";
+      probe.onload = () => {
+        luaCapsuleCache.set(key, urls[index]);
+        luaCapsulePending.delete(key);
+        resolve(urls[index]);
+      };
+      probe.onerror = () => {
+        index += 1;
+        if (index < urls.length) {
+          probe.src = urls[index];
+        } else {
+          luaCapsuleCache.set(key, null);
+          luaCapsulePending.delete(key);
+          resolve(null);
+        }
+      };
+      probe.src = urls[0];
+    });
+    luaCapsulePending.set(key, promise);
+    return promise;
+  }
+
+  function loadCover(cover, img, appid, options = {}) {
+    if (!cover || !img) return;
     window.cgsPerf?.setPhase("обложки");
     const key = String(appid);
-    const cached = state.lua.headers[key];
-    if (cached) {
-      img.onload = () => cover.classList.add("loaded");
-      img.onerror = () => tryStaticUrls();
-      img.src = cached;
-      return;
-    }
+    const inList = Boolean(cover.closest("#lua-games.view-list"));
+    const preferCapsule = options.preferCapsule !== false && !inList;
+    const token = String((Number(cover.dataset.coverToken) || 0) + 1);
+    cover.dataset.coverToken = token;
+    cover.dataset.coverRequested = "1";
+    cover.dataset.coverKind = "";
+    cover.classList.remove("loaded");
+    const current = () => cover.dataset.coverToken === token;
+    const done = (kind) => {
+      if (!current()) return;
+      cover.dataset.coverKind = kind;
+      cover.classList.add("loaded");
+    };
+    const fail = () => {
+      if (!current()) return;
+      cover.dataset.coverKind = "";
+      cover.classList.remove("loaded");
+    };
 
-    tryStaticUrls();
-
-    function tryStaticUrls() {
+    const tryStaticUrls = () => {
+      if (!current()) return;
       const urls = steamHeaderUrls(appid);
       let index = 0;
-      img.onload = () => cover.classList.add("loaded");
+      img.onload = () => done("header");
       img.onerror = async () => {
+        if (!current()) return;
         index += 1;
         if (index < urls.length) {
           img.src = urls[index];
-        } else {
-          // Статические пути дали 404 — точный URL берём из Steam Store API
-          try {
-            const storeUrl = await call("game_artwork_store_url", { appid: Number(appid) });
-            if (storeUrl) {
-              state.lua.headers[key] = storeUrl;
-              saveStoredLuaCover(key, storeUrl);
-              img.onload = () => cover.classList.add("loaded");
-              img.onerror = () => cover.classList.remove("loaded");
-              img.src = storeUrl;
-              return;
-            }
-          } catch (_) {}
-          cover.classList.remove("loaded");
+          return;
         }
+        try {
+          const storeUrl = await call("game_artwork_store_url", { appid: Number(appid) });
+          if (!current()) return;
+          if (storeUrl) {
+            state.lua.headers[key] = storeUrl;
+            saveStoredLuaCover(key, storeUrl);
+            img.onload = () => done("header");
+            img.onerror = () => fail();
+            img.src = storeUrl;
+            return;
+          }
+        } catch (_) {}
+        fail();
       };
       img.src = urls[0];
+    };
+
+    const tryHeader = () => {
+      if (!current()) return;
+      const cached = state.lua.headers[key];
+      if (cached) {
+        img.onload = () => done("header");
+        img.onerror = () => tryStaticUrls();
+        img.src = cached;
+        return;
+      }
+      tryStaticUrls();
+    };
+
+    if (!preferCapsule) {
+      tryHeader();
+      return;
     }
+    resolveLuaCapsuleUrl(appid).then((capsuleUrl) => {
+      if (!current()) return;
+      if (!capsuleUrl) {
+        tryHeader();
+        return;
+      }
+      img.onload = () => done("capsule");
+      img.onerror = () => {
+        if (!current()) return;
+        luaCapsuleCache.set(key, null);
+        tryHeader();
+      };
+      img.src = capsuleUrl;
+    });
   }
 
   // Обложки грузятся только рядом с видимой областью: большой список не шлёт сотни запросов
@@ -280,7 +382,6 @@
     luaDlcObserver.observe(card);
   }
 
-  // Карточка создаётся один раз; дальше её обновляют, не трогая DOM целиком
   function createLuaGameCard(game) {
     const card = document.createElement("div");
     card.dataset.appid = String(game.appid);
@@ -289,7 +390,6 @@
     const cover = document.createElement("div");
     cover.className = "lua-game-cover";
     const img = document.createElement("img");
-    // Обложка скрыта стилями до загрузки, поэтому loading="lazy" её не грузит
     img.decoding = "async";
     const fallback = document.createElement("span");
     fallback.className = "lua-cover-fallback";
@@ -298,7 +398,8 @@
     const knownHeader = state.lua.headers[String(game.appid)];
     if (knownHeader) {
       card.dataset.cover = knownHeader;
-      loadCover(cover, img, game.appid);
+      const preferCapsule = !$("#lua-games")?.classList.contains("view-list");
+      loadCover(cover, img, game.appid, { preferCapsule });
     } else {
       observeLuaCover(cover, game.appid);
     }
@@ -340,7 +441,6 @@
 
     const actions = document.createElement("div");
     actions.className = "lua-game-actions";
-    // Перекачивает манифесты игры по сервису и ключу, выбранным в настройках
     const refresh = document.createElement("button");
     refresh.className = "ghost-button lua-action-btn lua-action-refresh";
     refresh.textContent = "Обновить";
@@ -387,7 +487,6 @@
     };
   }
 
-  // Обновляет карточку на месте и сообщает, изменился ли текст
   function updateLuaGameCard(card, game) {
     let changed = false;
     card._luaGame = game;
@@ -453,7 +552,7 @@
     }
 
     // Обложка: подставляем URL, когда он пришёл из Steam позже самой карточки.
-    // Когда card.dataset.cover уже равен header, повторно картинку не дёргаем.
+    // В сетке уже загруженную портретную капсулу не заменяем горизонтальным header.
     const header = state.lua.headers[String(game.appid)];
     if (header && card.dataset.cover !== header) {
       const cover = card.querySelector(".lua-game-cover");
@@ -461,7 +560,11 @@
       if (cover && image) {
         luaCoverObserver?.unobserve(cover);
         card.dataset.cover = header;
-        if (image.getAttribute("src") !== header) loadCover(cover, image, game.appid);
+        const inList = Boolean(cover.closest("#lua-games.view-list"));
+        const loadedKind = cover.dataset.coverKind || "";
+        if ((inList || loadedKind !== "capsule") && image.getAttribute("src") !== header) {
+          loadCover(cover, image, game.appid, { preferCapsule: !inList });
+        }
       }
     }
 
@@ -482,7 +585,6 @@
 
   function matchesLuaLibrary(game, query) {
     if (!query) return true;
-    // AppID ищется подстрокой: "1091" находит 1091500
     if (String(game.appid).includes(query)) return true;
     return String(luaLibraryName(game)).toLocaleLowerCase("ru").includes(query);
   }
@@ -491,7 +593,6 @@
     return query ? games.filter((game) => matchesLuaLibrary(game, query)) : games;
   }
 
-  // Счётчик «найдено / всего» и кнопка очистки показываются только при активном поиске
   function renderLuaLibrarySearchMeta(visible, total) {
     const found = $("#lua-library-found");
     if (found) {
@@ -501,12 +602,10 @@
     $("#lua-library-search-clear")?.classList.toggle("hidden", !luaLibraryQuery);
   }
 
-  // Ввод в поиске библиотеки: только локальная фильтрация, без запросов к сервисам
   function luaLibrarySearch(value) {
     const next = normalizeLuaLibraryQuery(value);
     if (next === luaLibraryQuery) return;
     luaLibraryQuery = next;
-    // Названия могли ещё не прийти из Steam — догружаем их в фоне
     if (luaLibraryQuery && state.lua.games.some((game) => !luaLibraryName(game))) luaLoadNames();
     renderLuaGames();
   }
@@ -518,9 +617,6 @@
     renderLuaGames();
   }
 
-  // ── Плавная перестройка списка при поиске.
-  // Карточки не прыгают на новые места: запоминаем позиции до фильтрации
-  // и мягко возвращаем их на место через FLIP-анимацию.
   function luaMotionAllowed() {
     if (document.documentElement.classList.contains("no-motion")) return false;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return false;
@@ -529,7 +625,6 @@
 
   const luaFlipAnimations = new WeakMap();
 
-  // Позиции читаем одним проходом до изменений DOM; очень длинный список не анимируем
   function captureLuaPositions(container) {
     if (!luaMotionAllowed()) return null;
     const cards = [...container.children];
@@ -547,10 +642,8 @@
   }
 
   function animateLuaPositions(positions, added) {
-    // Новые карточки: мягкое появление с небольшой задержкой
     added.slice(0, 8).forEach((card, index) => playLuaCardEnter(card, Math.min(index, 6) * 22));
     if (!positions || !luaMotionAllowed()) return;
-    // Уцелевшие карточки переезжают на новые места без рывка
     for (const [card, before] of positions) {
       if (!card.isConnected) continue;
       const running = luaFlipAnimations.get(card);
@@ -579,11 +672,8 @@
     const games = filterLuaLibrary(allGames, luaLibraryQuery);
     renderLuaLibrarySearchMeta(games.length, allGames.length);
     container.classList.toggle("hidden", games.length === 0);
-    // «Пока ничего не добавлено» показываем только при пустой библиотеке,
-    // а несовпадение фильтра — отдельным блоком с кнопкой очистки
     empty.classList.toggle("hidden", allGames.length > 0);
     filterEmpty?.classList.toggle("hidden", !(allGames.length > 0 && games.length === 0));
-    // Счётчик сторонних добавлений виден и при выключенной галочке
     const externalCount = Number(state.lua.externalCount) || 0;
     const counter = $("#lua-external-count");
     if (counter) {
@@ -592,10 +682,8 @@
     }
     $("#lua-empty-external")?.classList.toggle("hidden", !(allGames.length === 0 && externalCount > 0));
     if (!games.length) {
-      // Отменяем незаконченные анимации: карточки уже скрыты и список пуст
       cancelLuaLeaving();
       luaSyncToken += 1;
-      // Отменяем незаконченную порционную отрисовку, иначе она допишет старые карточки
       luaRenderToken += 1;
       luaRenderInProgress = false;
       luaRenderPending = false;
@@ -605,17 +693,29 @@
       return;
     }
 
-    // Отрисовка ещё идёт: запомним запрос и обновим подписи сразу после неё.
-    // Иначе список обнуляется и все карточки мигают заново.
     if (luaRenderInProgress) {
       luaRenderPending = true;
       window.cgsPerf?.log("Список игр: обновление отложено до конца отрисовки");
       return;
     }
 
-    // Состав игр изменился: добавляем и убираем только нужные карточки.
-    // Полная пересборка списка заставляла игры мигать при прокрутке.
-    const signature = games.map((game) => `${game.appid}|${game.external ? "e" : "i"}`).join(",");
+    // Состав и подписи карточек изменились: синхронизируем только при отличии подписи
+    const signature = games.map((game) => {
+      const id = String(game.appid);
+      return [
+        id,
+        game.external ? "e" : "i",
+        game.enabled ? "1" : "0",
+        game.status || "",
+        game.manifestCount ?? "",
+        state.lua.names[id] || "",
+        state.lua.headers[id] ? "h" : "",
+      ].join("|");
+    }).join(",");
+    if (container.dataset.signature === signature && container.childElementCount) {
+      window.cgsPerf?.measure("Отрисовка списка игр", "lua-render");
+      return;
+    }
     container.dataset.signature = signature;
     if (container.childElementCount) {
       syncLuaCards(container, games);
@@ -626,8 +726,6 @@
     renderLuaCardsInChunks(container, games);
   }
 
-  // ── Удаляемые карточки сначала гаснут, и только потом список перестраивается.
-  // Иначе карточки исчезают рывком, хотя остальные ещё двигаются.
   let luaSyncToken = 0;
   let luaLeavingTimer = null;
   const luaLeavingAnimations = new Map();
@@ -639,8 +737,6 @@
     luaLeavingAnimations.clear();
   }
 
-  // Точечная синхронизация: существующие карточки не пересоздаются,
-  // поэтому прокрутка и загруженные обложки сохраняются.
   function syncLuaCards(container, games) {
     const token = ++luaSyncToken;
     cancelLuaLeaving();
@@ -687,7 +783,6 @@
       }
       const card = createLuaGameCard(game);
       cards.set(appid, card);
-      // Новая карточка встаёт на своё место, а не в конец списка
       const next = order.slice(index + 1).map((id) => cards.get(id)).find(Boolean) || null;
       container.insertBefore(card, next);
       added.push(card);
@@ -698,7 +793,6 @@
     animateLuaPositions(positions, added);
   }
 
-  // Карточки рисуем порциями: длинный список не блокирует поток одним куском
   function renderLuaCardsInChunks(container, games) {
     const token = ++luaRenderToken;
     const chunkSize = 24;
@@ -708,11 +802,9 @@
     luaRenderPending = false;
     window.cgsPerf?.mark("lua-first-screen");
     window.cgsPerf?.log(`Список игр: полная отрисовка ${games.length} карточек`);
-    // Контейнер пуст: очистка здесь не нужна, иначе карточки мигают
     const finish = () => {
       luaRenderInProgress = false;
       window.cgsPerf?.measure("Отрисовка списка игр", "lua-render");
-      // Пока рисовали, пришли новые данные — обновляем подписи без пересборки
       if (luaRenderPending) {
         luaRenderPending = false;
         renderLuaGames();
@@ -730,12 +822,9 @@
           fragment.append(card);
         }
         container.append(fragment);
-        // Переводим только новые карточки, не весь документ
         cards.forEach(translateLuaCard);
-        // Появление первых карточек порции — мягко, без рывка
         cards.slice(0, 6).forEach((card, cardIndex) => playLuaCardEnter(card, Math.min(cardIndex, 5) * 22));
       } catch (error) {
-        // Сломанная карточка не должна навсегда оставить список пустым
         luaRenderInProgress = false;
         luaRenderPending = false;
         log(`Не удалось показать список игр: ${errorText(error)}`, "error");
@@ -777,12 +866,10 @@
       window.cgsPerf?.measure("Названия и обложки из Steam", "lua-names");
       if (names && Object.keys(names).length) {
         Object.assign(state.lua.names, names);
-        // Названия переживают перезапуск: сеть нужна только для новых игр
         saveStoredLuaNames(state.lua.names);
       }
       if (headers) {
         Object.assign(state.lua.headers, headers);
-        // Ссылки на обложки попали в готовую карточку через updateLuaGameCard
         Object.entries(headers).forEach(([appid, url]) => saveStoredLuaCover(appid, url));
       }
       renderLuaGames();
@@ -827,7 +914,6 @@
 
   let luaDetailDrmToken = 0;
 
-  // Защита загружается только в карточке игры, а не при прокрутке списка
   async function loadLuaDetailDrm(appid) {
     const badge = $("#lua-detail-drm");
     if (!badge) return;
@@ -865,7 +951,10 @@
     }
   }
 
+  let luaDetailToken = 0;
+
   async function luaOpenDetail(appid) {
+    const token = ++luaDetailToken;
     const backdrop = $("#lua-detail-backdrop");
     $("#lua-detail-name").textContent = state.lua.names[appid] || `AppID ${appid}`;
     $("#lua-detail-appid").textContent = appid;
@@ -876,22 +965,25 @@
     const banner = $("#lua-detail-banner");
     banner.removeAttribute("src");
     banner.parentElement.classList.remove("loaded");
-    loadCover(banner.parentElement, banner, appid);
+    loadCover(banner.parentElement, banner, appid, { preferCapsule: false });
     const loading = () => { const d = document.createElement("div"); d.className = "empty-inline"; d.textContent = "Загрузка из Steam…"; return d; };
     $("#lua-detail-in").replaceChildren(loading());
     $("#lua-detail-missing").replaceChildren();
     $("#lua-detail-in-count").textContent = "(…)";
     $("#lua-detail-missing-count").textContent = "(…)";
     backdrop.classList.remove("hidden");
+    window.cgsModalA11y?.open(backdrop, $("#lua-detail-close"));
 
     try {
       const detail = await call("luatools_game_detail", { appid, steamPath: state.lua.steamPath || null });
+      if (token !== luaDetailToken) return;
       if (detail.name) { $("#lua-detail-name").textContent = detail.name; state.lua.names[appid] = detail.name; }
       if (detail.header) {
         state.lua.headers[appid] = detail.header;
         saveStoredLuaCover(appid, detail.header);
-        banner.src = detail.header;
-        banner.parentElement.classList.add("loaded");
+        if (banner.getAttribute("src") !== detail.header || !banner.parentElement.classList.contains("loaded")) {
+          loadCover(banner.parentElement, banner, appid, { preferCapsule: false });
+        }
       }
       $("#lua-detail-added").textContent = detail.addedUnix ? `Добавлено ${luaDetailDate(detail.addedUnix)}` : "";
       $("#lua-detail-released").textContent = detail.releaseDate ? `Вышла ${detail.releaseDate}` : "";
@@ -900,6 +992,7 @@
       renderDepotList($("#lua-detail-in"), detail.inLua);
       renderDepotList($("#lua-detail-missing"), detail.missing);
     } catch (error) {
+      if (token !== luaDetailToken) return;
       $("#lua-detail-in-count").textContent = "(0)";
       $("#lua-detail-missing-count").textContent = "(0)";
       toast(errorText(error), "error");
@@ -984,12 +1077,10 @@
     return (raw === "v2" || raw === "desktop") ? "v2" : "v1";
   }
 
-  // Отображение состояния загрузчика OpenSteamTool (вкладка манифестов и настройки)
   function renderLoaderInfo() {
     const info = state.lua.loaderInfo;
     const currentSource = normalizeLoaderSource(state.lua.loaderSource);
 
-    // Выделение карточек в view-lua и view-settings
     $$(".loader-option").forEach((card) => {
       card.classList.toggle("active", normalizeLoaderSource(card.dataset.loaderSource) === currentSource);
     });
@@ -1148,6 +1239,7 @@
     setTimeout(() => {
       backdrop.classList.add("hidden");
       backdrop.classList.remove("closing");
+      window.cgsModalA11y?.close(backdrop);
     }, 190);
   }
 
@@ -1164,13 +1256,12 @@
 
     if (!backdrop || !fileListEl) return;
 
-    // Имя комплекта по выбранному варианту
     const selectedVariant = updateInfo.selectedVariant || state.lua.loaderSource || "standard";
     const isV2 = selectedVariant === "compatibility" || selectedVariant === "v2" || selectedVariant === "desktop";
     if (bundleNameEl) {
       bundleNameEl.textContent = isV2
-        ? (isEn ? "Версия 2 (Альтернативная)" : "Версия 2 (Альтернативная)")
-        : (isEn ? "Версия 1 (Основная)" : "Версия 1 (Основная)");
+        ? (isEn ? "Version 2 (Alternative)" : "Версия 2 (Альтернативная)")
+        : (isEn ? "Version 1 (Primary)" : "Версия 1 (Основная)");
     }
 
     if (badgeEl) {
@@ -1181,7 +1272,6 @@
         : (isEn ? "Обновление" : "Обновление");
     }
 
-    // Список файлов комплекта
     fileListEl.innerHTML = "";
     const activeVariant = updateInfo.variants?.find((v) => v.variant === selectedVariant)
       || updateInfo.variants?.find((v) => v.updateAvailable)
@@ -1194,7 +1284,6 @@
       emptyItem.textContent = isEn ? "No files detected" : "Файлы не обнаружены";
       fileListEl.appendChild(emptyItem);
     } else {
-      // Размер DLL в мегабайтах; null — файл отсутствует
       const formatDllSize = (bytes) => {
         if (bytes === null || bytes === undefined) {
           return isEn ? "missing" : "отсутствует";
@@ -1243,6 +1332,7 @@
     }
 
     backdrop.classList.remove("hidden", "closing");
+    window.cgsModalA11y?.open(backdrop, cancelBtn || confirmBtn);
 
     if (cancelBtn) {
       cancelBtn.onclick = () => closeLoaderUpdateModal();
@@ -1387,7 +1477,6 @@
 
       const selectedVariant = state.lua.loaderSource || "v1";
 
-      // Нет данных бэкенда — демонстрационный список библиотек
       if (!info || !info.variants || !info.variants.length) {
         info = {
           selectedVariant,
@@ -1419,11 +1508,9 @@
           ],
         };
       } else {
-        // Клон: модальное окно принудительно в режиме обновления
         info = JSON.parse(JSON.stringify(info));
         info.updateAvailable = true;
 
-        // В деморежиме различаем размеры — для проверки подсветки
         info.variants?.forEach((v) => {
           v.updateAvailable = true;
           let hasDiff = false;
@@ -1553,7 +1640,6 @@
     }
   }
 
-  // Мгновенный показ последнего известного списка, пока идёт свежий запрос
   function primeLuaFromCache() {
     if (state.lua.loaded) return;
     const cached = loadStoredLuaStatus();
@@ -1581,8 +1667,6 @@
     window.cgsPerf?.mark("lua-status");
     window.cgsPerf?.setPhase("запрос статуса");
     try {
-      // Быстрые проверки (плагин Millennium и версия загрузчика) рендерятся сразу,
-      // не дожидаясь тяжёлого сканирования всех .lua/.manifest файлов.
       const millenniumPromise = call("millennium_plugin_status", { steamPath: state.lua.steamPath || null })
         .then((result) => {
           if (result) {
@@ -1619,7 +1703,6 @@
       }
       saveStoredLuaStatus(status);
       luaStatusFetchedAt = performance.now();
-      // Один рендер после применения статуса, Millennium и сведений о загрузчике
       renderLuaStatus();
       luaLoadNames();
       window.cgsPerf?.measure("Открытие вкладки Eclipse Manifest", "lua-open");
@@ -1644,15 +1727,12 @@
   }
 
   async function luaRefresh(options = {}) {
-    // Автоматическое переключение вкладки не чаще раза в 10 секунд,
-    // явные действия (кнопки, установка) всегда обновляют список
     const force = options?.force !== false;
     if (!force && state.lua.loaded && performance.now() - luaStatusFetchedAt < LUA_STATUS_TTL_MS) {
       window.cgsPerf?.log("Статус пропущен: данные свежие");
       return;
     }
     if (luaStatusInFlight) {
-      // Пока запрос идёт, пользователь мог переключить фильтр — повторяем после него
       luaRefreshPending = true;
       return luaStatusInFlight;
     }
@@ -1676,7 +1756,6 @@
       state.lua.millennium = millennium || state.lua.millennium;
       renderMillenniumStatus();
     } catch (_) {
-      // Ошибку покажет следующий полный luaRefresh
     } finally {
       millenniumStatusRefreshing = false;
     }
@@ -1725,7 +1804,6 @@
   }
 
   async function luaRemove(appid, external = false) {
-    // Для сторонней игры предупреждаем, что файл положил другой инструмент
     const note = external ? " Игра добавлена сторонним инструментом — Steam перестанет её видеть." : "";
     const accepted = await showModal("Удалить игру из загрузчика?", `Файл lua для AppID ${appid} будет удалён.${note} После этого перезапустите Steam.`, { confirm: true, confirmText: "Удалить", symbol: "↺" });
     if (!accepted) return;
@@ -1832,7 +1910,6 @@
   };
   let luaCoverObserver = null;
   let luaRenderToken = 0;
-  // Пока список рисуется порциями, новый проход не должен начинать всё заново
   let luaRenderInProgress = false;
   let luaRenderPending = false;
 
@@ -1847,7 +1924,6 @@
     window.cgsI18n?.translate(badge);
   }
 
-  // Подписи и подсказки собираем на русском: английский вариант подставит i18n
   const DRM_FEATURES = {
     denuvo: { label: "Denuvo", notice: "В игре используется защита Denuvo." },
     ea_app: { label: "EA App", notice: "Для запуска требуется приложение EA app." },
@@ -1859,7 +1935,6 @@
     third_party_account: { label: "Сторонний аккаунт", notice: "Для запуска требуется сторонний аккаунт." },
   };
 
-  // Метки защиты приходят кодами, поэтому подсказка остаётся на выбранном языке
   function drmText(info) {
     const codes = Array.isArray(info?.features) ? info.features.filter((code) => DRM_FEATURES[code]) : [];
     if (!codes.length) {
@@ -1921,31 +1996,40 @@
     dropdown.classList.remove("hidden");
   }
 
+  let luaSearchToken = 0;
+
   async function luaSearch(query) {
     const dropdown = $("#lua-search-dropdown");
+    const spin = $("#lua-search-spin");
+    const token = ++luaSearchToken;
     const q = String(query || "").trim();
     const hubcap = state.lua.service === "hubcap";
     const minLen = hubcap ? 3 : 2;
     if (q.length < minLen) {
+      spin?.classList.add("hidden");
       dropdown.classList.add("hidden");
       dropdown.replaceChildren();
       return;
     }
     if (hubcap && !state.lua.hubcapKey.trim()) {
+      spin?.classList.add("hidden");
       luaDropdownMessage("Укажите API-ключ HubCap в настройках");
       return;
     }
     if (!hubcap && !hasRyuuKey()) {
+      spin?.classList.add("hidden");
       luaDropdownMessage("Укажите свой API-ключ Ryuu в настройках");
       return;
     }
-    $("#lua-search-spin").classList.remove("hidden");
+    spin?.classList.remove("hidden");
     try {
       const results = hubcap
         ? await call("hubcap_search", { query: q })
         : await call("ryuu_search", { query: q });
+      if (token !== luaSearchToken) return;
       renderSearchDropdown(results || []);
     } catch (error) {
+      if (token !== luaSearchToken) return;
       dropdown.replaceChildren();
       const err = document.createElement("div");
       err.className = "lua-search-empty";
@@ -1953,12 +2037,11 @@
       dropdown.append(err);
       dropdown.classList.remove("hidden");
     } finally {
-      $("#lua-search-spin").classList.add("hidden");
+      if (token === luaSearchToken) spin?.classList.add("hidden");
     }
   }
 
   async function luaGet(appid, name, options = {}) {
-    // refresh — перекачать манифесты уже добавленной игры по выбранному сервису
     const refresh = Boolean(options.refresh);
     $("#lua-search-dropdown").classList.add("hidden");
     const label = name || `AppID ${appid}`;
@@ -1989,14 +2072,13 @@
         );
       }
     } catch (error) {
-      log(`Ошибка ${refresh ? "обновления" : "получения"}: ${errorText(error)}`, "error");
+      log(`${refresh ? "Ошибка обновления" : "Ошибка получения"}: ${errorText(error)}`, "error");
       toast(errorText(error), "error");
     } finally {
       if (hubcap) refreshHubcapUsage();
     }
   }
 
-  // Кнопка на карточке игры: перекачать манифесты выбранным сервисом
   async function luaRefreshManifests(appid, button) {
     setBusy(button, true, "Обновляем…");
     try {
@@ -2019,7 +2101,6 @@
     if (input) input.placeholder = svc === "hubcap"
       ? "Поиск через HubCap — название или AppID…"
       : "Введите название игры или AppID…";
-    // Ошибка лимита HubCap не должна «висеть» после переключения на Ryuu
     if (svc !== "hubcap") state.lua.hubcapUsageError = "";
     renderHubcapUsage();
     if (svc === "hubcap" && state.lua.hubcapKey.trim()) refreshHubcapUsage();
@@ -2104,7 +2185,6 @@
 
 
   async function refreshHubcapUsage() {
-    // Запрашиваем лимит HubCap только при выборе этого источника
     if (!invoke || state.lua.hubcapUsageLoading || state.lua.service !== "hubcap") return;
     if (!state.lua.hubcapKey.trim()) {
       state.lua.hubcapUsage = { dailyUsage: 0, dailyLimit: 25, remaining: 25 };

@@ -15,7 +15,6 @@
   const DEFAULT_CLICK = "cyber-click";
   const DEFAULT_SUCCESS = "eclipse-success";
 
-  // Встроенных профилей по умолчанию нет
   const DEFAULT_PROFILES = [];
 
   let audioCtx = null;
@@ -48,14 +47,15 @@
 
   // Аудиоконтекст блокируется до первого взаимодействия пользователя
   function ensureUnlocked() {
+    if (!isEnabled()) return;
     const ctx = getContext();
     if (ctx && ctx.state === "suspended") {
       ctx.resume().catch(() => {});
     }
   }
 
-  window.addEventListener("pointerdown", ensureUnlocked, { passive: true, once: true });
-  window.addEventListener("keydown", ensureUnlocked, { passive: true, once: true });
+  window.addEventListener("pointerdown", ensureUnlocked, { passive: true });
+  window.addEventListener("keydown", ensureUnlocked, { passive: true });
 
   function isEnabled() {
     try {
@@ -87,9 +87,9 @@
     return DEFAULT_VOLUME;
   }
 
-  function applyVolumeGain() {
+  function applyVolumeGain(volume = getVolumePercent()) {
     if (!masterGain || !audioCtx) return;
-    const vol = getVolumePercent() / 100;
+    const vol = volume / 100;
     // Степень 1.6 — субъективно линейная громкость для слуха
     const gainValue = isEnabled() ? Math.pow(vol, 1.6) : 0;
     masterGain.gain.setValueAtTime(gainValue, audioCtx.currentTime);
@@ -111,7 +111,7 @@
     if (label) {
       label.textContent = `${clamped}%`;
     }
-    applyVolumeGain();
+    applyVolumeGain(clamped);
     return clamped;
   }
 
@@ -418,12 +418,9 @@
     applyVolumeGain();
   }
 
-  // ── Синтез встроенных звуков
 
-  // ── Звуки запуска
   function synthStartupDawn(ctx, dest) {
     const now = ctx.currentTime;
-    // Глубокий суб-бас
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
     sub.type = "sine";
@@ -440,7 +437,6 @@
     sub.start(now);
     sub.stop(now + 1.65);
 
-    // Аккорд C4 → G4 → C5
     const freqs = [261.63, 392.00, 523.25];
     freqs.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
@@ -528,7 +524,6 @@
     });
   }
 
-  // ── Звуки клика
   function synthClickCyber(ctx, dest) {
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -567,7 +562,6 @@
 
   function synthClickMechanical(ctx, dest) {
     const now = ctx.currentTime;
-    // Щелчок контакта
     const osc1 = ctx.createOscillator();
     const gain1 = ctx.createGain();
     osc1.type = "triangle";
@@ -581,7 +575,6 @@
     osc1.start(now);
     osc1.stop(now + 0.015);
 
-    // Глухой удар кейкапа
     const osc2 = ctx.createOscillator();
     const gain2 = ctx.createGain();
     osc2.type = "sine";
@@ -613,7 +606,6 @@
     osc.stop(now + 0.026);
   }
 
-  // ── Звуки успеха
   function synthSuccessEclipse(ctx, dest) {
     const now = ctx.currentTime;
     const notes = [523.25, 783.99]; // Ноты До5, Соль5
@@ -711,6 +703,7 @@
 
   async function loadAndDecodeSound(id) {
     if (customAudioBuffers.has(id)) return customAudioBuffers.get(id);
+    if (!isEnabled()) return null;
     const tauri = window.__TAURI__;
     const invoke = window.cgsApi?.invoke;
     if (!invoke) return null;
@@ -731,6 +724,7 @@
   }
 
   function playCustomBuffer(soundId) {
+    if (!isEnabled()) return;
     const ctx = getContext();
     if (!ctx || !masterGain) return;
     const buf = customAudioBuffers.get(soundId);
@@ -743,7 +737,6 @@
       } catch (_) {}
       return;
     }
-    // Нет в кэше — читаем и декодируем лениво
     loadAndDecodeSound(soundId).then((decoded) => {
       if (decoded && ctx && masterGain) {
         try {
@@ -771,7 +764,6 @@
 
       const currentValue = getSound(type);
 
-      // Старые кастомные опции заменяем целиком
       const oldItems = select.querySelectorAll(".custom-sound-opt, .custom-sound-sep");
       oldItems.forEach((el) => el.remove());
 
@@ -880,7 +872,7 @@
   }
 
   async function handleSoundsUpload(files) {
-    if (!files || !files.length) return;
+    if (!files || !files.length || !isEnabled()) return;
     const ctx = getContext();
     if (!ctx) return;
 
@@ -891,7 +883,6 @@
 
     for (const file of files) {
       if (!file) continue;
-      // Лимит 15 МБ на файл
       if (file.size > 15 * 1024 * 1024) {
         if (window.cgsToast) {
           window.cgsToast(`Файл «${file.name}» слишком большой (макс. 15 МБ)`, "error");
@@ -902,7 +893,6 @@
       try {
         const arrayBuffer = await file.arrayBuffer();
 
-        // Файл должен декодироваться Web Audio API
         let decodedBuffer;
         try {
           decodedBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
@@ -944,7 +934,6 @@
       updateDropdownCustomOptions();
       renderCustomSoundsList();
 
-      // Последний добавленный звук — сразу для проверки
       if (lastSoundId) {
         playCustomBuffer(lastSoundId);
       }
@@ -981,7 +970,6 @@
       customAudioBuffers.delete(id);
       customSoundsList = customSoundsList.filter((s) => s.id !== id);
 
-      // Удаляемый звук мог быть активным — сбрасываем на дефолтные
       if (getSound("startup") === id) setSound("startup", DEFAULT_STARTUP, true);
       if (getSound("click") === id) setSound("click", DEFAULT_CLICK, true);
       if (getSound("success") === id) setSound("success", DEFAULT_SUCCESS, true);
@@ -1010,9 +998,10 @@
       updateDropdownCustomOptions();
       renderCustomSoundsList();
 
-      // Предварительно декодируем все звуки в фоне
-      for (const item of customSoundsList) {
-        loadAndDecodeSound(item.id);
+      if (isEnabled()) {
+        for (const item of customSoundsList) {
+          loadAndDecodeSound(item.id);
+        }
       }
     } catch (err) {
       console.warn("Не удалось прочитать список пользовательских звуков:", err);
@@ -1070,13 +1059,24 @@
   }
 
   function previewSound(type, soundId) {
+    if (!isEnabled()) return;
     const ctx = getContext();
     if (!ctx) return;
     playSoundById(type, soundId || getSound(type));
   }
 
   // Клик по интерактивному элементу — короткий звук
+  const pointerCursorCache = new WeakMap();
+  function hasPointerCursor(el) {
+    if (pointerCursorCache.has(el)) return pointerCursorCache.get(el);
+    let result = false;
+    try { result = window.getComputedStyle(el).cursor === "pointer"; } catch (_) {}
+    pointerCursorCache.set(el, result);
+    return result;
+  }
+
   document.addEventListener("click", (e) => {
+    if (!isEnabled()) return;
     // Ползунки при драге не должны звучать
     if (e.target.closest("input[type='range']")) return;
 
@@ -1102,19 +1102,15 @@
     let el = e.target;
     let depth = 0;
     while (el && el !== document.body && depth < 4) {
-      try {
-        const cursor = window.getComputedStyle(el).cursor;
-        if (cursor === "pointer") {
-          playClick();
-          return;
-        }
-      } catch (_) {}
+      if (hasPointerCursor(el)) {
+        playClick();
+        return;
+      }
       el = el.parentElement;
       depth++;
     }
   }, { capture: true, passive: true });
 
-  // ── Настройки звука
   function bindSettings() {
     const masterToggle = document.getElementById("audio-master-toggle");
     if (masterToggle) {
@@ -1128,10 +1124,20 @@
     const volumeSlider = document.getElementById("audio-volume");
     setVolume(getVolumePercent(), false);
     if (volumeSlider) {
+      let volumeSaveTimer = null;
       volumeSlider.addEventListener("input", (e) => {
-        setVolume(e.target.value, true);
+        const value = e.target.value;
+        setVolume(value, false);
+        clearTimeout(volumeSaveTimer);
+        volumeSaveTimer = setTimeout(() => {
+          volumeSaveTimer = null;
+          setVolume(value, true);
+        }, 150);
       });
-      volumeSlider.addEventListener("change", () => {
+      volumeSlider.addEventListener("change", (e) => {
+        clearTimeout(volumeSaveTimer);
+        volumeSaveTimer = null;
+        setVolume(e.target.value, true);
         playClick();
       });
     }
@@ -1168,7 +1174,6 @@
       }
     });
 
-    // Профили: создание и отмена
     const createProfileBtn = document.getElementById("audio-create-profile-btn");
     const profileForm = document.getElementById("audio-profile-form");
     const profileInput = document.getElementById("audio-profile-name-input");

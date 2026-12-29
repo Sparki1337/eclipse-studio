@@ -26,11 +26,20 @@ if sys.platform.startswith("win"):
 
 
 def get_version() -> str:
-    if TAURI_CONF.exists():
+    if not TAURI_CONF.exists():
+        print(f"[-] Ошибка: не найден файл конфигурации {TAURI_CONF}")
+        sys.exit(1)
+    try:
         with open(TAURI_CONF, "r", encoding="utf-8") as f:
             data = json.load(f)
-            return data.get("version", "11.1.0")
-    return "11.1.0"
+    except Exception as e:
+        print(f"[-] Ошибка: не удалось прочитать {TAURI_CONF}: {e}")
+        sys.exit(1)
+    version = data.get("version")
+    if not isinstance(version, str) or not version.strip():
+        print(f"[-] Ошибка: в {TAURI_CONF} не указана версия проекта (поле \"version\").")
+        sys.exit(1)
+    return version.strip()
 
 
 def compute_sha256(file_path: Path) -> str:
@@ -42,7 +51,6 @@ def compute_sha256(file_path: Path) -> str:
 
 
 def get_git_changes() -> list[str]:
-    # Коммиты с предыдущего тега
     try:
         tag_proc = subprocess.run(
             ["git", "describe", "--tags", "--abbrev=0"],
@@ -66,7 +74,6 @@ def get_git_changes() -> list[str]:
     except Exception:
         pass
 
-    # Нет тега — берём последние 5 коммитов
     try:
         log_proc = subprocess.run(
             ["git", "log", "-n", "5", "--oneline"],

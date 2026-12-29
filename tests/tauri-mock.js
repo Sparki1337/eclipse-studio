@@ -99,7 +99,7 @@
     files_pause_download: () => {window.__pendingDownload?.reject("Загрузка приостановлена; проверенные сегменты сохранены для докачки");return true;},
     files_cancel_download: () => {window.__pendingDownload?.reject("Загрузка отменена");return true;},
     files_reveal: () => null,
-    check_for_update: () => ({ available: false, current_version: "11.1.0", latest_version: "11.1.0", currentVersion: "11.1.0", latestVersion: "11.1.0" }),
+    check_for_update: () => ({ available: false, current_version: "12.0.0", latest_version: "12.0.0", currentVersion: "12.0.0", latestVersion: "12.0.0" }),
     platform_info: () => ({ os: "windows", windows: true, windowsOnlyModules: [], sessionId: config.sessionId || "test-session" }),
     update_launch_ready: () => config.launchOutcome ?? null,
     // Установка обновления: с installPending остаётся ожидающей, ход задаётся через __mockEmit
@@ -267,7 +267,7 @@
     tray_set_settings: (args = {}) => args.settings || {},
     tray_refresh: () => null,
     tray_popup_info: () => ({
-      version: "11.1.0",
+      version: "12.0.0",
       steamRunning: true,
       isAdmin: false,
       settings: {},
@@ -287,13 +287,29 @@
       gpu: ["AMD Radeon RX 7900 XTX"],
       rdna: 3,
       ready: true,
-      tools: [
+      tools: window.__rrTools || (window.__rrTools = [
         { id: "openrr", active: false, version: null, foreign: false },
         { id: "otterrr", active: false, version: null, foreign: false },
-      ],
+      ]),
     }),
     rr_latest: (args = {}) => (args.tool === "openrr" ? "v0.2.0" : "v2.0.1"),
-    rr_apply: () => null,
+    rr_apply: (args = {}) => {
+      const tools = window.__rrTools || (window.__rrTools = [
+        { id: "openrr", active: false, version: null, foreign: false },
+        { id: "otterrr", active: false, version: null, foreign: false },
+      ]);
+      const tool = tools.find((entry) => entry.id === args.tool);
+      if (tool) {
+        if (args.remove) {
+          tool.active = false;
+          tool.version = null;
+        } else {
+          tool.active = true;
+          tool.version = args.tool === "openrr" ? "v0.2.0" : "v2.0.1";
+        }
+      }
+      return { success: true, message: args.remove ? "RR plugin removed" : "RR plugin installed", logs: [] };
+    },
     smart_info: () => ({
       name: "Test Game",
       engine: "Unreal Engine",
@@ -330,6 +346,39 @@
           assetName: "OptiScaler_0.7.7.7z",
           downloadUrl: "https://github.com/optiscaler/OptiScaler/releases/download/v0.7.7/OptiScaler_0.7.7.7z",
           size: 8400000,
+          digest: "sha256:" + "c".repeat(64),
+          cached: false,
+        },
+      ],
+      source: "github",
+      stale: false,
+      error: null,
+    }),
+    optiscaler_bridge_releases: () => ({
+      channel: "bridge",
+      releases: [
+        {
+          tag: "v1.0.0",
+          name: "UnityUpscalerBridge v1.0.0",
+          channel: "bridge",
+          publishedAt: "2026-11-10T10:00:00Z",
+          prerelease: false,
+          assetName: "UnityUpscalerBridge_v1.0.0.zip",
+          downloadUrl: "https://github.com/cdozdil/UnityUpscalerBridge/releases/download/v1.0.0/UnityUpscalerBridge_v1.0.0.zip",
+          size: 512000,
+          digest: "sha256:" + "1".repeat(64),
+          cached: false,
+        },
+        {
+          tag: "v0.9.0",
+          name: "UnityUpscalerBridge v0.9.0",
+          channel: "bridge",
+          publishedAt: "2026-10-20T10:00:00Z",
+          prerelease: false,
+          assetName: "UnityUpscalerBridge_v0.9.0.zip",
+          downloadUrl: "https://github.com/cdozdil/UnityUpscalerBridge/releases/download/v0.9.0/UnityUpscalerBridge_v0.9.0.zip",
+          size: 498000,
+          digest: "sha256:" + "2".repeat(64),
           cached: false,
         },
       ],
@@ -349,25 +398,19 @@
           assetName: "MFGUnlocker_v1.2.0.zip",
           downloadUrl: "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.2.0/MFGUnlocker_v1.2.0.zip",
           size: 256000,
+          digest: "sha256:" + "d".repeat(64),
           cached: false,
         },
-      ],
-      source: "github",
-      stale: false,
-      error: null,
-    }),
-    optiscaler_xefg_releases: () => ({
-      channel: "xefg",
-      releases: [
         {
-          tag: "build-17",
-          name: "dlssg-to-xefg build-17",
-          channel: "xefg",
-          publishedAt: "2026-12-11T10:00:00Z",
+          tag: "v1.1.0",
+          name: "MFG Unlocker v1.1.0",
+          channel: "mfg",
+          publishedAt: "2026-10-15T10:00:00Z",
           prerelease: false,
-          assetName: "dlssg-to-xefg-17.zip",
-          downloadUrl: "https://github.com/FakeMichau/dlssg-to-xefg/releases/download/build-17/dlssg-to-xefg-17.zip",
-          size: 3788050,
+          assetName: "MFGUnlocker_v1.1.0.zip",
+          downloadUrl: "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.1.0/MFGUnlocker_v1.1.0.zip",
+          size: 248000,
+          digest: "sha256:" + "f".repeat(64),
           cached: false,
         },
       ],
@@ -375,6 +418,54 @@
       stale: false,
       error: null,
     }),
+    optiscaler_xefg_releases: (args = {}) => {
+      const valarck = args.source === "valarck";
+      return {
+        channel: "xefg",
+        releases: [
+          valarck
+            ? {
+                tag: "build-30+vlck-v20",
+                name: "dlssg-to-xefg Valarck build-30+vlck-v20",
+                channel: "xefg",
+                publishedAt: "2026-12-20T10:00:00Z",
+                prerelease: false,
+                assetName: "dlssg-to-xefg-30-vlck-v20.zip",
+                downloadUrl: "https://github.com/Valarck82/xefg-FakeMichau-tuned-by-Valarck/releases/download/build-30%2Bvlck-v20/dlssg-to-xefg-30-vlck-v20.zip",
+                size: 3900000,
+                digest: "sha256:" + "b".repeat(64),
+                cached: false,
+              }
+            : {
+                tag: "build-17",
+                name: "dlssg-to-xefg build-17",
+                channel: "xefg",
+                publishedAt: "2026-12-11T10:00:00Z",
+                prerelease: false,
+                assetName: "dlssg-to-xefg-17.zip",
+                downloadUrl: "https://github.com/FakeMichau/dlssg-to-xefg/releases/download/build-17/dlssg-to-xefg-17.zip",
+                size: 3788050,
+                digest: "sha256:" + "a".repeat(64),
+                cached: false,
+              },
+          ...(valarck ? [] : [{
+            tag: "build-16",
+            name: "dlssg-to-xefg build-16",
+            channel: "xefg",
+            publishedAt: "2026-11-20T10:00:00Z",
+            prerelease: false,
+            assetName: "dlssg-to-xefg-16.zip",
+            downloadUrl: "https://github.com/FakeMichau/dlssg-to-xefg/releases/download/build-16/dlssg-to-xefg-16.zip",
+            size: 3650000,
+            digest: "sha256:" + "e".repeat(64),
+            cached: false,
+          }]),
+        ],
+        source: "github",
+        stale: false,
+        error: null,
+      };
+    },
     optiscaler_cache_info: () => window.__optiCacheInfo ?? (window.__optiCacheInfo = { sizeBytes: 12451840, fileCount: 3 }),
     optiscaler_clear_cache: () => {
       window.__optiCacheInfo = { sizeBytes: 0, fileCount: 0 };
@@ -396,75 +487,106 @@
       channel: window.__optiInstalledDirs?.has(gameDir) ? "nightly" : null,
       proxyDll: window.__optiInstalledDirs?.has(gameDir) ? (window.__optiProxy || "dxgi.dll") : null,
       mfgVersion: null,
-      xefgVersion: null,
+      xefgVersion: window.__optiXefgInstalled ? (window.__optiXefgVersion || "build-17") : null,
+      xefgVariant: window.__optiXefgInstalled ? (window.__optiXefgVariant || "fakemichau") : null,
       upscalers: ["DLSS", "FSR"],
       isVulkan: false,
     })),
     optiscaler_inspect: (args = {}) => {
-      const gameDir = String(args.path || "D:\\Epic\\AlanWake2").replace(/\\[^\\]+\.exe$/i, "");
-      const installed = Boolean(window.__optiInstalledDirs?.has(gameDir));
-      const exePath = `${gameDir}\\AlanWake2.exe`;
-      const mfgInstalled = Boolean(window.__optiMfgInstalled);
-      const xefgInstalled = Boolean(window.__optiXefgInstalled);
-      return {
-        gameDir,
-        gameName: gameDir.split(/[\\/]/).pop() || "Alan Wake 2",
-        engine: "Northlight",
-        exes: [
-          {
-            path: exePath,
-            relativePath: "AlanWake2.exe",
-            installDir: gameDir,
-            hasOptiscaler: installed,
-            installedVersion: installed ? (window.__optiVersion || "v0.7.7") : null,
-            installedProxy: installed ? (window.__optiProxy || "dxgi.dll") : null,
-            existingProxies: [],
+      const build = () => {
+        const gameDir = String(args.path || "D:\\Epic\\AlanWake2").replace(/\\[^\\]+\.exe$/i, "");
+        const installed = Boolean(window.__optiInstalledDirs?.has(gameDir));
+        const exePath = `${gameDir}\\AlanWake2.exe`;
+        const mfgInstalled = Boolean(window.__optiMfgInstalled);
+        const xefgInstalled = Boolean(window.__optiXefgInstalled);
+        return {
+          gameDir,
+          gameName: gameDir.split(/[\\/]/).pop() || "Alan Wake 2",
+          engine: "Northlight",
+          exes: [
+            {
+              path: exePath,
+              relativePath: "AlanWake2.exe",
+              installDir: gameDir,
+              hasOptiscaler: installed,
+              installedVersion: installed ? (window.__optiVersion || "v0.7.7") : null,
+              installedProxy: installed ? (window.__optiProxy || "dxgi.dll") : null,
+              existingProxies: [],
+            },
+          ],
+          selectedExe: exePath,
+          detectedUpscalers: ["DLSS", "FSR"],
+          isVulkan: false,
+          installed,
+          managed: installed,
+          installedVersion: installed ? (window.__optiVersion || "v0.7.7") : null,
+          installedChannel: installed ? (window.__optiChannel || "stable") : null,
+          installedProxy: installed ? (window.__optiProxy || "dxgi.dll") : null,
+          fgPluginsInstalled: mfgInstalled || xefgInstalled,
+          mfgUnlockerInstalled: mfgInstalled,
+          mfgUnlockerVersion: mfgInstalled ? "v1.2.0" : null,
+          xefgInstalled,
+          xefgVersion: xefgInstalled ? (window.__optiXefgVersion || "build-17") : null,
+          xefgVariant: xefgInstalled ? (window.__optiXefgVariant || "fakemichau") : null,
+          config: window.__optiConfig || {
+            gpuPreset: "auto",
+            upscaler: "auto",
+            spoofing: "auto",
+            shortcutKey: config.optiShortcutKey ?? "0x2d",
+            overlayMenu: true,
+            showFps: false,
+            logToFile: false,
+            fgEnabled: "auto",
+            fgInput: "auto",
+            fgOutput: "auto",
+            fgNvgx: "auto",
+            loadAsiPlugins: installed,
           },
-        ],
-        selectedExe: exePath,
-        detectedUpscalers: ["DLSS", "FSR"],
-        isVulkan: false,
-        installed,
-        managed: installed,
-        installedVersion: installed ? (window.__optiVersion || "v0.7.7") : null,
-        installedChannel: installed ? (window.__optiChannel || "stable") : null,
-        installedProxy: installed ? (window.__optiProxy || "dxgi.dll") : null,
-        fgPluginsInstalled: mfgInstalled || xefgInstalled,
-        mfgUnlockerInstalled: mfgInstalled,
-        mfgUnlockerVersion: mfgInstalled ? "v1.2.0" : null,
-        xefgInstalled,
-        xefgVersion: xefgInstalled ? "build-17" : null,
-        config: window.__optiConfig || {
-          gpuPreset: "auto",
-          upscaler: "auto",
-          spoofing: "auto",
-          shortcutKey: config.optiShortcutKey ?? "0x2d",
-          overlayMenu: true,
-          showFps: false,
-          logToFile: false,
-          fgEnabled: "auto",
-          fgInput: "auto",
-          fgOutput: "auto",
-          fgNvgx: "auto",
-          loadAsiPlugins: installed,
-        },
-        rawIni: "[Upscalers]\r\nDx12Upscaler=auto\r\n",
+          rawIni: "[Upscalers]\r\nDx12Upscaler=auto\r\n",
+        };
       };
+      if (!config.optiInspectPending) return build();
+      return new Promise((resolve) => {
+        window.__pendingOptiInspect = {
+          args,
+          finish: () => {
+            const result = build();
+            window.__pendingOptiInspect = null;
+            resolve(result);
+            return result;
+          },
+        };
+      });
     },
     optiscaler_install: (args = {}) => {
       const req = args.request || {};
+      window.__optiRequest = req;
       const dir = String(req.exePath || "D:\\Epic\\AlanWake2\\AlanWake2.exe").replace(/\\[^\\]+$/, "");
-      window.__optiInstalledDirs = window.__optiInstalledDirs || new Set();
-      window.__optiInstalledDirs.add(dir);
-      window.__optiProxy = req.proxyDll || "dxgi.dll";
-      window.__optiVersion = req.version || "v0.7.7";
-      window.__optiChannel = req.channel || "stable";
-      window.__optiConfig = req.config || null;
-      return {
-        success: true,
-        message: `OptiScaler ${window.__optiVersion} установлен как ${window.__optiProxy}`,
-        logs: [`Установлен proxy DLL: ${window.__optiProxy}`],
+      const complete = () => {
+        window.__optiInstalledDirs = window.__optiInstalledDirs || new Set();
+        window.__optiInstalledDirs.add(dir);
+        window.__optiProxy = req.proxyDll || "dxgi.dll";
+        window.__optiVersion = req.version || "v0.7.7";
+        window.__optiChannel = req.channel || "stable";
+        window.__optiConfig = req.config || null;
+        return {
+          success: true,
+          message: `OptiScaler ${window.__optiVersion} установлен как ${window.__optiProxy}`,
+          logs: [`Установлен proxy DLL: ${window.__optiProxy}`],
+        };
       };
+      if (!config.optiInstallPending) return complete();
+      return new Promise((resolve) => {
+        window.__pendingOptiInstall = {
+          args,
+          finish: () => {
+            const result = complete();
+            window.__pendingOptiInstall = null;
+            resolve(result);
+            return result;
+          },
+        };
+      });
     },
     optiscaler_cancel_install: () => null,
     optiscaler_save_config: (args = {}) => {
@@ -476,6 +598,8 @@
       window.__optiInstalledDirs?.delete(dir);
       window.__optiMfgInstalled = false;
       window.__optiXefgInstalled = false;
+      window.__optiXefgVariant = null;
+      window.__optiXefgVersion = null;
       window.__optiVersion = null;
       window.__optiChannel = null;
       return { success: true, message: "OptiScaler удалён, оригинальные файлы восстановлены", logs: ["Удалён файл dxgi.dll"] };
@@ -487,11 +611,21 @@
     optiscaler_uninstall_fg_modules: () => {
       window.__optiMfgInstalled = false;
       window.__optiXefgInstalled = false;
+      window.__optiXefgVariant = null;
+      window.__optiXefgVersion = null;
       return { success: true, message: "Модули FG удалены", logs: ["Удалены MFGUnlocker.asi и dlssg_to_xefg_intel_is_better.dll"] };
     },
-    optiscaler_install_xefg: () => {
+    optiscaler_install_xefg: (args = {}) => {
+      const variant = args.source === "valarck" ? "valarck" : "fakemichau";
       window.__optiXefgInstalled = true;
-      return { success: true, message: "dlssg-to-xefg build-17 установлен", logs: ["Установлен dlssg_to_xefg_intel_is_better.dll и optiscaler\\custom\\FakeMichau\\dlssg"] };
+      window.__optiXefgVariant = variant;
+      window.__optiXefgVersion = args.version || (variant === "valarck" ? "build-30+vlck-v20" : "build-17");
+      const path = variant === "valarck" ? "optiscaler\\custom\\dlssg-to-xefg-vlck\\dlssg" : "optiscaler\\custom\\FakeMichau\\dlssg";
+      return {
+        success: true,
+        message: `dlssg-to-xefg ${window.__optiXefgVersion} установлен (${variant})`,
+        logs: [`Установлен dlssg_to_xefg_intel_is_better.dll и ${path}`],
+      };
     },
     optiscaler_uninstall_mfg_unlocker: () => {
       window.__optiMfgInstalled = false;

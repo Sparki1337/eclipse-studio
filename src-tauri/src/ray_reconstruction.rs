@@ -71,32 +71,16 @@ fn generation(name: &str) -> Option<u8> {
     None
 }
 
-/// Возвращает список активных видеокарт через WMI (PowerShell).
+/// Возвращает список активных видеокарт через WMI.
 pub(super) fn adapters() -> Vec<String> {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        let Some(root) = std::env::var_os("SystemRoot") else {
-            return vec![];
-        };
-        let ps = PathBuf::from(root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-        if let Ok(output) = std::process::Command::new(ps)
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_VideoController | Where-Object { $_.ConfigManagerErrorCode -eq 0 } | Select-Object -ExpandProperty Name",
-            ])
-            .creation_flags(0x08000000)
-            .output()
-        {
-            return String::from_utf8_lossy(&output.stdout)
-                .lines()
-                .map(|s| s.trim().to_owned())
-                .collect();
-        }
+        crate::windows_wmi::video_adapters().unwrap_or_default()
     }
-    vec![]
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
 }
 
 #[derive(Deserialize, Clone)]
@@ -124,17 +108,45 @@ impl Release {
                 && name.ends_with(".zip")
                 && !name.contains("source")
                 && !name.contains("debug")
+                && !name.contains("rawcapture")
+                && !name.contains("nv-reference")
+                && !name.contains("sha256")
         });
-        let asset = options.next().ok_or_else(|| {
-            format!(
-                "{} · {}: отсутствует {prefix}*.zip",
-                tool.repo(),
-                self.tag_name
-            )
-        })?;
-        if options.next().is_some() {
-            return Err("В релизе несколько вариантов ZIP. Проверьте релиз на GitHub.".into());
-        }
+        let candidates: Vec<&Asset> = options.by_ref().collect();
+        let asset = if tool == OtterRR {
+            let preferred: Vec<&Asset> = candidates
+                .iter()
+                .copied()
+                .filter(|a| a.name.to_ascii_lowercase().starts_with("otterrr-v"))
+                .collect();
+            match preferred.len() {
+                1 => preferred[0],
+                0 if candidates.len() == 1 => candidates[0],
+                _ => {
+                    return Err(format!(
+                        "{} · {}: неоднозначный выбор OtterRR ZIP",
+                        tool.repo(),
+                        self.tag_name
+                    ))
+                }
+            }
+        } else {
+            match candidates.len() {
+                1 => candidates[0],
+                0 => {
+                    return Err(format!(
+                        "{} · {}: отсутствует {prefix}*.zip",
+                        tool.repo(),
+                        self.tag_name
+                    ))
+                }
+                _ => {
+                    return Err(
+                        "В релизе несколько вариантов ZIP. Проверьте релиз на GitHub.".into(),
+                    )
+                }
+            }
+        };
         let url = format!(
             "https://github.com/{}/releases/download/{}/{}",
             tool.repo(),
@@ -186,24 +198,19 @@ fn unpack(
         .as_deref()
         .and_then(|s| s.strip_prefix("sha256:"))
         .ok_or("GitHub не предоставил SHA-256 для архива")?;
-    download_archive(&asset.browser_download_url, &archive, app, &asset.name)?;
-    if hash(&archive)? != expected {
+    download_archive(
+        &asset.browser_download_url,
+        &archive,
+        app,
+        &asset.name,
+        expected,
+        Some(asset.size),
+    )?;
+    if hash(&archive)? != expected.to_ascii_lowercase() {
         return Err("SHA-256 архива не совпадает с GitHub".into());
     }
     let dest = stage.join(label);
-    let mut zip = zip::ZipArchive::new(fs::File::open(&archive).map_err(err)?).map_err(err)?;
-    let mut remaining = 512u64 * 1024 * 1024;
-    for i in 0..zip.len() {
-        let file = zip.by_index(i).map_err(err)?;
-        remaining = remaining
-            .checked_sub(file.size())
-            .ok_or("Слишком большой архив")?;
-        if file.enclosed_name().is_none() || file.name().contains(':') || file.is_symlink() {
-            return Err("Недопустимый путь в архиве".into());
-        }
-    }
-    drop(zip);
-    extract_zip_safe(&archive, &dest)?;
+    crate::archive_policy::extract(&archive, &dest, None)?;
     Ok(dest)
 }
 
@@ -322,6 +329,53 @@ pub(super) fn commit(
     Ok(())
 }
 
+fn plugin_asi_path(src: &Path, tool: Tool) -> Result<PathBuf, String> {
+    let name = format!("{}.asi", tool.stem());
+    for candidate in [
+        src.join("OptiScaler/plugins").join(&name),
+        src.join("optiscaler/plugins").join(&name),
+        src.join("plugins").join(&name),
+    ] {
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!("В архиве отсутствует {name}"))
+}
+
+fn plugin_ini_path(src: &Path, tool: Tool) -> Result<PathBuf, String> {
+    let name = format!("{}.ini", tool.stem());
+    for candidate in [src.join(&name), src.join("OptiScaler").join(&name)] {
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!("В архиве отсутствует {name}"))
+}
+
+fn gfx11_shaders_dir(extra: &Path) -> Option<PathBuf> {
+    for candidate in [
+        extra.join("opennr-rr/shaders-gfx11"),
+        extra.join("opennr-rr.shaders-gfx11"),
+    ] {
+        if candidate.is_dir() {
+            return Some(candidate);
+        }
+    }
+    WalkDir::new(extra)
+        .max_depth(4)
+        .into_iter()
+        .flatten()
+        .find(|entry| {
+            entry.file_type().is_dir()
+                && entry
+                    .file_name()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case("shaders-gfx11")
+        })
+        .map(|entry| entry.into_path())
+}
+
 fn apply(
     root: &Path,
     tool: Tool,
@@ -358,14 +412,11 @@ fn apply(
         if root.join(tool.other().asi()).exists() {
             return Err("Сначала удалите другой RR-плагин".into());
         }
-        let source_asi = match tool {
-            OpenRR => src.join("plugins/openrr-amd.asi"),
-            OtterRR => src.join("OptiScaler/plugins/OtterRR.asi"),
-        };
+        let source_asi = plugin_asi_path(src, tool)?;
         let source_data = src.join(&data);
-        let source_ini = src.join(&ini);
-        if !source_asi.is_file() || !source_data.join("shaders").is_dir() || !source_ini.is_file() {
-            return Err("В архиве отсутствуют ASI, INI или шейдеры".into());
+        let source_ini = plugin_ini_path(src, tool)?;
+        if !source_data.join("shaders").is_dir() {
+            return Err("В архиве отсутствуют шейдеры".into());
         }
         let opti = root.join(INI_FILE);
         if !opti.is_file() || !root.join("optiscaler").is_dir() {
@@ -449,7 +500,8 @@ fn install(root: &Path, tool: Tool, rdna: u8, app: Option<&AppHandle>) -> Result
     let shaders = src.join(tool.stem()).join("shaders-gfx11");
     if tool == OpenRR && rdna == 3 && !shaders.is_dir() {
         let extra = unpack(release.asset(tool, true)?, stage.path(), "gfx11", app)?;
-        fs::rename(extra.join("opennr-rr.shaders-gfx11"), &shaders).map_err(err)?;
+        let source = gfx11_shaders_dir(&extra).ok_or("В архиве gfx11 нет папки shaders-gfx11")?;
+        fs::rename(source, &shaders).map_err(err)?;
     }
     if rdna == 3 && !shaders.join("ae.spv").is_file() {
         return Err("Нет шейдеров RDNA 3".into());
@@ -483,6 +535,46 @@ pub(crate) async fn rr_latest(tool: Tool) -> Result<String, String> {
         .map_err(err)?
 }
 
+pub(crate) fn rr_apply_blocking(
+    app: &AppHandle,
+    exe: String,
+    tool: Tool,
+    remove: bool,
+) -> Result<(), String> {
+    let root = game_dir(&exe)?;
+    let resource = root.canonicalize().unwrap_or_else(|_| root.clone());
+    crate::jobs::run(
+        &[resource],
+        if remove {
+            "Удаление Ray Reconstruction"
+        } else {
+            "Установка Ray Reconstruction"
+        },
+        || -> Result<(), String> {
+            let _lock = tempfile::Builder::new()
+                .prefix(".cgs-rr-lock")
+                .rand_bytes(0)
+                .tempfile_in(&root)
+                .map_err(err)?;
+            if remove {
+                let stage = tempfile::Builder::new()
+                    .prefix(".cgs-rr-")
+                    .tempdir_in(&root)
+                    .map_err(err)?;
+                apply(&root, tool, stage, None)
+            } else {
+                let _token = super::begin_install();
+                let rdna = adapters()
+                    .iter()
+                    .filter_map(|n| generation(n))
+                    .min()
+                    .ok_or("Требуется AMD RDNA 3 или 4")?;
+                install(&root, tool, rdna, Some(app))
+            }
+        },
+    )?
+}
+
 #[tauri::command]
 pub(crate) async fn rr_apply(
     app: AppHandle,
@@ -490,31 +582,9 @@ pub(crate) async fn rr_apply(
     tool: Tool,
     remove: bool,
 ) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = game_dir(&exe)?;
-        let _lock = tempfile::Builder::new()
-            .prefix(".cgs-rr-lock")
-            .rand_bytes(0)
-            .tempfile_in(&root)
-            .map_err(err)?;
-        if remove {
-            let stage = tempfile::Builder::new()
-                .prefix(".cgs-rr-")
-                .tempdir_in(&root)
-                .map_err(err)?;
-            apply(&root, tool, stage, None)
-        } else {
-            INSTALL_CANCELLED.store(false, Ordering::SeqCst);
-            let rdna = adapters()
-                .iter()
-                .filter_map(|n| generation(n))
-                .min()
-                .ok_or("Требуется AMD RDNA 3 или 4")?;
-            install(&root, tool, rdna, Some(&app))
-        }
-    })
-    .await
-    .map_err(err)?
+    tauri::async_runtime::spawn_blocking(move || rr_apply_blocking(&app, exe, tool, remove))
+        .await
+        .map_err(err)?
 }
 
 #[cfg(test)]
@@ -533,6 +603,61 @@ mod tests {
             assert_eq!(generation(gpu), gen);
         }
     }
+    #[test]
+    fn selects_main_otterrr_asset_without_rawcapture() {
+        let release = Release {
+            tag_name: "v2.1.0".into(),
+            assets: vec![
+                Asset {
+                    name: "OtterRR-RawCapture-NV-Reference-v2.1.0.zip".into(),
+                    browser_download_url: "https://github.com/TheAutomatic/OtterRR/releases/download/v2.1.0/OtterRR-RawCapture-NV-Reference-v2.1.0.zip".into(),
+                    digest: Some("sha256:".to_string() + &"a".repeat(64)),
+                    size: 1024,
+                },
+                Asset {
+                    name: "OtterRR-v2.1.0.zip".into(),
+                    browser_download_url: "https://github.com/TheAutomatic/OtterRR/releases/download/v2.1.0/OtterRR-v2.1.0.zip".into(),
+                    digest: Some("sha256:".to_string() + &"b".repeat(64)),
+                    size: 2048,
+                },
+                Asset {
+                    name: "OtterRR-v2.1.0.zip.sha256".into(),
+                    browser_download_url: "https://github.com/TheAutomatic/OtterRR/releases/download/v2.1.0/OtterRR-v2.1.0.zip.sha256".into(),
+                    digest: None,
+                    size: 64,
+                },
+            ],
+        };
+        let asset = release.asset(OtterRR, false).unwrap();
+        assert_eq!(asset.name, "OtterRR-v2.1.0.zip");
+    }
+
+    #[test]
+    fn finds_openrr_asi_in_both_layouts() {
+        for layout in ["OptiScaler/plugins", "plugins"] {
+            let temp = tempfile::tempdir().unwrap();
+            let dir = temp.path().join(layout);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("openrr-amd.asi"), b"MZ").unwrap();
+            let found = plugin_asi_path(temp.path(), OpenRR).unwrap();
+            assert_eq!(found, dir.join("openrr-amd.asi"));
+        }
+        let temp = tempfile::tempdir().unwrap();
+        assert!(plugin_asi_path(temp.path(), OpenRR).is_err());
+    }
+
+    #[test]
+    fn finds_gfx11_shaders_in_both_layouts() {
+        for layout in ["opennr-rr/shaders-gfx11", "opennr-rr.shaders-gfx11"] {
+            let temp = tempfile::tempdir().unwrap();
+            let dir = temp.path().join(layout);
+            fs::create_dir_all(&dir).unwrap();
+            assert_eq!(gfx11_shaders_dir(temp.path()).unwrap(), dir);
+        }
+        let temp = tempfile::tempdir().unwrap();
+        assert!(gfx11_shaders_dir(temp.path()).is_none());
+    }
+
     #[test]
     fn rollback_on_missing_source() {
         let root = tempfile::tempdir().unwrap();

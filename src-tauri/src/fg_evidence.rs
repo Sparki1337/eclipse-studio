@@ -1,9 +1,44 @@
 //! Сбор доказательств наличия встроенной генерации кадров (DLSS FG, FSR FG, XeFG)
 //! для рекомендаций профилей «БЕЗ FG» и «С FG».
 
-use std::{fs, path::Path};
+use std::{fs, path::Path, sync::OnceLock};
 
-// Два быстрых профиля используют соответственно NVNGXFG и Upscaler.
+struct ExeMarkerSets {
+    spatial_fsr: super::NeedleSet,
+    exe_fg: super::NeedleSet,
+    partial: super::NeedleSet,
+    other_fg: super::NeedleSet,
+    upscale: super::NeedleSet,
+}
+
+fn exe_marker_sets() -> &'static ExeMarkerSets {
+    static SETS: OnceLock<ExeMarkerSets> = OnceLock::new();
+    SETS.get_or_init(|| ExeMarkerSets {
+        spatial_fsr: super::marker_needle_set(&["r.FidelityFX.FSR.PrimaryUpscale"]),
+        exe_fg: super::marker_needle_set(&[
+            "slDLSSGSetOptions",
+            "slDLSSGGetState",
+            "r.Streamline.DLSSG.Enable",
+        ]),
+        partial: super::marker_needle_set(&[
+            "nvngx_dlssg.dll",
+            "sl.dlss_g.dll",
+            "DLSSFrameGeneration",
+        ]),
+        other_fg: super::marker_needle_set(&[
+            "ffxFsr3ContextConfigureFrameGeneration",
+            "ffxFrameInterpolationContextCreate",
+            "xefgSwapChainSetEnabled",
+            "r.FidelityFX.FI.Enabled",
+        ]),
+        upscale: super::marker_needle_set(&[
+            "nvngx_dlss.dll",
+            "ffxFsr2ContextDispatch",
+            "xessD3D12Execute",
+        ]),
+    })
+}
+
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct FgEvidence {
     pub(super) incomplete: bool,
@@ -74,35 +109,23 @@ impl FgEvidence {
     }
 
     pub(super) fn observe_exe(&mut self, data: &[u8]) {
-        // Ищем как узкие символы SDK, так и строки движка в UTF-16LE
-        let any = |markers: &[&str]| {
-            markers.iter().any(|s| {
-                super::contains_bytes(data, s.as_bytes())
-                    || super::contains_bytes(
-                        data,
-                        &s.bytes().flat_map(|b| [b, 0]).collect::<Vec<_>>(),
-                    )
-            })
-        };
+        let sets = exe_marker_sets();
         // Пространственный FSR Unreal сам по себе не подтверждает временной апскейлер
-        self.spatial_fsr |= any(&["r.FidelityFX.FSR.PrimaryUpscale"]);
-        self.exe_fg |= any(&[
-            "slDLSSGSetOptions",
-            "slDLSSGGetState",
-            "r.Streamline.DLSSG.Enable",
-        ]);
-        self.partial |= any(&["nvngx_dlssg.dll", "sl.dlss_g.dll", "DLSSFrameGeneration"]);
-        self.other_fg |= any(&[
-            "ffxFsr3ContextConfigureFrameGeneration",
-            "ffxFrameInterpolationContextCreate",
-            "xefgSwapChainSetEnabled",
-            "r.FidelityFX.FI.Enabled",
-        ]);
-        self.upscale |= any(&[
-            "nvngx_dlss.dll",
-            "ffxFsr2ContextDispatch",
-            "xessD3D12Execute",
-        ]);
+        if !self.spatial_fsr {
+            self.spatial_fsr = sets.spatial_fsr.any(data);
+        }
+        if !self.exe_fg {
+            self.exe_fg = sets.exe_fg.any(data);
+        }
+        if !self.partial {
+            self.partial = sets.partial.any(data);
+        }
+        if !self.other_fg {
+            self.other_fg = sets.other_fg.any(data);
+        }
+        if !self.upscale {
+            self.upscale = sets.upscale.any(data);
+        }
     }
 
     pub(super) fn has_dlss_fg(&self) -> bool {

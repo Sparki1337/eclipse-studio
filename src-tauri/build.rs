@@ -72,7 +72,9 @@ fn verify_plugin_dist() {
         .expect("project root");
     for source in [
         "scripts/plugin-integrity.cjs",
+        "scripts/optiscaler-integrity.cjs",
         "eclipse-manifest",
+        "eclipse-optiscaler",
         "scripts/resource-integrity.cjs",
         "docs/binary-resources.json",
         "src-tauri/resources",
@@ -83,6 +85,7 @@ fn verify_plugin_dist() {
     if env::var("PROFILE").as_deref() == Ok("release") {
         for checker in [
             "scripts/plugin-integrity.cjs",
+            "scripts/optiscaler-integrity.cjs",
             "scripts/resource-integrity.cjs",
         ] {
             let status = std::process::Command::new("node")

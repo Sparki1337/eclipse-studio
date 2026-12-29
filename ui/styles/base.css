@@ -180,12 +180,6 @@ input:focus, input:focus-visible { outline: none !important; }
 svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .hidden { display: none !important; }
 
-.ambient { position: fixed; border-radius: 50%; filter: blur(120px); pointer-events: none; opacity: .28; z-index: 0; }
-.ambient-a { width: 500px; height: 500px; background: var(--accent); top: -280px; right: 12%; animation: drift-a 14s ease-in-out infinite alternate; }
-.ambient-b { width: 440px; height: 440px; background: var(--glow-2, var(--accent)); bottom: -300px; left: 18%; opacity: .18; animation: drift-b 18s ease-in-out infinite alternate; }
-@keyframes drift-a { to { transform: translate(-100px, 120px) scale(1.16); } }
-@keyframes drift-b { to { transform: translate(150px, -90px) scale(.86); } }
-
 .app-shell {
   position: relative;
   z-index: 2;
@@ -574,7 +568,7 @@ body { font-size: 16px; }
 .modal h3 { font-size: 19px; }
 .modal p { font-size: 12px; }
 .modal-actions { display: flex; justify-content: center; align-items: center; gap: 10px; }
-.modal-actions button { height: 38px; padding: 0 18px; border-radius: 11px; font-size: 11px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; }
+.modal-actions button { height: 38px; padding: 0 18px; border-radius: 11px; font-size: 11px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease, filter 0.2s ease; }
 .modal-actions .secondary-button { margin: 0; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.035); color: var(--muted); }
 .modal-actions .secondary-button:hover { color: var(--text); border-color: rgba(var(--accent-rgb), 0.35); background: rgba(var(--accent-rgb), 0.06); }
 .modal-actions .install-button, .modal-actions #modal-confirm { height: 38px; border: 1px solid rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.12); color: var(--accent); box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.12); font-weight: 700; }
@@ -768,7 +762,7 @@ html.no-motion .app-update-progress-bar.indeterminate .app-update-progress-fill 
   border: 1px solid var(--line-strong);
   background: rgba(255, 255, 255, 0.02);
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, opacity 0.18s ease, filter 0.18s ease;
   user-select: none;
 }
 .loader-choice:hover {
@@ -1279,7 +1273,7 @@ html[data-theme="light"] .archive-format select {
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 160ms ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease, opacity 160ms ease, filter 160ms ease;
   box-sizing: border-box;
   margin: 0;
   user-select: none;
@@ -1344,7 +1338,7 @@ html[data-theme="light"] .archive-format select {
   line-height: 1;
 }
 .loader-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 2px; }
-.loader-option { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border: 1px solid var(--line-strong); border-radius: 14px; background: rgba(255, 255, 255, 0.02); cursor: pointer; transition: all 150ms ease; user-select: none; }
+.loader-option { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border: 1px solid var(--line-strong); border-radius: 14px; background: rgba(255, 255, 255, 0.02); cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease; user-select: none; }
 .loader-option:hover { border-color: rgba(var(--accent-rgb), 0.3); background: rgba(255, 255, 255, 0.035); transform: translateY(-1px); }
 .loader-option.active { border-color: rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.06); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.08); }
 .loader-option strong { font-size: 13px; font-weight: 750; color: var(--text); letter-spacing: -0.01em; }
@@ -1583,7 +1577,7 @@ html[data-theme="light"] .archive-format select {
   border-radius: 8px;
   background: rgba(var(--accent-rgb), .1);
   border: 1px solid rgba(var(--accent-rgb), .22);
-  transition: all .15s ease;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease, opacity .15s ease, filter .15s ease;
 }
 .lua-search-item:hover .lua-search-get {
   background: rgba(var(--accent-rgb), .22);

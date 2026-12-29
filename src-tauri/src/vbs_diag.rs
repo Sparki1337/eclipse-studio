@@ -110,8 +110,21 @@ pub(crate) fn fix_wmi_inner(app: &AppHandle) -> Result<String, String> {
         "vbs-progress",
         "Остановка службы Winmgmt и зависимых служб...",
     );
-    let _ =
-        powershell_output("$ErrorActionPreference='SilentlyContinue'; Stop-Service Winmgmt -Force");
+    let _ = powershell_output(
+        "$ErrorActionPreference='SilentlyContinue'; Stop-Service -Name Winmgmt -Force -ErrorAction SilentlyContinue",
+    );
+    // Ждём фактической остановки службы перед /salvagerepository
+    for _ in 0..20 {
+        let status =
+            powershell_output("(Get-Service -Name Winmgmt -ErrorAction SilentlyContinue).Status")
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase();
+        if status.is_empty() || status.contains("stopped") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
 
     let _ = app.emit(
         "vbs-progress",
@@ -779,7 +792,7 @@ pub(crate) fn verify_dword(path: &str, name: &str, value: Option<u32>) -> Result
         _ => Err(format!("Не подтверждён параметр {path}\\{name}")),
     }
 }
-// Сопоставление имени параметра BCD с учётом внутренних шестнадцатеричных псевдонимов Windows (custom:25000129)
+// Сопоставление имени параметра BCD с учётом hex-псевдонимов Windows (custom:25000129)
 pub(crate) fn matches_bcd_key(key: &str, name: &str) -> bool {
     if key.eq_ignore_ascii_case(name) {
         return true;

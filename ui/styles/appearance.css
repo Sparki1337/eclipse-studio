@@ -19,7 +19,7 @@
   color: var(--muted);
   font: 700 11.5px var(--font);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
   user-select: none;
 }
 .sidebar-mode-btn:hover {
@@ -145,7 +145,7 @@
   color: var(--muted);
   border-radius: 3px;
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease, transform 120ms ease, opacity 120ms ease, filter 120ms ease;
 }
 .sidebar-module-order-btn:hover:not(:disabled) {
   color: var(--accent);
@@ -202,7 +202,7 @@
   color: var(--muted);
   font: 700 10px var(--font);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
   flex-shrink: 0;
 }
 .sidebar-module-size-btn:hover {
@@ -671,7 +671,7 @@ html.sidebar-compact .sidebar .channel-arrow {
   font: 600 11.5px var(--font);
   cursor: pointer;
   text-align: left;
-  transition: all 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease, transform 120ms ease, opacity 120ms ease, filter 120ms ease;
 }
 .nav-context-item svg {
   width: 13px;
@@ -1320,7 +1320,6 @@ html.no-motion *, html.no-motion *::before, html.no-motion *::after {
   animation-duration: .001ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important;
   transition-duration: .001ms !important; scroll-behavior: auto !important;
 }
-html.no-motion .ambient { animation: none !important; }
 
 /* ── Окно соцсетей */
 .telegram-hub-modal {
@@ -1358,7 +1357,7 @@ html.no-motion .ambient { animation: none !important; }
   background: rgba(255, 255, 255, 0.04);
   color: var(--muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
 }
 .telegram-hub-close:hover {
   color: var(--text);
@@ -1685,7 +1684,7 @@ html[data-theme="graphite"] .app-splash {
   color: var(--text);
   font: 700 11px var(--font);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
   user-select: none;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1883,7 +1882,7 @@ html[data-theme="light"] .audio-volume-slider b {
   background: rgba(255, 255, 255, 0.04);
   color: var(--accent);
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease, filter 150ms ease;
   user-select: none;
   flex-shrink: 0;
 }
@@ -2019,7 +2018,7 @@ html[data-font="minecraft"]:root[data-weight="light"] :is(p, span, div, a, butto
 :root[data-contrast="high"] .nav-item:not(.active) { color: #d5e0f0; }
 
 /* ── Акцентное свечение */
-:root[data-glow="off"] :is(.ambient, .home-glow) { display: none !important; }
+:root[data-glow="off"] .home-glow { display: none !important; }
 :root[data-glow="off"] :is(.mini-mark, .accent::after, .brand-mark, .install-button, .primary-button, .pulse-dot, .activity-led, .theme-sample em, .premium-panel, .file-card, .metric-card, .hv-game-card) {
   box-shadow: none !important;
 }
@@ -2049,7 +2048,7 @@ html[data-font="minecraft"]:root[data-weight="light"] :is(p, span, div, a, butto
   color: var(--muted);
   font: 700 11px var(--font);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease, opacity 0.16s ease, filter 0.16s ease;
   user-select: none;
   box-sizing: border-box;
 }
@@ -2089,7 +2088,7 @@ html[data-font="minecraft"]:root[data-weight="light"] :is(p, span, div, a, butto
   background-repeat: no-repeat;
   background-position: right 12px center;
   background-size: 14px;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, opacity 0.18s ease, filter 0.18s ease;
 }
 /* ── Светлая тема: шеврон выбора шрифта и звука должен читаться на белом поле */
 html[data-theme="light"] :is(.ui-font-select, .ui-audio-select) {
@@ -2364,7 +2363,7 @@ html[data-theme="light"] .settings-collapsible-content {
   background: rgba(255, 255, 255, 0.025);
   cursor: pointer;
   user-select: none;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease, filter 0.15s ease;
 }
 
 .custom-sound-item:hover {
@@ -2414,7 +2413,7 @@ html[data-theme="light"] .settings-collapsible-content {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease, filter 0.15s ease;
   flex-shrink: 0;
 }
 
@@ -2538,7 +2537,7 @@ html[data-theme="light"] .settings-collapsible-content {
   color: var(--text) !important;
   font: 500 12px var(--font) !important;
   outline: none !important;
-  transition: all 0.18s ease !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, opacity 0.18s ease, filter 0.18s ease !important;
 }
 
 #audio-profile-name-input:focus {
@@ -2559,7 +2558,7 @@ html[data-theme="light"] .settings-collapsible-content {
   font: 750 11.5px var(--font) !important;
   cursor: pointer !important;
   white-space: nowrap !important;
-  transition: all 0.16s ease !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease, opacity 0.16s ease, filter 0.16s ease !important;
   user-select: none !important;
   flex-shrink: 0 !important;
 }
@@ -2585,7 +2584,7 @@ html[data-theme="light"] .settings-collapsible-content {
   background: rgba(255, 255, 255, 0.04) !important;
   color: var(--muted) !important;
   cursor: pointer !important;
-  transition: all 0.16s ease !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease, opacity 0.16s ease, filter 0.16s ease !important;
   flex-shrink: 0 !important;
 }
 
@@ -2624,7 +2623,7 @@ html[data-theme="light"] .settings-collapsible-content {
   font: 700 11.5px var(--font) !important;
   cursor: pointer !important;
   user-select: none !important;
-  transition: all 0.16s ease !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease, opacity 0.16s ease, filter 0.16s ease !important;
 }
 
 .audio-profile-chip:hover {
@@ -2660,7 +2659,7 @@ html[data-theme="light"] .settings-collapsible-content {
   color: var(--muted) !important;
   cursor: pointer !important;
   opacity: 0.55 !important;
-  transition: all 0.15s ease !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease, filter 0.15s ease !important;
   padding: 0 !important;
   flex-shrink: 0 !important;
 }
@@ -2711,7 +2710,7 @@ html[data-theme="light"] .settings-collapsible-content {
   cursor: pointer;
   user-select: none;
   box-sizing: border-box;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, opacity 0.18s ease, filter 0.18s ease;
 }
 
 .custom-select-trigger:hover {
@@ -2931,7 +2930,7 @@ html[data-theme="steel"] .custom-select-trigger:hover {
   font: 600 12px var(--font);
   cursor: pointer;
   user-select: none;
-  transition: all 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease, opacity 0.14s ease, filter 0.14s ease;
   white-space: nowrap;
 }
 

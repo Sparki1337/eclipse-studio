@@ -16,12 +16,32 @@ fn nvidia(names: &[String]) -> bool {
 }
 
 fn extract(zip: &Path, file: &str, dest: &Path) -> Result<(), String> {
-    let mut archive = zip::ZipArchive::new(fs::File::open(zip).map_err(err)?).map_err(err)?;
-    let mut item = archive.by_name(file).map_err(|e| format!("{file}: {e}"))?;
-    if item.size() > 128 * 1024 * 1024 {
+    let temp = tempfile::tempdir().map_err(err)?;
+    crate::archive_policy::zip_extract(zip, temp.path(), None)?;
+    crate::archive_policy::validate_tree(temp.path())?;
+    let target = file.to_lowercase().replace('\\', "/");
+    let mut found = None;
+    for entry in WalkDir::new(temp.path()).max_depth(6).into_iter().flatten() {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let rel = entry
+            .path()
+            .strip_prefix(temp.path())
+            .map_err(err)?
+            .to_string_lossy()
+            .to_lowercase()
+            .replace('\\', "/");
+        if rel == target || rel.ends_with(&format!("/{target}")) {
+            found = Some(entry.path().to_path_buf());
+            break;
+        }
+    }
+    let src = found.ok_or_else(|| format!("В архиве отсутствует {file}"))?;
+    if fs::metadata(&src).map_err(err)?.len() > 128 * 1024 * 1024 {
         return Err(format!("Слишком большой файл {file}"));
     }
-    std::io::copy(&mut item, &mut fs::File::create(dest).map_err(err)?).map_err(err)?;
+    crate::durable::copy_fast(&src, dest)?;
     if !x64(dest) {
         return Err(format!("Неверный формат {file}"));
     }
@@ -38,11 +58,13 @@ fn x64(path: &Path) -> bool {
     };
     let mut dos = [0; 64];
     let mut pe = [0; 26];
-    file.read_exact(&mut dos).is_ok()
-        && dos.starts_with(b"MZ")
-        && file
-            .seek(SeekFrom::Start(read_u32_le(&dos, 60).unwrap() as u64))
-            .is_ok()
+    if file.read_exact(&mut dos).is_err() || !dos.starts_with(b"MZ") {
+        return false;
+    }
+    let Some(pe_offset) = read_u32_le(&dos, 60) else {
+        return false;
+    };
+    file.seek(SeekFrom::Start(pe_offset as u64)).is_ok()
         && file.read_exact(&mut pe).is_ok()
         && pe.starts_with(b"PE\0\0")
         && read_u16_le(&pe, 4) == Some(0x8664)
@@ -63,7 +85,10 @@ pub(super) fn eligible(game: &OptiInspectResult, tags: &[String], fg: &FgEvidenc
         })
 }
 
-pub(super) fn inspect(input: &str, selected_exe: Option<&str>) -> Result<OptiInspectResult, String> {
+pub(super) fn inspect(
+    input: &str,
+    selected_exe: Option<&str>,
+) -> Result<OptiInspectResult, String> {
     let mut game = inspect_game_with_exe_impl(input, selected_exe)?;
     if !game.installed && game.engine != "Unity" && game.detected_upscalers.is_empty() {
         if let Some(exe) = game.selected_exe.as_deref() {
@@ -91,6 +116,7 @@ pub(super) fn install(
     proxy: &str,
     app: Option<&AppHandle>,
 ) -> Result<OptiQuickResult, String> {
+    let _token = begin_install();
     let exe = Path::new(game.selected_exe.as_deref().ok_or("Не выбран EXE")?);
     let (tags, fg) = scan_game_graphics(Path::new(&game.game_dir), exe, true);
     if !eligible(game, &tags, &fg) {
@@ -100,25 +126,32 @@ pub(super) fn install(
     }
     let dir = exe.parent().ok_or("Нет папки игры")?;
     let proxy = validate_proxy_name(proxy)?;
-    preflight(dir, proxy)?;
-    let pair = latest()?;
-    let tag = &pair.tag;
-    let package = prepare(&pair, nvidia(&ray_reconstruction::adapters()), app)?;
-    deploy(base_dir, dir, proxy, tag, &package, None, app)?;
-    Ok(OptiQuickResult {
-        success: true,
-        badge: "Scene Feed".into(),
-        title: format!("Scene Feed {tag} установлен"),
-        subtitle: "Plugin → DLSS-G → MFGUnlocker".into(),
-        rows: vec![OptiQuickRow {
-            label: "Proxy DLL".into(),
-            value: proxy.into(),
-            updated: true,
-        }],
-        install_dir: Some(display_path(dir)),
-        reveal_path: None,
-        error: None,
-    })
+    let resource_dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    crate::jobs::run(
+        &[resource_dir, base_dir.to_path_buf()],
+        "Установка Scene Feed",
+        || -> Result<OptiQuickResult, String> {
+            preflight(dir, proxy)?;
+            let pair = latest()?;
+            let tag = &pair.tag;
+            let package = prepare(&pair, nvidia(&ray_reconstruction::adapters()), app)?;
+            deploy(base_dir, dir, proxy, tag, &package, None, app)?;
+            Ok(OptiQuickResult {
+                success: true,
+                badge: "Scene Feed".into(),
+                title: format!("Scene Feed {tag} установлен"),
+                subtitle: "Plugin → DLSS-G → MFGUnlocker".into(),
+                rows: vec![OptiQuickRow {
+                    label: "Proxy DLL".into(),
+                    value: proxy.into(),
+                    updated: true,
+                }],
+                install_dir: Some(display_path(dir)),
+                reveal_path: None,
+                error: None,
+            })
+        },
+    )?
 }
 
 struct Pair {
@@ -146,7 +179,8 @@ fn version(tag: &str) -> Result<[u32; 3], String> {
 
 fn latest() -> Result<std::sync::Arc<Pair>, String> {
     use std::sync::{Arc, Mutex, OnceLock};
-    static LAST: OnceLock<Mutex<Option<(Instant, Arc<Pair>)>>> = OnceLock::new();
+    type LatestCache = Mutex<Option<(Instant, Arc<Pair>)>>;
+    static LAST: OnceLock<LatestCache> = OnceLock::new();
     let mut cache = LAST.get_or_init(|| Mutex::new(None)).lock().map_err(err)?;
     if let Some((at, pair)) = &*cache {
         if at.elapsed() < Duration::from_secs(60) {
@@ -305,6 +339,7 @@ fn deploy(
     publish(base, dir, proxy, tag, package, old, nightly.as_ref(), app)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn publish(
     base: &Path,
     dir: &Path,
@@ -334,6 +369,10 @@ fn publish(
             download_url: Some(release.download_url.clone()),
             local_archive_path: None,
             proxy_dll: proxy.into(),
+            digest: release.digest.clone(),
+            unity_bridge_version: None,
+            unity_mfg_version: None,
+            unity_xefg_version: None,
             config: OptiConfig::default(),
         };
         install_package(base, &request, app, Some((root, Profile::SceneFeed)))?;
@@ -385,7 +424,10 @@ fn publish(
             return Err("В установке Scene Feed не найден управляемый sl.interposer.dll".into());
         }
         let dest = root.join(SL);
-        fs::create_dir_all(dest.parent().unwrap()).map_err(err)?;
+        let Some(parent) = dest.parent() else {
+            return Err("Нет папки для sl.interposer.dll".into());
+        };
+        fs::create_dir_all(parent).map_err(err)?;
         fs::copy(src, dest).map_err(err)?;
         files.push(SL);
     }
@@ -413,7 +455,9 @@ fn publish(
                 "Обнаружен сторонний файл: {rel}. Установка отменена."
             ));
         }
-        let parent = target.parent().unwrap();
+        let parent = target
+            .parent()
+            .ok_or_else(|| format!("Недопустимый путь {rel}"))?;
         for path in parent.ancestors().take_while(|p| *p != dir) {
             if path.exists()
                 && fs::symlink_metadata(path)
@@ -484,7 +528,9 @@ fn repair_interposer(
     {
         return Err("Установка изменилась во время загрузки. Повторите проверку.".into());
     }
-    let staged = tempfile::NamedTempFile::new_in(dest.parent().unwrap()).map_err(err)?;
+    let staged =
+        tempfile::NamedTempFile::new_in(dest.parent().ok_or("Нет папки для sl.interposer.dll")?)
+            .map_err(err)?;
     extract(&zip, RTX_FILE, staged.path())?;
     check_cancelled()?;
     if fs::read(staged.path()).map_err(err)? == bytes {
@@ -499,12 +545,27 @@ pub(super) fn update(
     game: &OptiInspectResult,
     app: Option<&AppHandle>,
 ) -> Result<OptiQuickResult, String> {
+    let _token = begin_install();
     if game.engine == "Unity" {
         return Err("Для Unity используется отдельный комплект".into());
     }
     let dir = Path::new(game.selected_exe.as_deref().ok_or("EXE не найден")?)
         .parent()
         .ok_or("Папка игры не найдена")?;
+    let resource_dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    crate::jobs::run(
+        &[resource_dir, base_dir.to_path_buf()],
+        "Обновление Scene Feed",
+        || update_inner(base_dir, game, dir, app),
+    )?
+}
+
+fn update_inner(
+    base_dir: &Path,
+    _game: &OptiInspectResult,
+    dir: &Path,
+    app: Option<&AppHandle>,
+) -> Result<OptiQuickResult, String> {
     let m = installed(dir)?;
     let current = m
         .version
@@ -641,6 +702,8 @@ mod tests {
         use std::io::Write;
         let base = tempfile::tempdir().unwrap();
         let cache = base.path();
+        let url =
+            "https://github.com/optiscaler/OptiScaler-nightly/releases/download/test/test.zip";
         let release = OptiRelease {
             tag: "test".into(),
             name: String::new(),
@@ -648,13 +711,14 @@ mod tests {
             published_at: String::new(),
             prerelease: true,
             asset_name: "test.zip".into(),
-            download_url: "unused".into(),
+            download_url: url.into(),
             size: 0,
             cached: true,
+            digest: None,
         };
         let archive = archive_cache_path(cache, "nightly", &release.asset_name);
         fs::create_dir_all(archive.parent().unwrap()).unwrap();
-        let mut zip = zip::ZipWriter::new(fs::File::create(archive).unwrap());
+        let mut zip = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
         for (name, data) in [
             ("OptiScaler.dll", "nightly"),
             (
@@ -670,6 +734,10 @@ mod tests {
             zip.write_all(data.as_bytes()).unwrap();
         }
         zip.finish().unwrap();
+        let digest = crate::durable::hash_file(&archive).unwrap();
+        let size = fs::metadata(&archive).unwrap().len();
+        remember_asset_meta(url, &digest, size).unwrap();
+        crate::download::write_sha256_sidecar(&archive, &digest).unwrap();
         let exe = dir.join("SampleGame.exe");
         for rel in [
             SL,
@@ -853,7 +921,10 @@ mod tests {
             "libxess.dll",
         ] {
             fs::write(dir.join(name), b"test").unwrap();
-            assert!(!inspect(&path, None).unwrap().scene_feed_available, "{name}");
+            assert!(
+                !inspect(&path, None).unwrap().scene_feed_available,
+                "{name}"
+            );
             fs::remove_file(dir.join(name)).unwrap();
         }
         let exe = dir.join("SampleGame.exe");

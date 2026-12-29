@@ -1,5 +1,4 @@
 //! Ядро обновления без Tauri: разбор релиза, проверка EXE и помощник замены на месте.
-//! Помощник дожидается закрытия окна, заменяет EXE и проверяет запуск новой версии, иначе откат.
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -31,7 +30,6 @@ pub const PLAN_SCHEMA: u32 = 1;
 pub const CANCELLED: &str = "Обновление отменено.";
 
 // ── Версии
-
 pub fn version_parts(version: &str) -> Option<Vec<u64>> {
     let trimmed = version.trim().trim_start_matches(['v', 'V']);
     let clean = trimmed
@@ -74,7 +72,6 @@ pub fn same_version(left: &str, right: &str) -> bool {
 }
 
 // ── Файлы релиза и их SHA-256 со страницы expanded_assets
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseAsset {
     pub name: String,
@@ -90,7 +87,7 @@ fn unescape(value: &str) -> String {
 }
 
 /// Первая SHA-256 вида `sha256:<64 hex>` в фрагменте HTML
-fn find_digest(segment: &str) -> Option<String> {
+pub(crate) fn find_digest(segment: &str) -> Option<String> {
     for (position, _) in segment.match_indices("sha256:") {
         let start = position + "sha256:".len();
         let Some(candidate) = segment.get(start..start + 64) else {
@@ -135,6 +132,14 @@ pub fn parse_release_assets(html: &str, repo: &str, tag: &str) -> Vec<ReleaseAss
     assets
 }
 
+/// SHA-256 указанного файла со страницы expanded_assets релиза.
+pub(crate) fn asset_digest(html: &str, repo: &str, tag: &str, name: &str) -> Option<String> {
+    parse_release_assets(html, repo, tag)
+        .into_iter()
+        .find(|asset| asset.name.eq_ignore_ascii_case(name))
+        .and_then(|asset| asset.sha256)
+}
+
 /// Портативный EXE релиза: сначала каноническое имя Eclipse-Studio-v<версия>.exe
 pub fn update_asset<'a>(assets: &'a [ReleaseAsset], version: &str) -> Option<&'a ReleaseAsset> {
     let portable = |asset: &&ReleaseAsset| {
@@ -158,7 +163,6 @@ pub fn update_asset<'a>(assets: &'a [ReleaseAsset], version: &str) -> Option<&'a
 }
 
 // ── Проверка нового EXE: 64-битная оконная программа Windows с нужной версией
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PeInfo {
     pub x64: bool,

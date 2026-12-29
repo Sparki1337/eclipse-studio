@@ -1,4 +1,4 @@
-//! Проверяемые диапазоны HTTP и докачка только при неизменном валидаторе сервера
+//! Проверяемые диапазоны HTTP и докачка только при неизменном валидаторе сервера.
 use crate::{durable, safe_path};
 use reqwest::{header, Client};
 use serde::{Deserialize, Serialize};
@@ -39,9 +39,7 @@ impl Control {
         }
     }
 }
-// Синхронный файловый конвейер читает ограниченную очередь. Сеть работает на
-// отменяемых async-future: пауза/отмена прерывает и ожидание заголовков, и тело,
-// а не ждёт очередного байта до общего 900-секундного timeout.
+// Синхронный конвейер читает ограниченную очередь; сеть работает на отменяемых future.
 struct ControlledResponse {
     status: reqwest::StatusCode,
     headers: header::HeaderMap,
@@ -179,7 +177,7 @@ fn controlled_send(
                         let error = match other {
                             Ok(Err(error)) => error.to_string(),
                             Err(error) => error,
-                            _ => unreachable!(),
+                            Ok(Ok(_)) => "Неожиданное состояние потока загрузки".to_string(),
                         };
                         let _ =
                             cancellable(body_tx.send(Err(error)), &worker_control, &worker_stop)
@@ -254,6 +252,35 @@ pub fn work_name(url: &str, name: &str) -> String {
         ".eclipse-download-{:x}",
         Sha256::digest(format!("{url}\0{name}"))
     )
+}
+
+/// Приводит SHA-256 к 64 hex-символам нижнего регистра.
+pub fn normalize_sha256(value: &str) -> Option<String> {
+    let hex = value.trim().strip_prefix("sha256:").unwrap_or(value.trim());
+    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| hex.to_ascii_lowercase())
+}
+
+/// Путь к sidecar-файлу с SHA-256 рядом с архивом.
+pub fn sha256_sidecar_path(path: &Path) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(".sha256");
+    PathBuf::from(os)
+}
+
+/// Атомарно сохраняет SHA-256 рядом с проверенным файлом.
+pub fn write_sha256_sidecar(path: &Path, sha256: &str) -> Result<(), String> {
+    let digest = normalize_sha256(sha256).ok_or("Некорректная SHA-256 для sidecar")?;
+    durable::write(
+        &sha256_sidecar_path(path),
+        format!("sha256:{digest}\n").as_bytes(),
+    )
+}
+
+/// Читает SHA-256 из sidecar-файла рядом с архивом.
+pub fn read_sha256_sidecar(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(sha256_sidecar_path(path)).ok()?;
+    normalize_sha256(text.trim())
 }
 fn save(work: &Path, metadata: &Metadata) -> Result<(), String> {
     durable::write(
@@ -337,6 +364,19 @@ pub fn fetch(
     control: &Arc<Control>,
     progress: impl Fn(u64, Option<u64>, bool) + Sync,
 ) -> Result<Downloaded, String> {
+    fetch_with_redirect_check(url, name, directory, expected_hash, control, progress, None)
+}
+
+/// Загрузка с дополнительной проверкой каждого перенаправления (например, allowlist хостов).
+pub fn fetch_with_redirect_check(
+    url: &str,
+    name: &str,
+    directory: &Path,
+    expected_hash: Option<&str>,
+    control: &Arc<Control>,
+    progress: impl Fn(u64, Option<u64>, bool) + Sync,
+    redirect_validator: Option<fn(&str) -> bool>,
+) -> Result<Downloaded, String> {
     if !url.starts_with("https://") {
         return Err("Разрешены только HTTPS-ссылки".into());
     }
@@ -352,6 +392,19 @@ pub fn fetch(
     // files_download держит блокировку work на всё время задания, включая сборку
 
     fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    let redirect = match redirect_validator {
+        Some(validate) => reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 8 {
+                return attempt.error("Слишком много перенаправлений");
+            }
+            if validate(attempt.url().as_str()) {
+                attempt.follow()
+            } else {
+                attempt.error("Перенаправление на недопустимый адрес")
+            }
+        }),
+        None => reqwest::redirect::Policy::limited(10),
+    };
     let client = Client::builder()
         .https_only(true)
         .connect_timeout(Duration::from_secs(15))
@@ -359,6 +412,7 @@ pub fn fetch(
         .no_gzip()
         .no_brotli()
         .pool_max_idle_per_host(6)
+        .redirect(redirect)
         .build()
         .map_err(|e| e.to_string())?;
     let head = controlled_send(

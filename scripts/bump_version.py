@@ -446,47 +446,17 @@ def update_dev_servers(old_ver: str, new_ver: str) -> bool:
 def update_build_helpers(old_ver: str, new_ver: str) -> bool:
     success = True
 
-    # Версия в скрипте сборки
-    if BUILD_PY.exists():
-        try:
-            content = BUILD_PY.read_text(encoding="utf-8")
-            content = re.sub(
-                r'(data\.get\("version",\s*")[^"]+("\))',
-                rf'\g<1>{new_ver}\g<2>',
-                content,
-            )
-            content = re.sub(
-                r'(return\s*")[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(")',
-                rf'\g<1>{new_ver}\g<3>',
-                content,
-            )
-            BUILD_PY.write_text(content, encoding="utf-8")
-        except Exception as e:
-            print(f"[!] Ошибка при обновлении build.py: {e}")
-            success = False
-
-    # Версия в скрипте релиза
-    for file_path in [RELEASE_PY]:
+    # build.py и release.py читают версию из tauri.conf.json; хардкод недопустим
+    for file_path in [BUILD_PY, RELEASE_PY]:
         if not file_path.exists():
             continue
-        try:
-            content = file_path.read_text(encoding="utf-8")
-            content = re.sub(
-                r'(data\.get\("version",\s*")[^"]+("\))',
-                rf'\g<1>{new_ver}\g<2>',
-                content,
-            )
-            content = re.sub(
-                r'(return\s*")[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(")',
-                rf'\g<1>{new_ver}\g<3>',
-                content,
-            )
-            file_path.write_text(content, encoding="utf-8")
-        except Exception as e:
-            print(f"[!] Ошибка при обновлении {file_path.name}: {e}")
+        content = file_path.read_text(encoding="utf-8")
+        if re.search(r'data\.get\("version",\s*"\d+\.\d+\.\d+', content) or re.search(
+            r'return\s*"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?"', content
+        ):
+            print(f"[!] В {file_path.name} найден захардкоженный fallback версии — уберите его.")
             success = False
 
-    # Версия в инструкции сборки
     if SKILL_BUILD_MD.exists():
         try:
             content = SKILL_BUILD_MD.read_text(encoding="utf-8")
@@ -582,7 +552,7 @@ def main() -> None:
     if update_dev_servers(current_ver, new_ver):
         updated_files.append("scripts/ui_dev_server.js")
     if update_build_helpers(current_ver, new_ver):
-        updated_files.append("scripts/build.py, scripts/release.py & .agents/skills/build/SKILL.md")
+        updated_files.append(".agents/skills/build/SKILL.md")
 
     sync_cargo_lock()
     if (ROOT_DIR / "src-tauri" / "Cargo.lock").exists():

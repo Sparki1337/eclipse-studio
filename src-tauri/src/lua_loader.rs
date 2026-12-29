@@ -138,7 +138,6 @@ fn available_bundle(variant: &str, package: Option<&Package>) -> Result<Bundle, 
     Ok(bundle)
 }
 
-// Проверка на символические ссылки и точки повторной обработки
 pub(crate) fn reject_link(path: &Path) -> Result<(), String> {
     if let Ok(metadata) = fs::symlink_metadata(path) {
         let mut link = metadata.file_type().is_symlink();
@@ -157,7 +156,6 @@ pub(crate) fn reject_link(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// Безопасное чтение файла с проверкой размера и отсутствия ссылок
 pub(crate) fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
     reject_link(path)?;
     if let Some(parent) = path.parent() {
@@ -223,7 +221,6 @@ fn matches_selection(steam: &Path, selection: &Selection) -> Result<bool, String
     Ok(current)
 }
 
-// Захват файловой межпроцессной блокировки
 pub(crate) fn acquire_file_lock(steam: &Path) -> Result<fs::File, String> {
     reject_link(&steam.join("config"))?;
     fs::create_dir_all(steam.join("config")).map_err(|e| e.to_string())?;
@@ -432,7 +429,6 @@ pub(crate) fn update(steam: &Path, variant: Option<&str>, online: bool) -> Opera
     install(steam, &variant, downloaded, fallback)
 }
 
-// Разрешение пути к каталогу Steam с проверкой наличия steam.exe
 pub(crate) fn resolve(steam_path: Option<String>) -> Result<PathBuf, String> {
     let path = match steam_path.filter(|s| !s.trim().is_empty()) {
         Some(s) => PathBuf::from(s.trim()),

@@ -11,8 +11,31 @@ use tauri::{Emitter, Manager};
 
 const GIST_ID: &str = "b314de5f9a3e2293b7e3c22136d49889";
 const GIST_OWNER: &str = "LeoBanned";
+const ALLOWED_DOWNLOAD_HOSTS: &[&str] = &[
+    "github.com",
+    "objects.githubusercontent.com",
+    "raw.githubusercontent.com",
+    "gist.githubusercontent.com",
+    "api.github.com",
+    "codeload.github.com",
+    "release-assets.githubusercontent.com",
+];
 static DOWNLOAD_CANCELLATIONS: OnceLock<Mutex<HashMap<String, Arc<crate::download::Control>>>> =
     OnceLock::new();
+
+fn is_allowed_download_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    ALLOWED_DOWNLOAD_HOSTS.contains(&host.as_str())
+}
 
 #[derive(Deserialize)]
 struct RemoteCatalog {
@@ -124,7 +147,13 @@ pub(crate) fn files_cancel_download(url: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub(crate) fn files_reveal(path: String) -> Result<(), String> {
+pub(crate) async fn files_reveal(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || reveal_in_explorer(&path))
+        .await
+        .map_err(|error| format!("Открытие в проводнике прервано: {error}"))?
+}
+
+fn reveal_in_explorer(path: &str) -> Result<(), String> {
     let target = PathBuf::from(path.trim());
 
     #[cfg(target_os = "windows")]
@@ -179,8 +208,12 @@ fn resolve_download_dir(
 }
 
 #[tauri::command]
-pub(crate) fn files_default_download_dir(app: tauri::AppHandle) -> Result<String, String> {
-    resolve_download_dir(&app, None).map(|path| path.to_string_lossy().to_string())
+pub(crate) async fn files_default_download_dir(app: tauri::AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        resolve_download_dir(&app, None).map(|path| path.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|error| format!("Определение папки загрузок прервано: {error}"))?
 }
 
 #[tauri::command]
@@ -202,11 +235,17 @@ pub(crate) async fn files_pick_download_dir(
 }
 
 #[tauri::command]
-pub(crate) fn files_open_download_dir(
+pub(crate) async fn files_open_download_dir(
     app: tauri::AppHandle,
     path: Option<String>,
 ) -> Result<(), String> {
-    let folder = resolve_download_dir(&app, path.as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || open_download_dir_blocking(&app, path))
+        .await
+        .map_err(|error| format!("Открытие папки загрузок прервано: {error}"))?
+}
+
+fn open_download_dir_blocking(app: &tauri::AppHandle, path: Option<String>) -> Result<(), String> {
+    let folder = resolve_download_dir(app, path.as_deref())?;
     fs::create_dir_all(&folder)
         .map_err(|error| format!("Не удалось подготовить папку для загрузки: {error}"))?;
 
@@ -234,11 +273,14 @@ fn download_file(
     cancellation: &Arc<crate::download::Control>,
     expected_hash: Option<&str>,
 ) -> Result<DownloadResult, String> {
+    if !is_allowed_download_url(url) {
+        return Err("Недопустимый адрес загрузки: разрешены только HTTPS-ссылки GitHub".into());
+    }
     let directory = resolve_download_dir(app, target_dir)?;
     let name = safe_file_name(suggested_name);
     let resource = directory.join(crate::download::work_name(url, &name));
     crate::jobs::run(&[resource], "Загрузка файла", || {
-        crate::download::fetch(
+        crate::download::fetch_with_redirect_check(
             url,
             &name,
             &directory,
@@ -259,6 +301,7 @@ fn download_file(
                     },
                 );
             },
+            Some(is_allowed_download_url),
         )
     })?
 }
@@ -560,7 +603,7 @@ fn parse_catalog(content: &str, cached: bool) -> Result<FilesCatalog, String> {
         .filter_map(|item| {
             let name = canonical_game_name(item.name.trim());
             let url = item.url.trim().to_string();
-            if name.is_empty() || !url.starts_with("https://") {
+            if name.is_empty() || !is_allowed_download_url(&url) {
                 return None;
             }
             Some(FileItem {
@@ -574,7 +617,6 @@ fn parse_catalog(content: &str, cached: bool) -> Result<FilesCatalog, String> {
         })
         .collect::<Vec<_>>();
 
-    // Сортировка: новые файлы отображаются первыми
     files.reverse();
     let total = files.len();
     Ok(FilesCatalog {
@@ -604,6 +646,7 @@ pub(crate) struct CrackInstallResult {
 }
 
 fn extract_archive_file(archive: &Path, dest: &Path, password: Option<&str>) -> Result<(), String> {
+    crate::optiscaler::register_archive_decoders();
     crate::archive_policy::extract(archive, dest, password)
 }
 
@@ -630,7 +673,6 @@ fn detect_crack_source_dir(extracted_root: &Path) -> PathBuf {
         .map(|iter| iter.flatten().map(|e| e.path()).collect())
         .unwrap_or_default();
 
-    // Папка ARTIFACT (EA SPORTS FC 27, Borderlands 4, Jurassic World Evolution 3 и т.д.)
     for entry in &entries {
         if entry.is_dir() {
             if let Some(name) = entry.file_name().and_then(|s| s.to_str()) {
@@ -641,7 +683,6 @@ fn detect_crack_source_dir(extracted_root: &Path) -> PathBuf {
         }
     }
 
-    // Папка DenuvOwO (Sonic Origins, Yakuza Kiwami 3, Persona, SMT V и т.д.)
     for entry in &entries {
         if entry.is_dir() {
             if let Some(name) = entry.file_name().and_then(|s| s.to_str()) {
@@ -652,7 +693,6 @@ fn detect_crack_source_dir(extracted_root: &Path) -> PathBuf {
         }
     }
 
-    // Папки релиз-групп (Razor1911 в RDR2, CODEX, RUNE, FLT, SKIDROW, PLAZA, Crack, Goldberg)
     let group_names = [
         "Razor1911",
         "CODEX",
@@ -678,7 +718,6 @@ fn detect_crack_source_dir(extracted_root: &Path) -> PathBuf {
         }
     }
 
-    // Если в корне ровно одна папка и остальное только readme/nfo
     let dirs: Vec<&PathBuf> = entries.iter().filter(|e| e.is_dir()).collect();
     if dirs.len() == 1 {
         let other_files_are_junk = entries
@@ -690,7 +729,6 @@ fn detect_crack_source_dir(extracted_root: &Path) -> PathBuf {
         }
     }
 
-    // Плоская структура
     extracted_root.to_path_buf()
 }
 
@@ -733,8 +771,23 @@ pub(crate) async fn files_install_crack(
     .map_err(|e| format!("Операция установки прервана: {e}"))?
 }
 
-// Поиск локального или прямая загрузка актуального Eclipse-HV.exe с GitHub без API
+// Поиск проверенного Eclipse-HV.exe: локальные копии, кэш, GitHub с SHA-256 или встроенный fallback.
 fn resolve_or_download_eclipse_hv(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let embedded_hash = crate::hypervisor::embedded_eclipse_hv_hash();
+    let remote = crate::hypervisor::fetch_eclipse_hv_digest().ok();
+    let matches = |path: &Path| -> bool {
+        if !path.is_file() {
+            return false;
+        }
+        let Ok(hash) = crate::durable::hash_file(path) else {
+            return false;
+        };
+        hash == embedded_hash
+            || remote
+                .as_ref()
+                .is_some_and(|(_, digest)| digest.eq_ignore_ascii_case(&hash))
+    };
+
     let mut candidates = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -742,56 +795,101 @@ fn resolve_or_download_eclipse_hv(app: &tauri::AppHandle) -> Result<PathBuf, Str
         }
     }
     candidates.push(PathBuf::from("eclipse-hv/target/release/eclipse-hv.exe"));
-
     for path in &candidates {
-        if path.is_file()
-            && fs::metadata(path)
-                .map(|m| m.len() > 100_000)
-                .unwrap_or(false)
-        {
+        if matches(path) {
             return Ok(path.clone());
         }
     }
 
-    // Кэш приложения
     let cache_dir = app
         .path()
         .app_local_data_dir()
         .map_err(|e| format!("Не удалось определить app_local_data_dir: {e}"))?
         .join("bin");
     let cached_exe = cache_dir.join("Eclipse-HV.exe");
-    if cached_exe.is_file()
-        && fs::metadata(&cached_exe)
-            .map(|m| m.len() > 100_000)
-            .unwrap_or(false)
-    {
+    if matches(&cached_exe) {
         return Ok(cached_exe);
     }
 
-    // Прямая загрузка с GitHub через общий пул соединений
-    let download_url =
-        "https://github.com/Sparki1337/eclipse-studio/releases/latest/download/Eclipse-HV.exe";
-    let client = crate::http_pool::client()?;
-
-    let response = client
-        .get(download_url)
-        .send()
-        .and_then(reqwest::blocking::Response::error_for_status)
-        .map_err(|e| format!("Не удалось скачать Eclipse-HV.exe: {e}"))?;
-
-    let bytes = response
-        .bytes()
-        .map_err(|e| format!("Ошибка чтения данных Eclipse-HV.exe: {e}"))?;
-
-    if bytes.len() < 100_000 || !bytes.starts_with(b"MZ") {
-        return Err("Скачанный файл Eclipse-HV.exe повреждён или некорректен".into());
+    if let Some((tag, digest)) = remote {
+        if crate::hypervisor::download_eclipse_hv_verified(&cached_exe, &tag, &digest).is_ok() {
+            return Ok(cached_exe);
+        }
     }
 
-    let _ = fs::create_dir_all(&cache_dir);
-    fs::write(&cached_exe, &bytes)
-        .map_err(|e| format!("Не удалось сохранить Eclipse-HV.exe в кэш: {e}"))?;
+    if !crate::hypervisor::EMBEDDED_ECLIPSE_HV.is_empty() {
+        let _ = fs::create_dir_all(&cache_dir);
+        crate::hypervisor::write_embedded_eclipse_hv(&cached_exe)?;
+        return Ok(cached_exe);
+    }
+    Err("Не удалось проверить SHA-256 Eclipse-HV.exe, а встроенный лаунчер отсутствует".into())
+}
 
-    Ok(cached_exe)
+fn catalog_expected_sha256(app: &tauri::AppHandle, archive_path: &Path) -> Option<String> {
+    let archive_name = archive_path.file_name()?.to_str()?;
+    let archive_stem = archive_path.file_stem()?.to_str()?;
+    let archive_ext = archive_path.extension()?.to_str()?;
+    let cache = cache_path(app).ok()?;
+    let content = fs::read_to_string(cache).ok()?;
+    let remote: RemoteCatalog = serde_json::from_str(&content).ok()?;
+    remote.cracks.into_iter().find_map(|item| {
+        let url = reqwest::Url::parse(item.url.trim()).ok()?;
+        let name = url.path_segments()?.rfind(|segment| !segment.is_empty())?;
+        let decoded = percent_decode(name);
+        let decoded_path = Path::new(&decoded);
+        let exact = decoded.eq_ignore_ascii_case(archive_name);
+        let suffixed = decoded_path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(archive_ext))
+            && decoded_path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .is_some_and(|stem| {
+                    archive_stem.len() > stem.len() + 1
+                        && archive_stem
+                            .get(..stem.len())
+                            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(stem))
+                        && archive_stem.as_bytes().get(stem.len()) == Some(&b'-')
+                });
+        if exact || suffixed {
+            item.sha256
+                .as_deref()
+                .and_then(crate::download::normalize_sha256)
+        } else {
+            None
+        }
+    })
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            // Декодируем по байтам без среза &str, чтобы не паниковать на многобайтовом UTF-8
+            if let (Some(hi), Some(lo)) =
+                (hex_nibble(bytes[index + 1]), hex_nibble(bytes[index + 2]))
+            {
+                out.push((hi << 4) | lo);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn perform_install_crack(
@@ -802,14 +900,31 @@ fn perform_install_crack(
     delete_archive: bool,
 ) -> Result<CrackInstallResult, String> {
     let archive_path = PathBuf::from(archive_path_str.trim());
+    crate::safe_path::validate_absolute(&archive_path)?;
     if !archive_path.is_file() {
         return Err("Файл архива не найден".into());
+    }
+    let archive_size = fs::metadata(&archive_path)
+        .map_err(|error| format!("Не удалось проверить размер архива: {error}"))?
+        .len();
+    if archive_size == 0 || archive_size > crate::archive_policy::MAX_BYTES {
+        return Err("Архив пуст или превышает допустимый размер".into());
     }
     let game_dir = crate::safe_path::root(Path::new(game_dir_str.trim()))?;
     crate::jobs::run(
         &[game_dir.clone(), archive_path.clone()],
         "Установка файлов игры",
         || -> Result<CrackInstallResult, String> {
+            let mut skipped = Vec::new();
+            if let Some(expected) = catalog_expected_sha256(app, &archive_path) {
+                let actual = crate::durable::hash_file(&archive_path)?;
+                if !actual.eq_ignore_ascii_case(&expected) {
+                    return Err(
+                        "SHA-256 архива не совпадает с каталогом Crack Vault. Установка отменена."
+                            .into(),
+                    );
+                }
+            }
             let stage = tempfile::tempdir().map_err(|e| e.to_string())?;
             extract_archive_file(&archive_path, stage.path(), password)?;
             let source_dir = detect_crack_source_dir(stage.path());
@@ -846,7 +961,6 @@ fn perform_install_crack(
             if files.is_empty() {
                 return Err("В архиве нет файлов для установки".into());
             }
-            let mut skipped = Vec::new();
             let hv_target = crate::safe_path::join(&game_dir, "Eclipse-HV.exe")?;
             if !targets.contains("eclipse-hv.exe") {
                 match resolve_or_download_eclipse_hv(app) {
@@ -926,8 +1040,8 @@ mod tests {
     #[test]
     fn catalog_is_reversed_to_newest_first() {
         let json = r#"{"cracks":[
-          {"name":"Старый","build":"Build 1","url":"https://example.com/1","password":""},
-          {"name":"Новый","build":"Build 2","url":"https://example.com/2","password":"pass"}
+          {"name":"Старый","build":"Build 1","url":"https://github.com/owner/repo/releases/download/v1/1.zip","password":""},
+          {"name":"Новый","build":"Build 2","url":"https://github.com/owner/repo/releases/download/v2/2.zip","password":"pass"}
         ]}"#;
         let result = parse_catalog(json, false).expect("catalog");
         assert_eq!(result.total, 2);
@@ -937,17 +1051,24 @@ mod tests {
 
     #[test]
     fn catalog_skips_entries_without_https_download() {
-        let json = r#"{"cracks":[{"name":"Bad","url":"http://example.com/file"}]}"#;
+        let json = r#"{"cracks":[{"name":"Bad","url":"http://github.com/file"}]}"#;
         let result = parse_catalog(json, true).expect("catalog");
         assert_eq!(result.total, 0);
         assert!(result.cached);
     }
 
     #[test]
+    fn catalog_skips_entries_with_untrusted_host() {
+        let json = r#"{"cracks":[{"name":"Bad","url":"https://example.com/file.zip"}]}"#;
+        let result = parse_catalog(json, true).expect("catalog");
+        assert_eq!(result.total, 0);
+    }
+
+    #[test]
     fn catalog_reads_pinned_flag_without_relying_on_name() {
         let json = r#"{"cracks":[
-          {"name":"Обычный файл","url":"https://example.com/regular"},
-          {"name":"Любое название","url":"https://example.com/pinned","pinned":true}
+          {"name":"Обычный файл","url":"https://github.com/owner/repo/releases/download/v1/regular.zip"},
+          {"name":"Любое название","url":"https://github.com/owner/repo/releases/download/v1/pinned.zip","pinned":true}
         ]}"#;
         let result = parse_catalog(json, false).expect("catalog");
         assert!(result.files[0].pinned);

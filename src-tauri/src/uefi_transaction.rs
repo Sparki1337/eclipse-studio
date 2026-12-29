@@ -136,7 +136,8 @@ pub fn valid_guid(value: &str) -> bool {
 }
 impl Journal {
     pub fn entry_id(&self) -> String {
-        let id = uuid::Uuid::parse_str(&self.nonce).expect("validated transaction nonce");
+        // Некорректный nonce даёт nil-GUID, который отклоняет valid_guid
+        let id = uuid::Uuid::parse_str(&self.nonce).unwrap_or_else(|_| uuid::Uuid::nil());
         format!("{{{id}}}")
     }
     pub fn efi_path(&self) -> String {

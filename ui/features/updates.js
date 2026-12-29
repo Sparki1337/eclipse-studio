@@ -16,7 +16,6 @@
     let enPart = "";
     let ruPart = "";
 
-    // Русская секция (Markdown или HTML); границы исключают совпадение с Antivirus
     const ruHeaderRegex = /(?:(?:^|\n)##?\s*(?:Русский|\b(?:Russian|RU)\b)|<h[1-3][^>]*>(?:(?!<\/h[1-3]>).)*?(?:(?<=^|[\s>"'«])Русский(?=$|[\s<"'».,:;])|\b(?:Russian|RU)\b)(?:(?!<\/h[1-3]>).)*?<\/h[1-3]>)/iu;
     const ruHeaderMatch = clean.match(ruHeaderRegex);
 
@@ -36,19 +35,15 @@
 
     let target = (lang === "en" ? enPart : ruPart) || clean;
 
-    // Дублирующий H1-заголовок релиза
     target = target.replace(/^(?:#\s*Eclipse\s*Studio[^\n]*\n+|<h1[^>]*>[\s\S]*?<\/h1>)/i, "").trim();
 
-    // HTML → читаемый текст
     target = target.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, "• $1\n");
     target = target.replace(/<h[2-4][^>]*>(.*?)<\/h[2-4]>/gi, "\n$1:\n");
     target = target.replace(/<br\s*\/?>/gi, "\n");
     target = target.replace(/<[^>]+>/g, "");
 
-    // Остаточный префикс заголовка языка
     target = target.replace(/^(?:##?\s*(?:Русский|Russian|RU|English|EN)[^\n]*\n+)+/i, "").trim();
 
-    // Частые HTML-сущности
     target = target
       .replace(/&amp;/g, "&")
       .replace(/&lt;/g, "<")
@@ -56,19 +51,15 @@
       .replace(/&quot;/g, '"')
       .replace(/&#39;/g, "'");
 
-    // Для DOM-рендера возвращаем Markdown: заголовки и списки сохранятся
     if (markdown) {
       return target.replace(/^[ \t]+/gm, "").replace(/\n\s*\n\s*\n/g, "\n\n").trim();
     }
 
-    // Подзаголовки ### → аккуратный текст
     target = target.replace(/^###?\s*(.+)$/gm, "$1:");
 
-    // Буллеты (* **Пункт**) → «• Пункт»
     target = target.replace(/^[\*\-]\s+\*\*([^\*]+)\*\*:\s*/gm, "• $1: ");
     target = target.replace(/^[\*\-]\s+/gm, "• ");
 
-    // Оставшееся выделение жирным
     target = target.replace(/\*\*([^\*]+)\*\*/g, "$1");
 
     return target.replace(/^[ \t]+/gm, "").replace(/\n\s*\n\s*\n/g, "\n\n").trim();
@@ -100,7 +91,6 @@
     let paragraph = null;
     for (const line of String(notes || "").replace(/\r/g, "").split("\n")) {
       const text = line.trim();
-      // Пустая строка завершает текущий список и абзац
       if (!text) {
         list = null;
         paragraph = null;
@@ -109,14 +99,12 @@
       const heading = text.match(/^#{1,6}\s+(.+)$/);
       const item = text.match(/^(?:[-*+] |\d+\. |• )(.+)$/);
       if (heading) {
-        // Заголовок всегда сбрасывает список и абзац
         list = null;
         paragraph = null;
         const title = document.createElement("h4");
         inline(title, heading[1]);
         container.append(title);
       } else if (item) {
-        // Новый список начинается после абзаца, заголовка или пустой строки
         paragraph = null;
         if (!list) {
           list = document.createElement("ul");
@@ -126,7 +114,6 @@
         inline(entry, item[1]);
         list.append(entry);
       } else {
-        // Абзац сбрасывает список; продолжение строки дополняет текущий абзац
         list = null;
         if (!paragraph) {
           paragraph = document.createElement("p");
@@ -150,7 +137,6 @@
   const updateText = (ru, en) => (window.cgsI18n?.language === "en" ? en : ru);
   const formatMegabytes = (bytes) => (Math.max(0, Number(bytes) || 0) / 1048576).toFixed(1);
 
-  // Идентификатор запуска процесса: перезагрузка окна не расходует откладывание
   function updateSessionId() {
     if (window.cgsAppSession) return window.cgsAppSession;
     let id = sessionStorage.getItem("cgs-update-preview-session");
@@ -177,7 +163,6 @@
     window.cgsStorage.setItem(UPDATE_SESSIONS_KEY, JSON.stringify(entries));
   }
 
-  // Каждый новый запуск расходует одно откладывание; на шестом запуске окно появится снова
   function consumeUpdateSnooze() {
     try {
       const previous = readUpdateSessions().find((item) => item?.id === updateSessionId());
@@ -194,7 +179,6 @@
     return false;
   }
 
-  // Посторонние операции: обновление ждёт их завершения, чтобы не прервать запись файлов
   function otherOperationsRunning() {
     for (const [id, source] of [...activeOperations]) {
       // Кнопка, удалённая из DOM или снятая с занятости без события, больше не блокирует обновление
@@ -206,7 +190,6 @@
     return Boolean(document.querySelector('[aria-busy="true"], [data-busy="true"]'));
   }
 
-  // Строка состояния в карточке «Обновления» с переводом при смене языка
   function setUpdateStatus(ru, en = ru, kind = "") {
     state.updates.status = { ru, en, kind };
     renderUpdateStatus();
@@ -221,7 +204,6 @@
     status.classList.toggle("error", value.kind === "error");
   }
 
-  // Видимая часть приложения недоступна, пока открыто окно; кнопки окна Windows остаются
   function setUpdateShellInert(inert) {
     const shell = $(".app-shell");
     if (!shell) return;
@@ -323,6 +305,9 @@
     detailNode.textContent = detail;
   }
 
+  let changelogCacheKey = "";
+  let changelogCacheText = "";
+
   function renderUpdateDialog() {
     const prompt = activeUpdatePrompt;
     const update = prompt?.update || state.updates.latest;
@@ -347,10 +332,16 @@
         ? updateText("Программа обновится и запустится автоматически. Настройки и ярлыки сохранятся.", "The app updates and restarts automatically. Your settings and shortcuts stay in place.")
         : updateText("Текущая версия не изменена. Можно повторить попытку или отложить обновление.", "The current version is unchanged. You can try again or postpone the update.");
 
-    const changelogText = extractChangelog(update.notes, window.cgsI18n?.language === "en" ? "en" : "ru", true);
+    const lang = window.cgsI18n?.language === "en" ? "en" : "ru";
+    const cacheKey = `${version}|${lang}|${update.notes || ""}`;
+    if (cacheKey !== changelogCacheKey) {
+      changelogCacheKey = cacheKey;
+      changelogCacheText = extractChangelog(update.notes, lang, true);
+      renderUpdateNotes($("#app-update-changelog-body"), changelogCacheText);
+    }
+    const changelogText = changelogCacheText;
     $("#app-update-changelog").classList.toggle("hidden", !changelogText || installing || step2);
     $("#app-update-changelog-toggle-text").textContent = updateText(`Список изменений (v${version})`, `Changelog (v${version})`);
-    renderUpdateNotes($("#app-update-changelog-body"), changelogText);
     $("#app-update-step2").classList.toggle("hidden", !step2);
     $("#app-update-progress-wrap").classList.toggle("hidden", step2);
     renderUpdateProgress(view);
@@ -376,12 +367,30 @@
     close.title = closeLabel;
   }
 
+  // Тик прогресса обновляет только ход установки, не пересобирая окно и changelog
+  function renderUpdateProgressTick() {
+    const installing = state.updates.installing;
+    const view = installing ? "working" : (state.updates.dialogState || "ready");
+    renderUpdateProgress(view);
+    const cancel = $("#app-update-cancel");
+    const close = $("#app-update-close");
+    if (cancel) {
+      cancel.disabled = state.updates.cancelling || state.updates.committing;
+      cancel.textContent = state.updates.cancelling ? updateText("Отменяем…", "Cancelling…") : updateText("Отменить обновление", "Cancel update");
+    }
+    if (close) {
+      close.disabled = state.updates.committing;
+      const closeLabel = installing ? updateText("Отменить обновление", "Cancel update") : updateText("Закрыть", "Close");
+      close.setAttribute("aria-label", closeLabel);
+      close.title = closeLabel;
+    }
+  }
+
   function updateDialogOpen() {
     return !$("#app-update-backdrop").classList.contains("hidden");
   }
 
   function showUpdateDialog(loaderUpdate = null) {
-    // Окно обновления программы важнее напоминания о локальном облаке
     if (window.cgsLocalCloud?.updateOpen?.()) window.cgsLocalCloud.closeUpdate();
     const update = state.updates.latest;
     if (!update?.available) return;
@@ -411,7 +420,6 @@
     }, 190);
   }
 
-  // Крестик и Esc во время установки отменяют её, иначе просто закрывают окно
   function closeUpdateDialog() {
     if (state.updates.installing) {
       cancelAppUpdate();
@@ -441,7 +449,6 @@
     if (!state.updates.installing || state.updates.cancelling || state.updates.committing) return;
     state.updates.cancelling = true;
     renderUpdateDialog();
-    // До запуска загрузки отмена применяется после текущего шага (обновления библиотек)
     if (!state.updates.nativeStarted) return;
     try {
       await call("cancel_update");
@@ -452,7 +459,6 @@
     }
   }
 
-  // Библиотеки OpenSteamTool обновляются перед программой, если пользователь выбрал оба пункта
   async function updateLoaderBeforeApp() {
     const closed = await ensureSteamClosedForLoader();
     if (!closed) return false;
@@ -492,7 +498,6 @@
     const prompt = activeUpdatePrompt;
     if (state.updates.installing || !update?.inAppSupported) return;
     const view = state.updates.dialogState || "ready";
-    // Комбинированный режим: сначала выбор, обновлять ли библиотеки Steam
     if (prompt?.loaderUpdate && view === "ready" && prompt.step !== 2) {
       prompt.step = 2;
       renderUpdateDialog();
@@ -535,7 +540,6 @@
       state.updates.nativeStarted = true;
       renderUpdateDialog();
       await call("install_update", { version: update.latestVersion });
-      // Программа закроется сама: окно остаётся в состоянии перезапуска
       state.updates.committing = true;
       state.updates.progress = { phase: "restarting" };
       renderUpdateDialog();
@@ -551,7 +555,6 @@
     }
   }
 
-  // Ход установки из бэкенда (событие cgs-update-progress)
   function updateProgress(value = {}) {
     if (!state.updates.installing || !value) return;
     const phase = value.phase || "preparing";
@@ -571,7 +574,7 @@
     }
     state.updates.committing = phase === "restarting";
     state.updates.progress = value;
-    renderUpdateDialog();
+    renderUpdateProgressTick();
     renderUpdateDownloads(state.updates.latest);
     const label = updatePhaseLabel(phase);
     state.updates.status = { ru: label, en: label, kind: "" };
@@ -579,7 +582,6 @@
     $("#update-status").classList.remove("available", "error");
   }
 
-  // Запуск: сигнал здоровья новой версии, итог прошлой установки и счётчик откладываний
   async function initUpdates() {
     if (!invoke) return;
     try {
@@ -594,7 +596,6 @@
     } catch (error) {
       log(`Итог обновления: ${errorText(error)}`, "error");
     }
-    // Старый счётчик «10 запусков» больше не используется
     for (const key of ["cgs-postpone-update-version", "cgs-postpone-update-launches"]) {
       try { window.cgsStorage.removeItem(key); } catch (_) {}
     }
@@ -658,7 +659,6 @@
     setUpdateStatus("Подключение к GitHub…", "Connecting to GitHub…");
 
     try {
-      // При фоновой проверке на старте параллельно проверяем библиотеки OpenSteamTool
       const [update, loaderUpdate] = await Promise.all([
         call("check_for_update"),
         !interactive
@@ -703,7 +703,6 @@
       }
       setUpdateStatus(`Доступна версия ${update.latestVersion}`, `Version ${update.latestVersion} available`, "available");
       if (!interactive) {
-        // Отложено, подавлено после неудачной установки, уже показано или идут операции
         const skip = state.updates.snoozedThisLaunch || state.updates.suppressAuto
           || state.updates.promptedVersion === update.latestVersion || otherOperationsRunning();
         if (skip) {

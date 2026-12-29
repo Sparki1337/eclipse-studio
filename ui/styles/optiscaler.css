@@ -5,16 +5,20 @@
 #korona #view-optiscaler .saves-hero > .opti-action-btn { flex: none; }
 #korona #view-optiscaler .game-panel { display: block; min-height: 0; padding: calc(20px * var(--sp-k, 1)) calc(24px * var(--sp-k, 1)); }
 #korona #view-optiscaler .game-summary { padding: 0; gap: 12px; }
+#korona #opti-workspace.opti-loading :is(.opti-detail-grid, .opti-action-dock, #rr-panel) {
+  opacity: .45;
+  pointer-events: none;
+}
 
 /* ── Строка ручного ввода пути и кнопка «Открыть» */
 #korona #view-optiscaler .path-entry {
   padding: 4px 4px 4px calc(14px * var(--sp-k, 1)) !important;
 }
 #korona #opti-scan-button {
-  align-self: center;
+  align-self: stretch;
   flex: none;
   min-width: 0;
-  height: 100%;
+  height: auto !important;
   padding: 0 calc(16px * var(--sp-k, 1));
   border: 1px solid rgba(var(--accent-rgb), .26) !important;
   border-radius: max(5px, calc(var(--k-r-ctl) - 4px)) !important;
@@ -176,18 +180,47 @@ html[data-theme="light"] #korona .opti-action-btn.is-migrate {
   padding: 0 10px;
   font-size: calc(var(--ku) * 11.5);
 }
-#korona .opti-batch-progress progress {
+/* ── Полоса прогресса OptiScaler: трек и заполнение */
+#korona .opti-progress-track {
+  position: relative;
   display: block;
   width: 100%;
   height: 7px;
   border: 0;
   border-radius: 99px;
   overflow: hidden;
-  accent-color: var(--accent);
   background: var(--k-solid);
 }
-#korona .opti-batch-progress progress::-webkit-progress-bar { background: var(--k-solid); border-radius: 99px; }
-#korona .opti-batch-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
+#korona .opti-progress-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width .18s ease-out;
+}
+#korona .opti-progress-track.is-indeterminate .opti-progress-fill {
+  width: 34% !important;
+  animation: opti-progress-indeterminate 1.25s ease-in-out infinite;
+}
+@keyframes opti-progress-indeterminate {
+  from { transform: translateX(-105%); }
+  to { transform: translateX(300%); }
+}
+html.no-motion #korona .opti-progress-track.is-indeterminate .opti-progress-fill {
+  width: 100% !important;
+  animation: none;
+  opacity: .45;
+}
+@media (prefers-reduced-motion: reduce) {
+  #korona .opti-progress-track.is-indeterminate .opti-progress-fill {
+    width: 100% !important;
+    animation: none;
+    opacity: .45;
+  }
+}
+html[data-theme="light"] #korona .opti-progress-track { background: rgba(15, 23, 42, .12); }
+html[data-theme="light"] #korona .opti-progress-track.is-indeterminate .opti-progress-fill { opacity: .55; }
 
 /* ── Группы лаунчеров и аккуратные 2-колоночные карточки игр */
 #korona .opti-launcher-groups { display: grid; gap: 14px; }
@@ -654,6 +687,21 @@ html[data-theme="light"] #korona .opti-dropdown-option.active {
 #korona .opti-note.error { color: var(--tone-bad, var(--k-bad)); }
 
 #korona .opti-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+#korona .unity-pack-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+#korona .unity-pack-grid select {
+  width: 100%;
+  min-width: 0;
+  height: max(38px, calc(38px * var(--hs-k, 1)));
+  padding: 0 12px;
+  border: 1px solid var(--k-border-2);
+  border-radius: var(--k-r-ctl);
+  background: var(--k-field);
+  color: var(--k-text);
+  font-size: calc(var(--ku) * 12.5);
+  cursor: pointer;
+}
+#korona .unity-pack-grid select:disabled { opacity: .55; cursor: not-allowed; }
+html[data-theme="light"] #korona .unity-pack-grid select { background: #ffffff; color: var(--k-text); }
 #korona .opti-autosave-badge {
   font-size: calc(var(--ku) * 11);
   font-weight: 700;
@@ -871,18 +919,6 @@ html.no-motion #korona .opti-update-pill { animation: none !important; }
 #korona .opti-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: calc(var(--ku) * 12); margin-bottom: 9px; }
 #korona .opti-progress-head strong { color: var(--k-text); font-weight: 700; }
 #korona .opti-progress-head span { color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; }
-#korona .opti-progress progress {
-  display: block;
-  width: 100%;
-  height: 7px;
-  border: 0;
-  border-radius: 99px;
-  overflow: hidden;
-  accent-color: var(--accent);
-  background: var(--k-solid);
-}
-#korona .opti-progress progress::-webkit-progress-bar { background: var(--k-solid); border-radius: 99px; }
-#korona .opti-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
 
 #korona .opti-log-box {
   margin-top: 6px;
@@ -915,6 +951,7 @@ html[data-theme="light"] #korona .opti-progress {
 }
 @media (max-width: 960px) {
   #korona .opti-launcher-grid { grid-template-columns: 1fr; }
+  #korona .unity-pack-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
   #korona .opti-two-col,
@@ -927,6 +964,16 @@ html[data-theme="light"] #korona .opti-progress {
 /* ── Вкладки OptiScaler / Инструменты и AMD Ray Reconstruction */
 .hv-module-tabs.rr-tabs { margin: 0 0 0 auto; flex: none; }
 #korona #view-optiscaler .hv-module-tabs.rr-tabs { margin: 0 0 0 auto !important; }
+.rr-tabs button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 #rr-tools-label { font: inherit; }
 .rr-head #rr-game { overflow-wrap: anywhere; }
 .rr-head #rr-exe { overflow-wrap: anywhere; font-family: Consolas, monospace; }
@@ -944,7 +991,7 @@ html[data-theme="light"] #korona .opti-progress {
 .rr-actions, .rr-progress { display: flex; align-items: center; gap: 12px; margin-top: auto; flex-wrap: wrap; }
 .rr-progress { padding: 16px 0; }
 .rr-progress > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.rr-progress progress { display: block; width: 100%; margin-top: 8px; accent-color: var(--accent); }
+.rr-progress .opti-progress-track { margin-top: 8px; height: 8px; }
 
 /* Профили Unity и Scene Feed */
 #opti-workspace.unity-game :is(.rr-tabs, #opti-addons-panel, .opti-profiles-panel),

@@ -260,8 +260,20 @@ fn sync_game_manifest_cache(lua_path: &Path, depotcache: &Path, cache: &Path) ->
     let Ok(content) = fs::read_to_string(lua_path) else {
         return 0;
     };
-    let _ = fs::create_dir_all(depotcache);
-    let _ = fs::create_dir_all(cache);
+    if let Err(error) = fs::create_dir_all(depotcache) {
+        eprintln!(
+            "Кэш манифестов: не удалось создать {}: {error}",
+            depotcache.display()
+        );
+        return 0;
+    }
+    if let Err(error) = fs::create_dir_all(cache) {
+        eprintln!(
+            "Кэш манифестов: не удалось создать {}: {error}",
+            cache.display()
+        );
+        return 0;
+    }
     let mut restored = 0;
     for (depot, manifest) in parse_manifest_refs(&content) {
         let name = format!("{depot}_{manifest}.manifest");
@@ -269,7 +281,12 @@ fn sync_game_manifest_cache(lua_path: &Path, depotcache: &Path, cache: &Path) ->
         let backup = cache.join(&name);
         if target.is_file() {
             if !backup.is_file() {
-                let _ = fs::copy(&target, &backup);
+                if let Err(error) = fs::copy(&target, &backup) {
+                    eprintln!(
+                        "Кэш манифестов: не удалось сохранить {}: {error}",
+                        backup.display()
+                    );
+                }
             }
             continue;
         }
@@ -283,6 +300,10 @@ fn sync_game_manifest_cache(lua_path: &Path, depotcache: &Path, cache: &Path) ->
         if restored_ok {
             restored += 1;
         } else {
+            eprintln!(
+                "Кэш манифестов: не удалось восстановить {}",
+                target.display()
+            );
             let _ = fs::remove_file(&temporary);
         }
     }
@@ -325,11 +346,7 @@ fn game_health(
     )
 }
 
-// Сторонние добавления: lua-файлы, которых нет в нашем реестре. Их кладут
-// LuaTools, SteamTools или пользователь вручную, поэтому показываем их
-// отдельно и не трогаем, пока галочка «Сторонние добавления» не включена.
-// Статус только читает диск: восстановление недостающих манифестов уходит
-// в фоновую задачу, поэтому открытие вкладки не ждёт копирования файлов.
+// Сторонние lua-файлы вне реестра показываются отдельно и не трогаются без галочки
 fn external_games(
     registry: &BTreeMap<String, u64>,
     stplugin: &Path,
@@ -472,28 +489,31 @@ fn restore_manifest_cache(steam: &Path, app: &AppHandle) {
     }
 }
 
+fn steam_missing_status() -> LuaStatus {
+    LuaStatus {
+        steam_path: None,
+        steam_detected: false,
+        steam_exe: false,
+        plugin_folder: false,
+        lua_folder: None,
+        loader_status: "missing".into(),
+        loader_name: None,
+        loader_issue: Some("Папка Steam не найдена".into()),
+        lua_count: 0,
+        games: Vec::new(),
+        external_count: 0,
+        elapsed_ms: 0,
+    }
+}
+
 // Блокирующая системная проверка выполняется вне главного потока
-#[tauri::command(async)]
-pub fn luatools_status(
+fn luatools_status_impl(
     app: AppHandle,
     steam_path: Option<String>,
     include_external: Option<bool>,
 ) -> LuaStatus {
     let Some(steam) = resolve_steam_path(steam_path) else {
-        return LuaStatus {
-            steam_path: None,
-            steam_detected: false,
-            steam_exe: false,
-            plugin_folder: false,
-            lua_folder: None,
-            loader_status: "missing".into(),
-            loader_name: None,
-            loader_issue: Some("Папка Steam не найдена".into()),
-            lua_count: 0,
-            games: Vec::new(),
-            external_count: 0,
-            elapsed_ms: 0,
-        };
+        return steam_missing_status();
     };
     let include_external = include_external.unwrap_or(false);
     let key = (steam.display().to_string(), include_external);
@@ -571,8 +591,20 @@ pub fn luatools_status(
     status
 }
 
-#[tauri::command(async)]
-pub fn luatools_restore_manifests(app: AppHandle, steam_path: Option<String>) -> OperationResult {
+#[tauri::command]
+pub async fn luatools_status(
+    app: AppHandle,
+    steam_path: Option<String>,
+    include_external: Option<bool>,
+) -> LuaStatus {
+    tauri::async_runtime::spawn_blocking(move || {
+        luatools_status_impl(app, steam_path, include_external)
+    })
+    .await
+    .unwrap_or_else(|_| steam_missing_status())
+}
+
+fn luatools_restore_manifests_impl(app: AppHandle, steam_path: Option<String>) -> OperationResult {
     let _resource_guard =
         match crate::resource_lock::Guard::scope(&[match resolve_steam_path(steam_path.clone()) {
             Some(p) => p,
@@ -618,10 +650,29 @@ pub fn luatools_restore_manifests(app: AppHandle, steam_path: Option<String>) ->
     )
 }
 
+#[tauri::command]
+pub async fn luatools_restore_manifests(
+    app: AppHandle,
+    steam_path: Option<String>,
+) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || luatools_restore_manifests_impl(app, steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(
+                format!("Восстановление манифестов прервано: {error}"),
+                vec![],
+            )
+        })
+}
+
 // Блокирующая системная проверка выполняется вне главного потока
-#[tauri::command(async)]
-pub fn luatools_detect_steam() -> Option<String> {
-    detect_steam_path().map(|path| path.display().to_string())
+#[tauri::command]
+pub async fn luatools_detect_steam() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        detect_steam_path().map(|path| path.display().to_string())
+    })
+    .await
+    .unwrap_or(None)
 }
 
 #[tauri::command]
@@ -1101,8 +1152,11 @@ fn game_lua_paths(stplugin: &Path, appid: &str) -> (PathBuf, PathBuf) {
     )
 }
 
-#[tauri::command(async)]
-pub fn luatools_toggle(appid: String, enable: bool, steam_path: Option<String>) -> OperationResult {
+fn luatools_toggle_impl(
+    appid: String,
+    enable: bool,
+    steam_path: Option<String>,
+) -> OperationResult {
     let _resource_guard =
         match crate::resource_lock::Guard::scope(&[match resolve_steam_path(steam_path.clone()) {
             Some(p) => p,
@@ -1126,9 +1180,28 @@ pub fn luatools_toggle(appid: String, enable: bool, steam_path: Option<String>) 
     if !from.is_file() {
         return OperationResult::error("Файл lua для этой игры не найден", vec![]);
     }
-    let _ = fs::remove_file(to);
+    // Перестановка через временный бэкап: при ошибке прежний файл возвращается на место
+    let backup = to.with_file_name(format!(
+        "{}.bak-{}",
+        to.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "lua".into()),
+        uuid::Uuid::new_v4()
+    ));
+    let had_target = to.exists();
+    if had_target {
+        if let Err(error) = fs::rename(to, &backup) {
+            return OperationResult::error(
+                format!("Не удалось подготовить замену файла: {error}"),
+                vec![],
+            );
+        }
+    }
     match fs::rename(from, to) {
         Ok(()) => {
+            if had_target {
+                let _ = fs::remove_file(&backup);
+            }
             invalidate_status_cache();
             OperationResult::ok(
                 if enable {
@@ -1140,13 +1213,28 @@ pub fn luatools_toggle(appid: String, enable: bool, steam_path: Option<String>) 
             )
         }
         Err(error) => {
+            if had_target {
+                let _ = fs::rename(&backup, to);
+            }
             OperationResult::error(format!("Не удалось изменить состояние: {error}"), vec![])
         }
     }
 }
 
-#[tauri::command(async)]
-pub fn luatools_remove(
+#[tauri::command]
+pub async fn luatools_toggle(
+    appid: String,
+    enable: bool,
+    steam_path: Option<String>,
+) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || luatools_toggle_impl(appid, enable, steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(format!("Переключение игры прервано: {error}"), vec![])
+        })
+}
+
+fn luatools_remove_impl(
     app: AppHandle,
     appid: String,
     steam_path: Option<String>,
@@ -1188,6 +1276,19 @@ pub fn luatools_remove(
     } else {
         OperationResult::error("Файл lua для этой игры не найден", vec![])
     }
+}
+
+#[tauri::command]
+pub async fn luatools_remove(
+    app: AppHandle,
+    appid: String,
+    steam_path: Option<String>,
+) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || luatools_remove_impl(app, appid, steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(format!("Удаление игры прервано: {error}"), vec![])
+        })
 }
 
 #[tauri::command]
@@ -1252,9 +1353,11 @@ pub fn close_steam_process(steam_exe: Option<&Path>) -> bool {
     !process_is_running("steam.exe")
 }
 
-#[tauri::command(async)]
-pub fn luatools_is_steam_running() -> bool {
-    process_is_running("steam.exe")
+#[tauri::command]
+pub async fn luatools_is_steam_running() -> bool {
+    tauri::async_runtime::spawn_blocking(|| process_is_running("steam.exe"))
+        .await
+        .unwrap_or(false)
 }
 
 #[tauri::command]

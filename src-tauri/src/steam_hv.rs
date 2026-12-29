@@ -247,7 +247,8 @@ fn edit(text: &str, path: &[String], value: Option<&str>) -> Result<String, Stri
             };
             // Корневая секция обязана существовать: никогда не создаём localconfig с нуля
             let at = close.ok_or("Не найдена корневая секция настроек Steam")?;
-            let mut added = format!("{}\t\t{}\n", quoted(path.last().unwrap()), quoted(value));
+            let last = path.last().ok_or("Пустой путь VDF")?;
+            let mut added = format!("{}\t\t{}\n", quoted(last), quoted(value));
             for parent in path[i..path.len() - 1].iter().rev() {
                 added = format!("{}\n{{\n{added}}}\n", quoted(parent));
             }
@@ -309,8 +310,16 @@ pub(crate) fn accounts(steam: &Path) -> Result<Vec<Account>, String> {
     }
     if !result.iter().any(|a| a.preferred) {
         for item in &mut result {
+            let Some(steam_id) = item
+                .id
+                .parse::<u64>()
+                .ok()
+                .and_then(|id| id.checked_add(76561197960265728))
+            else {
+                continue;
+            };
             item.preferred = users
-                .get(&(item.id.parse::<u64>().unwrap() + 76561197960265728).to_string())
+                .get(&steam_id.to_string())
                 .and_then(|v| v.get("mostrecent"))
                 .and_then(|v| v.as_str())
                 == Some("1");
@@ -363,11 +372,11 @@ fn atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn backup_path(config: &Path, appid: u64) -> PathBuf {
-    config
+fn backup_path(config: &Path, appid: u64) -> Result<PathBuf, String> {
+    Ok(config
         .parent()
-        .unwrap()
-        .join(format!("cgs-hv-launch-{appid}.json"))
+        .ok_or("Нет папки настроек Steam")?
+        .join(format!("cgs-hv-launch-{appid}.json")))
 }
 
 pub(crate) fn status_for(
@@ -379,7 +388,7 @@ pub(crate) fn status_for(
     let (config, account) = config_path_for(steam, requested)?;
     let text = fs::read_to_string(&config).map_err(|e| e.to_string())?;
     let current = get(&text, &path_for(appid))?;
-    let backup = backup_path(&config, appid);
+    let backup = backup_path(&config, appid)?;
     let saved: Option<Backup> = if backup.exists() {
         Some(
             serde_json::from_slice(&fs::read(&backup).map_err(|e| e.to_string())?)
@@ -444,7 +453,7 @@ fn set_account_checked(
     let path = path_for(appid);
     let before = fs::read_to_string(&config).map_err(|e| e.to_string())?;
     let current = get(&before, &path)?;
-    let backup = backup_path(&config, appid);
+    let backup = backup_path(&config, appid)?;
     reject_link(&backup)?;
     let saved: Option<Backup> = if backup.exists() {
         Some(
@@ -500,7 +509,7 @@ fn set_account_checked(
     if saved.is_none() {
         let full = config
             .parent()
-            .unwrap()
+            .ok_or("Нет папки настроек Steam")?
             .join(format!("cgs-hv-launch-{appid}-before.vdf"));
         if !full.exists() {
             let mut f = fs::OpenOptions::new()
@@ -516,7 +525,7 @@ fn set_account_checked(
                 original: original.clone(),
                 applied: applied.clone(),
             })
-            .unwrap(),
+            .map_err(|e| e.to_string())?,
         )?;
     }
     closed()?;

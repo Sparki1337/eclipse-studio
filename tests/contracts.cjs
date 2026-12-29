@@ -1,14 +1,87 @@
-// contracts — статические проверки контрактов: IPC, хранилище, DOM id, пути
+// contracts — статические проверки контрактов: IPC, i18n, CSS-переменные, хранилище, DOM id, пути
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
 const files=(dir,ext)=>fs.readdirSync(dir,{recursive:true}).filter(n=>n.endsWith(ext)).map(n=>path.join(dir,n));
+const rel=p=>path.relative(root,p).split(path.sep).join('/');
 const lib=fs.readFileSync(path.join(root,'src-tauri/src/lib.rs'),'utf8');
 const commands=[...lib.match(/generate_handler!\[([\s\S]*?)\]/)[1].matchAll(/(?:\w+::)*(\w+)\s*,?/g)].map(m=>m[1]);
 assert.equal(new Set(commands).size,commands.length,'Повтор команды в обработчике');
+
+// Динамические вызовы call/invoke с явным allowlist (ключ: файл + отсортированные имена команд)
+const DYNAMIC_CALL_ALLOWLIST=new Set([
+ 'ui/features/dlc.js: install_dlc_unlocker,install_smaki',
+ 'ui/features/dlc.js: uninstall_dlc_unlocker,uninstall_smaki',
+ 'ui/features/steam-patch.js: steam_patch_apply,steam_patch_restore',
+]);
+function firstArgument(text){
+ let quote=null,depth=0,brace=0;
+ for(let i=0;i<text.length;i++){
+  const ch=text[i];
+  if(quote){
+   if(ch==='\\'){i++;continue;}
+   if(quote==='`'&&ch==='$'&&text[i+1]==='{'){brace++;i++;continue;}
+   if(quote==='`'&&ch==='}'&&brace>0){brace--;continue;}
+   if(ch===quote&&brace===0)quote=null;
+   continue;
+  }
+  if(ch==='"'||ch==="'"||ch==='`'){quote=ch;continue;}
+  if(ch==='('||ch==='['||ch==='{'){depth++;continue;}
+  if(ch===')'||ch===']'||ch==='}'){depth--;continue;}
+  if(ch===','&&depth===0)return text.slice(0,i);
+ }
+ return text;
+}
+function stringLiterals(expr){
+ const values=[];
+ for(const m of expr.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\$]|\\.)*)`/g)){
+  values.push(m[1]??m[2]??m[3]);
+ }
+ return values;
+}
+function checkCalls(js,file){
+ let count=0;
+ const re=/(?<![\w$.])(?:call|invoke)\s*\(/g;
+ let m;
+ while((m=re.exec(js))){
+  let i=re.lastIndex,depth=1,quote=null;
+  const start=i;
+  while(i<js.length&&depth>0){
+   const ch=js[i];
+   if(quote){
+    if(ch==='\\'){i+=2;continue;}
+    if(quote==='`'&&ch==='$'&&js[i+1]==='{'){let b=1;i+=2;while(i<js.length&&b>0){if(js[i]==='{')b++;else if(js[i]==='}')b--;i++;}continue;}
+    if(ch===quote)quote=null;
+   }else if(ch==='"'||ch==="'"||ch==='`')quote=ch;
+   else if(ch==='(')depth++;
+   else if(ch===')')depth--;
+   i++;
+  }
+  const arg=firstArgument(js.slice(start,i-1)).trim();
+  if(!arg)continue;
+  const literal=/^"(?:[^"\\]|\\.)*"$/.test(arg)||/^'(?:[^'\\]|\\.)*'$/.test(arg);
+  const template=/^`(?:[^`\\$]|\\.)*`$/.test(arg);
+  if(literal||template){
+   const name=arg.slice(1,-1);
+   assert(commands.includes(name),`${file}: ${name} не зарегистрирована`);
+   count++;
+   continue;
+  }
+  const names=stringLiterals(arg);
+  if(names.length){
+   for(const name of names)assert(commands.includes(name),`${file}: ${name} не зарегистрирована`);
+   const key=`${file}: ${[...names].sort().join(',')}`;
+   assert(DYNAMIC_CALL_ALLOWLIST.has(key),`${file}: динамический вызов не в allowlist (${key})`);
+   count+=names.length;
+  }else if(arg.startsWith('`')){
+   assert(false,`${file}: динамический шаблонный вызов не в allowlist (${arg})`);
+  }
+ }
+ return count;
+}
 let count=0;
 for(const file of files(path.join(root,'ui'),'.js')){
  const js=fs.readFileSync(file,'utf8');cp.execFileSync(process.execPath,['--check',file]);
- for(const [,name] of js.matchAll(/(?:call|invoke)\("([a-z_0-9]+)"/g)){assert(commands.includes(name),`${path.relative(root,file)}: ${name} не зарегистрирована`);count++;}
+ count+=checkCalls(js,rel(file));
  if(path.basename(file)!=='storage.js')assert(!/\blocalStorage\b/.test(js),`${file}: обход защищённого хранилища`);
  assert(!/\bapiKey\s*:/.test(js),`${file}: API-ключ не должен передаваться из UI`);
 }
@@ -37,8 +110,38 @@ const ryuuBackend=fs.readFileSync(path.join(root,'src-tauri/src/ryuu.rs'),'utf8'
 assert(secureState.includes('crate::ryuu_auth::resolve_key('),'Ryuu обходит выбор источника ключа');
 assert.equal([...ryuuBackend.matchAll(/crate::secure_state::secret\(&app, "ryuu"\)/g)].length,3,'Поиск, скачивание и квота Ryuu должны использовать общий источник ключа');
 assert(ryuuBackend.includes('request.header("X-Auth-Key", key)'),'Изменился заголовок авторизации Ryuu');
+
+// i18n: дубли ключей EN и русские строки без перевода
+const i18n=require('../scripts/check-i18n.cjs');
+const dictionary=i18n.loadDictionary();
+assert.equal(dictionary.duplicates.length,0,`i18n.js: дубли ключей EN (${dictionary.duplicates.length}): ${dictionary.duplicates.slice(0,20).join('; ')}`);
+const i18nGaps=i18n.collectGaps(dictionary);
+assert.equal(i18nGaps.length,0,`i18n: нет перевода для ${i18nGaps.length} строк:\n${i18nGaps.slice(0,40).map(g=>`  ${g.file}: ${JSON.stringify(g.value)}`).join('\n')}${i18nGaps.length>40?'\n  …':''}`);
+
+// CSS-переменные: все var(--x) должны быть где-то определены
+const cssFiles=files(path.join(root,'ui'),'.css');
+const cssDefined=new Set();
+const cssUsed=new Map();
+for(const file of cssFiles){
+ const css=fs.readFileSync(file,'utf8');
+ for(const [,name] of css.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g))cssDefined.add(name);
+ for(const [,name] of css.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)){
+  if(!cssUsed.has(name))cssUsed.set(name,new Set());
+  cssUsed.get(name).add(rel(file));
+ }
+}
+for(const file of [...files(path.join(root,'ui'),'.js'),...files(path.join(root,'ui'),'.html')]){
+ const text=fs.readFileSync(file,'utf8');
+ for(const [,name] of text.matchAll(/setProperty\(\s*["'](--[a-zA-Z0-9_-]+)/g))cssDefined.add(name);
+ for(const [,name] of text.matchAll(/["'](--[a-zA-Z0-9_-]+)["']\s*:/g))cssDefined.add(name);
+ for(const [,name] of text.matchAll(/style\s*=\s*["'][^"']*?(--[a-zA-Z0-9_-]+)\s*:/g))cssDefined.add(name);
+}
+// Необязательные переменные с fallback в var(...)
+const CSS_VAR_ALLOWLIST=new Set(['--ease','--font-mono','--text-dim']);
+const missingCssVars=[...cssUsed.keys()].filter(name=>!cssDefined.has(name)&&!CSS_VAR_ALLOWLIST.has(name)).sort();
+assert.equal(missingCssVars.length,0,`CSS: не определены переменные: ${missingCssVars.map(name=>`${name} (${[...cssUsed.get(name)].join(', ')})`).join('; ')}`);
+
 // Пути: вшитые файлы, ресурсы Tauri, подключения UI и команды сборки должны существовать
-const rel=p=>path.relative(root,p).split(path.sep).join('/');
 let pathCount=0;const need=(target,where)=>{assert(fs.existsSync(target),`${where}: не найден ${rel(target)}`);pathCount++;};
 const crateDir=file=>{let dir=path.dirname(file);while(!fs.existsSync(path.join(dir,'Cargo.toml'))&&dir!==root)dir=path.dirname(dir);return dir;};
 const local=ref=>!/^(?:[a-z][\w+.-]*:|#|\/\/)/i.test(ref);
@@ -71,4 +174,4 @@ const commandPaths=(text,base,where)=>{
 commandPaths(JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).scripts),root,'package.json');
 commandPaths(JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'eclipse-manifest/package.json'),'utf8')).scripts),path.join(root,'eclipse-manifest'),'eclipse-manifest/package.json');
 if(fs.existsSync(path.join(root,'.github/workflows')))for(const file of files(path.join(root,'.github/workflows'),'.yml'))commandPaths(fs.readFileSync(file,'utf8'),root,rel(file));
-console.log(`Контракты: ${commands.length} команд Rust; ${count} вызовов; синтаксис JS; уникальные id; изоляция хранилища; ${pathCount} путей ресурсов и подключений — OK`);
+console.log(`Контракты: ${commands.length} команд Rust; ${count} вызовов; синтаксис JS; уникальные id; изоляция хранилища; i18n; CSS-переменные; ${pathCount} путей ресурсов и подключений — OK`);

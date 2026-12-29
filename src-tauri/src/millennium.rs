@@ -77,7 +77,8 @@ fn find_legacy_croc_opti_plugins(steam: &Path) -> Vec<PathBuf> {
                         || name == "cgs-optiscaler"
                         || (name.contains("croc") && name.contains("opti"))
                         || (common_name.contains("croc") && common_name.contains("opti"))
-                        || (common_name.contains("crocodile") && common_name.contains("optiscaler"));
+                        || (common_name.contains("crocodile")
+                            && common_name.contains("optiscaler"));
                     if is_croc_opti {
                         matches.push(path);
                     }
@@ -89,8 +90,7 @@ fn find_legacy_croc_opti_plugins(steam: &Path) -> Vec<PathBuf> {
 }
 
 /// Проверяет статус плагина Steam «Eclipse OptiScaler» и наличие старого Crocodile OptiScaler.
-#[tauri::command]
-pub fn millennium_opti_status() -> OptiPluginStatus {
+fn opti_status_impl() -> OptiPluginStatus {
     let Some(steam) = resolve_steam_path(None) else {
         return OptiPluginStatus {
             installed: false,
@@ -112,20 +112,79 @@ pub fn millennium_opti_status() -> OptiPluginStatus {
     }
 }
 
-/// Удаляет устаревший Crocodile OptiScaler и устанавливает Eclipse OptiScaler.
 #[tauri::command]
-pub fn millennium_migrate_opti_from_croc() -> Result<(), String> {
+pub async fn millennium_opti_status() -> OptiPluginStatus {
+    tauri::async_runtime::spawn_blocking(opti_status_impl)
+        .await
+        .unwrap_or(OptiPluginStatus {
+            installed: false,
+            legacy_found: false,
+            legacy_name: None,
+        })
+}
+
+fn copy_dir_recursive(source: &Path, target: &Path) -> Result<(), String> {
+    fs::create_dir_all(target)
+        .map_err(|e| format!("Не удалось создать {}: {e}", target.display()))?;
+    let entries = fs::read_dir(source)
+        .map_err(|e| format!("Не удалось прочитать {}: {e}", source.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let src = entry.path();
+        let dst = target.join(entry.file_name());
+        let file_type = entry.file_type().map_err(|e| e.to_string())?;
+        if file_type.is_dir() {
+            copy_dir_recursive(&src, &dst)?;
+        } else if file_type.is_file() {
+            fs::copy(&src, &dst)
+                .map_err(|e| format!("Не удалось скопировать {}: {e}", src.display()))?;
+        } else {
+            return Err(format!(
+                "Неподдерживаемый тип файла в резервной копии: {}",
+                src.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+// Резервная копия удаляемого плагина в millennium/backups с меткой времени
+fn backup_legacy_plugin(steam: &Path, path: &Path) -> Result<PathBuf, String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_secs())
+        .unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "legacy".into());
+    let backup = millennium_dir(steam)
+        .join("backups")
+        .join(format!("{name}-{stamp}"));
+    copy_dir_recursive(path, &backup)?;
+    Ok(backup)
+}
+
+/// Удаляет устаревший Crocodile OptiScaler и устанавливает Eclipse OptiScaler.
+fn migrate_opti_from_croc_impl() -> Result<(), String> {
     let steam = resolve_steam_path(None).ok_or("Не найдена папка Steam.")?;
     for path in find_legacy_croc_opti_plugins(&steam) {
+        backup_legacy_plugin(&steam, &path)?;
         fs::remove_dir_all(&path)
             .map_err(|e| format!("Не удалось удалить старый плагин {}: {e}", path.display()))?;
     }
-    millennium_install_opti()
+    install_opti_impl()
+}
+
+#[tauri::command]
+pub async fn millennium_migrate_opti_from_croc() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(migrate_opti_from_croc_impl)
+        .await
+        .map_err(|error| format!("Миграция плагина прервана: {error}"))?
 }
 
 /// Удаляет плагин Steam «Eclipse OptiScaler» из Millennium.
-#[tauri::command]
-pub fn millennium_remove_opti() -> Result<(), String> {
+fn remove_opti_impl() -> Result<(), String> {
     let steam = resolve_steam_path(None).ok_or("Не найдена папка Steam.")?;
     let dir = millennium_dir(&steam).join("plugins/eclipse-optiscaler");
     if !dir.exists() {
@@ -137,10 +196,18 @@ pub fn millennium_remove_opti() -> Result<(), String> {
     fs::remove_dir_all(&dir).map_err(|e| format!("Не удалось удалить плагин: {e}"))
 }
 
-/// Устанавливает или обновляет плагин Steam «Eclipse OptiScaler» в Millennium.
 #[tauri::command]
-pub fn millennium_install_opti() -> Result<(), String> {
+pub async fn millennium_remove_opti() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(remove_opti_impl)
+        .await
+        .map_err(|error| format!("Удаление плагина прервано: {error}"))?
+}
+
+/// Устанавливает или обновляет плагин Steam «Eclipse OptiScaler» в Millennium.
+fn install_opti_impl() -> Result<(), String> {
     let steam = resolve_steam_path(None).ok_or("Не найдена папка Steam.")?;
+    let _resource_guard = crate::resource_lock::Guard::scope(std::slice::from_ref(&steam))?;
+    let _file_lock = crate::resource_lock::FileLock::acquire(&steam)?;
     if !millennium_is_installed(&steam) {
         return Err(
             "Для плагина требуется Millennium. Установите его в настройках Steam в Eclipse Manifest."
@@ -164,10 +231,20 @@ pub fn millennium_install_opti() -> Result<(), String> {
         .chain([("studio.txt", exe.as_bytes())])
     {
         let path = dir.join(name);
-        fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| format!("Недопустимый путь плагина: {}", path.display()))?;
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        crate::durable::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn millennium_install_opti() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(install_opti_impl)
+        .await
+        .map_err(|error| format!("Установка плагина прервана: {error}"))?
 }
 
 const PLUGIN_FOLDER_NAME: &str = "eclipse-manifest";
@@ -451,13 +528,18 @@ fn status_for(steam_path: Option<String>) -> MillenniumPluginStatus {
 }
 
 // Блокирующая системная проверка выполняется вне главного потока
-#[tauri::command(async)]
-pub fn millennium_plugin_status(steam_path: Option<String>) -> MillenniumPluginStatus {
+fn plugin_status_impl(steam_path: Option<String>) -> MillenniumPluginStatus {
     status_for(steam_path)
 }
 
-#[tauri::command(async)]
-pub fn millennium_install_plugin(steam_path: Option<String>) -> OperationResult {
+#[tauri::command]
+pub async fn millennium_plugin_status(steam_path: Option<String>) -> MillenniumPluginStatus {
+    tauri::async_runtime::spawn_blocking(move || plugin_status_impl(steam_path))
+        .await
+        .unwrap_or_else(|_| status_for(None))
+}
+
+fn install_plugin_impl(steam_path: Option<String>) -> OperationResult {
     let _resource_guard =
         match crate::resource_lock::Guard::scope(&[match resolve_steam_path(steam_path.clone()) {
             Some(p) => p,
@@ -487,6 +569,15 @@ pub fn millennium_install_plugin(steam_path: Option<String>) -> OperationResult 
     }
 
     install_plugin_files(&steam)
+}
+
+#[tauri::command]
+pub async fn millennium_install_plugin(steam_path: Option<String>) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || install_plugin_impl(steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(format!("Установка плагина прервана: {error}"), vec![])
+        })
 }
 
 fn install_plugin_files(steam: &Path) -> OperationResult {
@@ -527,10 +618,7 @@ fn install_plugin_files(steam: &Path) -> OperationResult {
             Ok(path) => path.to_string_lossy().into_owned(),
             Err(error) => return OperationResult::error(error.to_string(), logs),
         };
-        // Прошлые версии приложения записывали файлы плагина, но не фиксировали
-        // установленный хеш. Без подтверждения такая запись считалась чужой,
-        // и обновление останавливалось с конфликтом. Папка плагина наша,
-        // поэтому уже лежащие в ней файлы подтверждаем как установленные.
+        // Прошлые версии не фиксировали хеш установленных файлов плагина
         let _ = crate::backup::record_installed(steam, &relative);
         if fs::read(&target).ok().as_deref() == Some(*contents) {
             logs.push(format!("Без изменений: {relative}"));
@@ -599,8 +687,7 @@ pub(crate) fn update_installed_for_loader(steam: &Path) -> Result<(), String> {
     }
 }
 
-#[tauri::command(async)]
-pub fn millennium_remove_plugin(steam_path: Option<String>) -> OperationResult {
+fn remove_plugin_impl(steam_path: Option<String>) -> OperationResult {
     let _resource_guard =
         match crate::resource_lock::Guard::scope(&[match resolve_steam_path(steam_path.clone()) {
             Some(p) => p,
@@ -654,9 +741,17 @@ pub fn millennium_remove_plugin(steam_path: Option<String>) -> OperationResult {
     )
 }
 
+#[tauri::command]
+pub async fn millennium_remove_plugin(steam_path: Option<String>) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || remove_plugin_impl(steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(format!("Удаление плагина прервано: {error}"), vec![])
+        })
+}
+
 // Замена устаревшего плагина CrocLua на Eclipse Manifest
-#[tauri::command(async)]
-pub fn millennium_migrate_from_croclua(steam_path: Option<String>) -> OperationResult {
+fn migrate_from_croclua_impl(steam_path: Option<String>) -> OperationResult {
     let _resource_guard =
         match crate::resource_lock::Guard::scope(&[match resolve_steam_path(steam_path.clone()) {
             Some(p) => p,
@@ -674,6 +769,13 @@ pub fn millennium_migrate_from_croclua(steam_path: Option<String>) -> OperationR
     let mut logs = Vec::new();
     let legacy_paths = find_legacy_croclua_plugins(&steam);
     for path in legacy_paths {
+        if let Err(err) = backup_legacy_plugin(&steam, &path) {
+            logs.push(format!(
+                "Не удалось создать резервную копию {}: {err}",
+                path.display()
+            ));
+            continue;
+        }
         if let Err(err) = fs::remove_dir_all(&path) {
             logs.push(format!("Не удалось удалить {}: {err}", path.display()));
         } else {
@@ -683,7 +785,7 @@ pub fn millennium_migrate_from_croclua(steam_path: Option<String>) -> OperationR
             ));
         }
     }
-    let install_res = millennium_install_plugin(steam_path);
+    let install_res = install_plugin_impl(steam_path);
     logs.extend(install_res.logs);
     if install_res.success {
         OperationResult::ok(
@@ -701,9 +803,17 @@ pub fn millennium_migrate_from_croclua(steam_path: Option<String>) -> OperationR
     }
 }
 
+#[tauri::command]
+pub async fn millennium_migrate_from_croclua(steam_path: Option<String>) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || migrate_from_croclua_impl(steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(format!("Миграция плагина прервана: {error}"), vec![])
+        })
+}
+
 // Удаление устаревшего плагина CrocLua без немедленной установки
-#[tauri::command(async)]
-pub fn millennium_remove_legacy_croclua(steam_path: Option<String>) -> OperationResult {
+fn remove_legacy_croclua_impl(steam_path: Option<String>) -> OperationResult {
     let _resource_guard =
         match crate::resource_lock::Guard::scope(&[match resolve_steam_path(steam_path.clone()) {
             Some(p) => p,
@@ -724,6 +834,13 @@ pub fn millennium_remove_legacy_croclua(steam_path: Option<String>) -> Operation
         return OperationResult::ok("Устаревший плагин CrocLua не найден", logs);
     }
     for path in legacy_paths {
+        if let Err(err) = backup_legacy_plugin(&steam, &path) {
+            logs.push(format!(
+                "Не удалось создать резервную копию {}: {err}",
+                path.display()
+            ));
+            continue;
+        }
         if let Err(err) = fs::remove_dir_all(&path) {
             logs.push(format!("Не удалось удалить {}: {err}", path.display()));
         } else {
@@ -734,6 +851,15 @@ pub fn millennium_remove_legacy_croclua(steam_path: Option<String>) -> Operation
         "Плагин CrocLua удалён. Перезапустите Steam, чтобы применить изменения",
         logs,
     )
+}
+
+#[tauri::command]
+pub async fn millennium_remove_legacy_croclua(steam_path: Option<String>) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || remove_legacy_croclua_impl(steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(format!("Удаление плагина прервано: {error}"), vec![])
+        })
 }
 
 fn install_bundled_runtime(steam: &Path) -> OperationResult {
@@ -771,9 +897,7 @@ fn install_bundled_runtime(steam: &Path) -> OperationResult {
             Ok(path) => path.to_string_lossy().into_owned(),
             Err(error) => return OperationResult::error(error.to_string(), logs),
         };
-        // Комплект Millennium тоже наш: подтверждаем файлы, записанные прошлыми
-        // версиями без установленного хеша, иначе повторная установка видела
-        // в них чужое изменение и падала с конфликтом.
+        // Комплект Millennium наш: подтверждаем файлы прошлых версий без хеша
         let _ = crate::backup::record_installed(steam, &relative);
         if fs::read(&target).ok().as_deref() == Some(*contents) {
             logs.push(format!("Без изменений: {relative}"));
@@ -802,8 +926,7 @@ fn install_bundled_runtime(steam: &Path) -> OperationResult {
     )
 }
 
-#[tauri::command(async)]
-pub fn millennium_install_bundled(steam_path: Option<String>) -> OperationResult {
+fn install_bundled_impl(steam_path: Option<String>) -> OperationResult {
     let _resource_guard =
         match crate::resource_lock::Guard::scope(&[match resolve_steam_path(steam_path.clone()) {
             Some(p) => p,
@@ -822,6 +945,15 @@ pub fn millennium_install_bundled(steam_path: Option<String>) -> OperationResult
         return OperationResult::error("steam.exe не найден в выбранной папке", vec![]);
     }
     install_bundled_runtime(&steam)
+}
+
+#[tauri::command]
+pub async fn millennium_install_bundled(steam_path: Option<String>) -> OperationResult {
+    tauri::async_runtime::spawn_blocking(move || install_bundled_impl(steam_path))
+        .await
+        .unwrap_or_else(|error| {
+            OperationResult::error(format!("Установка Millennium прервана: {error}"), vec![])
+        })
 }
 
 #[cfg(test)]
@@ -851,7 +983,7 @@ mod tests {
         let before = status_for(Some(steam.display().to_string()));
         assert_eq!(before.status, "plugin_missing");
 
-        let result = millennium_install_plugin(Some(steam.display().to_string()));
+        let result = install_plugin_impl(Some(steam.display().to_string()));
         assert!(result.success, "{}", result.message);
 
         let expected = steam
@@ -874,7 +1006,7 @@ mod tests {
             Some(BUNDLED_PLUGIN_VERSION)
         );
 
-        let removed = millennium_remove_plugin(Some(steam.display().to_string()));
+        let removed = remove_plugin_impl(Some(steam.display().to_string()));
         assert!(removed.success, "{}", removed.message);
         assert!(!expected.exists());
         assert_eq!(
@@ -915,7 +1047,7 @@ mod tests {
         )
         .expect("write unconfirmed plugin.json");
 
-        let result = millennium_install_plugin(Some(steam.display().to_string()));
+        let result = install_plugin_impl(Some(steam.display().to_string()));
         assert!(result.success, "{}", result.message);
         let installed = fs::read_to_string(&plugin_json).expect("read plugin.json");
         assert!(installed.contains(BUNDLED_PLUGIN_VERSION), "{installed}");
@@ -929,7 +1061,7 @@ mod tests {
         fs::create_dir_all(&steam).expect("create fake Steam");
         fs::write(steam.join("steam.exe"), []).expect("create fake steam.exe");
 
-        let result = millennium_install_bundled(Some(steam.display().to_string()));
+        let result = install_bundled_impl(Some(steam.display().to_string()));
         assert!(result.success, "{}", result.message);
         assert!(steam.join("wsock32.dll").is_file());
         assert!(steam.join("millennium/lib/millennium.dll").is_file());
@@ -979,7 +1111,7 @@ mod tests {
         assert_eq!(status.status, "croclua_detected");
         assert!(status.legacy_croclua_found);
 
-        let migration = millennium_migrate_from_croclua(Some(steam.display().to_string()));
+        let migration = migrate_from_croclua_impl(Some(steam.display().to_string()));
         assert!(migration.success, "{}", migration.message);
         assert!(!legacy.exists(), "legacy plugin must be removed");
 

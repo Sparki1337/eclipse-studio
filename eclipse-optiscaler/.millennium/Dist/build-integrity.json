@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "algorithm": "SHA-256",
+  "textNormalization": "LF",
+  "sources": {
+    "frontend/index.tsx": "7fc47745a53ee5a5f887e72041206dbc44cc41d96c71f84800c5846fd05515e8",
+    "frontend/library.ts": "1747dad0a9b67a725137bac058e6e0ce2bd72dcbd1d04a20c369dadc3de58eef",
+    "frontend/tsconfig.json": "2363b7d4bc75c951ce19eeaebb0b08e3aace450ee70f3ddbe5784834eac7d5cc",
+    "tsconfig.json": "bf1db6c75e82a9606528f9b42f00a32c1d38f0a8e9b8442c7e6121096fe1535d",
+    "package.json": "11cb6000010a4d9de67b0941a55bf05dd6944dc1ee8ae7a7db16419a5460c30f",
+    "plugin.json": "1bd806dc373892438aac2af4e67b4f6ec64e97e136f7320095f6fde3ead9f251"
+  },
+  "outputs": {
+    ".millennium/Dist/index.js": "36534367d01696103e314774345e6e4041fda3c90fc4174d2ac19bb1f7aea818"
+  }
+}

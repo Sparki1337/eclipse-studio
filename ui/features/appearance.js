@@ -53,7 +53,7 @@
     write("cgs-compact", enabled ? "1" : "0");
   }
 
-  function applyFontScale(value) {
+  function applyFontScale(value, save = true) {
     const percent = Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(Number(value) / 5) * 5 || 100));
     root.style.setProperty("--fs", String(percent / 100));
     const slider = document.getElementById("font-scale");
@@ -66,7 +66,7 @@
     document.querySelectorAll("[data-font-preset]").forEach((button) => {
       button.classList.toggle("active", Number(button.dataset.fontPreset) === percent);
     });
-    write("cgs-font-scale", String(percent));
+    if (save) write("cgs-font-scale", String(percent));
   }
 
   const SHAPES = new Set(["sharp", "soft", "round"]);
@@ -168,11 +168,9 @@
       button.setAttribute("aria-pressed", String(active));
     });
     write("cgs-season-mode", value);
-    // Сезонный модуль ещё не загружен на раннем старте — refresh безопасен
     window.cgsSeasons?.refresh();
   }
 
-  // Плотность эффектов: количество снежинок, капель дождя, листьев и лепестков
   function applySeasonDensity(density) {
     const value = SEASON_DENSITIES.has(density) ? density : "normal";
     root.dataset.seasonDensity = value;
@@ -226,8 +224,21 @@
     document.querySelectorAll("[data-season-density]").forEach((button) => {
       button.addEventListener("click", () => applySeasonDensity(button.dataset.seasonDensity));
     });
-    document.getElementById("font-scale")?.addEventListener("input", (event) => {
-      applyFontScale(event.currentTarget.value);
+    let fontScaleSaveTimer = null;
+    const fontSlider = document.getElementById("font-scale");
+    fontSlider?.addEventListener("input", (event) => {
+      const value = event.currentTarget.value;
+      applyFontScale(value, false);
+      clearTimeout(fontScaleSaveTimer);
+      fontScaleSaveTimer = setTimeout(() => {
+        fontScaleSaveTimer = null;
+        applyFontScale(value, true);
+      }, 150);
+    });
+    fontSlider?.addEventListener("change", (event) => {
+      clearTimeout(fontScaleSaveTimer);
+      fontScaleSaveTimer = null;
+      applyFontScale(event.currentTarget.value, true);
     });
     document.querySelectorAll("[data-font-preset]").forEach((button) => {
       button.addEventListener("click", () => applyFontScale(button.dataset.fontPreset));
@@ -284,6 +295,7 @@
       const active = btn.dataset.settingsTab === tab;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", String(active));
+      btn.tabIndex = active ? 0 : -1;
     });
 
     const isReduced = root.classList.contains("no-motion");
@@ -307,8 +319,17 @@
   }
 
   function bindSettingsTabs() {
-    document.querySelectorAll(".settings-tab-btn").forEach((btn) => {
+    const tabs = [...document.querySelectorAll(".settings-tab-btn")];
+    tabs.forEach((btn, index) => {
       btn.addEventListener("click", () => applySettingsTab(btn.dataset.settingsTab, true));
+      btn.addEventListener("keydown", (event) => {
+        const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        const target = tabs[(next + tabs.length) % tabs.length];
+        applySettingsTab(target.dataset.settingsTab, true);
+        target.focus();
+      });
     });
     applySettingsTab(read("cgs-settings-tab", "interface"), false);
   }
@@ -395,7 +416,6 @@
     handle.tabIndex = 0;
   }
 
-  // ── Боковая панель: порядок, видимость, drag-and-drop, контекстное меню
   const DEFAULT_MODULES = [
     { id: "home", title: "Главная", icon: '<svg viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
     { id: "fix", title: "Online Fix", icon: '<svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' },
@@ -773,7 +793,6 @@
 
         const currentCenterY = itemMetrics[fromIndex].midY + dy;
 
-        // Определение слота перемещения
         let newTarget = fromIndex;
         for (let i = 0; i < itemMetrics.length; i++) {
           if (i === fromIndex) continue;
@@ -793,7 +812,6 @@
           toIndex = newTarget;
         }
 
-        // Смещение соседних элементов
         for (let i = 0; i < itemMetrics.length; i++) {
           if (i === fromIndex) continue;
           const targetEl = itemMetrics[i].el;
@@ -902,7 +920,6 @@
     const mod = DEFAULT_MODULES.find((m) => m.id === activeContextViewId);
     if (!mod) return;
 
-    // Данные меню о текущем пункте
     const iconContainer = document.getElementById("nav-context-icon");
     if (iconContainer) iconContainer.innerHTML = mod.icon;
     const titleContainer = document.getElementById("nav-context-title");
@@ -974,7 +991,6 @@
       if (e.key === "Escape") closeSidebarContextMenu(true);
     });
 
-    // Переключение размера кнопки (1 или 2 слота)
     document.getElementById("nav-context-toggle-size")?.addEventListener("click", () => {
       if (!activeContextViewId) return;
       const targetId = activeContextViewId;
@@ -992,7 +1008,6 @@
       applySidebarState();
     });
 
-    // Скрытие кнопки
     document.getElementById("nav-context-hide")?.addEventListener("click", () => {
       if (!activeContextViewId) return;
       const targetId = activeContextViewId;
@@ -1021,7 +1036,6 @@
       }
     });
 
-    // Перемещение кнопки вверх
     document.getElementById("nav-context-move-up")?.addEventListener("click", () => {
       if (!activeContextViewId) return;
       const targetId = activeContextViewId;
@@ -1060,7 +1074,6 @@
       }
     });
 
-    // Перемещение кнопки вниз
     document.getElementById("nav-context-move-down")?.addEventListener("click", () => {
       if (!activeContextViewId) return;
       const targetId = activeContextViewId;
@@ -1099,7 +1112,6 @@
       }
     });
 
-    // Режим правки на лету
     document.getElementById("nav-context-live-toggle")?.addEventListener("click", () => {
       const next = !isSidebarLiveEditEnabled();
       setSidebarLiveEdit(next);
@@ -1107,14 +1119,12 @@
       showToast(next ? "Режим «На лету» включён: иконки, панель и строку поиска можно перетаскивать" : "Режим «На лету» выключен", "info");
     });
 
-    // Переход в настройки
     document.getElementById("nav-context-settings")?.addEventListener("click", () => {
       closeSidebarContextMenu(true);
       document.querySelector('.nav-item[data-view="settings"]')?.click();
       applySettingsTab("sidebar");
     });
 
-    // Сброс настроек
     document.getElementById("nav-context-reset")?.addEventListener("click", () => {
       resetSidebar();
       closeSidebarContextMenu(true);

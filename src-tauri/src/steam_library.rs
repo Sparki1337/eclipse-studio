@@ -614,7 +614,14 @@ impl<'a> BinaryReader<'a> {
                     }
                     _ => AppSection::Ignored,
                 };
-                self.parse_summary_section(keys, next_section, depth + 1, summary, dlc_for_appid, record_appid)?;
+                self.parse_summary_section(
+                    keys,
+                    next_section,
+                    depth + 1,
+                    summary,
+                    dlc_for_appid,
+                    record_appid,
+                )?;
                 continue;
             }
 

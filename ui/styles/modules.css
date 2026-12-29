@@ -33,7 +33,7 @@
   cursor: pointer;
   font-size: 11px;
   font-weight: 700;
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-tab-icon {
   width: 16px;
@@ -151,7 +151,7 @@
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-control-button svg {
   width: 15px;
@@ -179,7 +179,7 @@
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(var(--accent-rgb), .2);
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-add-button svg {
   width: 15px;
@@ -367,7 +367,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(255, 255, 255, .02);
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-game-card:hover {
   border-color: rgba(255, 255, 255, .12);
@@ -390,7 +390,7 @@
   font-size: 14px;
   font-weight: 800;
   cursor: pointer;
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-game-card.selected .hv-game-symbol {
   border-color: rgba(var(--accent-rgb), .28);
@@ -476,7 +476,7 @@
   font-size: 9px;
   font-weight: 700;
   cursor: pointer;
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-game-action:hover:not(:disabled) {
   border-color: rgba(var(--accent-rgb), .3);
@@ -604,7 +604,7 @@
   font-size: 10px;
   font-weight: 800;
   letter-spacing: .06em;
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-selected-profile:hover {
   border-color: rgba(var(--accent-rgb), .3);
@@ -666,7 +666,7 @@
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-check-button svg {
   width: 15px;
@@ -701,7 +701,7 @@
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(var(--accent-rgb), .22);
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-play {
   font-size: 10px;
@@ -826,7 +826,7 @@
   font-size: 9px;
   font-weight: 600;
   cursor: pointer;
-  transition: all .18s ease;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease, filter .18s ease;
 }
 .hv-log-tools .ghost-button:hover {
   border-color: rgba(var(--accent-rgb), .3);
@@ -975,7 +975,7 @@ html[data-theme="light"] .toast-success-title{color:#14532d;text-shadow:none}
   background: transparent;
   color: #727e8d;
   cursor: pointer;
-  transition: all 160ms ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease, opacity 160ms ease, filter 160ms ease;
 }
 .files-view-btn svg {
   width: 15px;
@@ -1360,7 +1360,7 @@ html[data-theme="oled"] :is(.file-card, .files-catalog.view-list .file-card).is-
 .hv-eclipse-copy h3{margin:0 0 4px;font-size:16px;font-weight:750;color:var(--text)}
 .hv-eclipse-copy p{margin:0 0 8px;color:var(--muted);font-size:11px;line-height:1.5;max-width:680px}
 .hv-eclipse-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.hv-eclipse-status-pill{padding:4px 10px;border-radius:99px;font-size:9px;font-weight:800;letter-spacing:.04em;border:1px solid rgba(223,163,48,.28);color:var(--tone-warn, #e1af45);background:rgba(175,111,16,.09);transition:all .2s ease}
+.hv-eclipse-status-pill{padding:4px 10px;border-radius:99px;font-size:9px;font-weight:800;letter-spacing:.04em;border:1px solid rgba(223,163,48,.28);color:var(--tone-warn, #e1af45);background:rgba(175,111,16,.09);transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .2s ease, opacity .2s ease, filter .2s ease}
 .hv-eclipse-status-pill[data-status="installed"]{border-color:rgba(91,213,164,.25);color:var(--tone-ok, #78d8b1);background:rgba(48,165,119,.08)}
 .hv-eclipse-status-pill[data-status="update"]{border-color:rgba(var(--accent-rgb),.35);color:var(--accent);background:rgba(var(--accent-rgb),.1)}
 .hv-eclipse-status-pill[data-status="checking"]{border-color:rgba(var(--accent-rgb),.35);color:var(--accent);background:rgba(var(--accent-rgb),.09);animation:pulse 1.2s ease-in-out infinite}
@@ -1412,7 +1412,7 @@ html[data-theme="oled"] :is(.file-card, .files-catalog.view-list .file-card).is-
   background: rgba(255, 255, 255, 0.035);
   color: var(--muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
 }
 
 .eclipse-hv-modal .modal-close-btn:hover {

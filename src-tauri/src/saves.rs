@@ -843,8 +843,18 @@ fn directory_stats(path: &Path) -> (u64, u64, Option<u64>) {
 
 /// Открывает папку сохранения в Проводнике (или выделяет файл, если передан путь к файлу).
 #[tauri::command]
-pub fn open_save_directory(path: String) -> Result<(), String> {
-    let target = PathBuf::from(path.trim());
+pub async fn open_save_directory(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_save_directory_blocking(path))
+        .await
+        .map_err(|error| format!("Открытие папки прервано: {error}"))?
+}
+
+fn open_save_directory_blocking(path: String) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Укажите путь к папке сохранения".into());
+    }
+    let target = PathBuf::from(trimmed);
     if !target.exists() {
         return Err("Папка сохранения не найдена".into());
     }
@@ -1903,8 +1913,11 @@ fn restore_save_archive_blocking(app: &tauri::AppHandle, archive: String) -> Sav
                     .map_err(|e| format!("Не удалось зафиксировать резервную копию: {e}"))?;
                 let mut copied = 0;
                 let mut skipped = Vec::new();
-                for (source, target) in copies {
-                    let root = snapshot.files[copied as usize + skipped.len()].root.clone();
+                if copies.len() != snapshot.files.len() {
+                    return Err("Несогласованный план восстановления".into());
+                }
+                for ((source, target), file) in copies.into_iter().zip(snapshot.files.iter()) {
+                    let root = file.root.clone();
                     let checked = crate::safe_path::child(Path::new(&root), &target)
                         .and_then(|target| crate::durable::copy(&source, &target));
                     match checked {

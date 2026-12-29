@@ -51,8 +51,13 @@
       const active = button.dataset.hvTab === name;
       button.classList.toggle("active", active);
       button.setAttribute("aria-selected", String(active));
+      button.tabIndex = active ? 0 : -1;
     });
-    $$('[data-hv-tab-panel]').forEach((panel) => panel.classList.toggle("active", panel.dataset.hvTabPanel === name));
+    $$('[data-hv-tab-panel]').forEach((panel) => {
+      const active = panel.dataset.hvTabPanel === name;
+      panel.classList.toggle("active", active);
+      panel.setAttribute("role", "tabpanel");
+    });
     try { window.cgsStorage.setItem("cgs-hv-tab", name); } catch (_) {}
     if (name === "anticheat" && !state.report && !state.scanning) scan();
     document.dispatchEvent(new CustomEvent("cgs:hv-tab-changed", { detail: name }));
@@ -60,7 +65,6 @@
 
   function setBusy(scanning, label = "") {
     state.scanning = scanning;
-    // Обновление программы ждёт окончания проверки и очистки
     window.cgsReportBusy?.("anticheat", scanning || state.removing);
     $("#ac-loading").classList.toggle("hidden", !scanning);
     $("#ac-list").classList.toggle("hidden", scanning);
@@ -180,6 +184,17 @@
     $("#view-hypervisor .hv-module-tabs")?.addEventListener("click", async (event) => {
       const button = event.target.closest("[data-hv-tab]");
       if (button) await setTab(button.dataset.hvTab);
+    });
+    $("#view-hypervisor .hv-module-tabs")?.addEventListener("keydown", async (event) => {
+      const tabs = [...document.querySelectorAll("#view-hypervisor [data-hv-tab]")];
+      const index = tabs.indexOf(event.target.closest("[data-hv-tab]"));
+      if (index < 0) return;
+      const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const target = tabs[(next + tabs.length) % tabs.length];
+      await setTab(target.dataset.hvTab);
+      target.focus();
     });
     $("#ac-scan-button")?.addEventListener("click", scan);
     $("#ac-restore-button")?.addEventListener("click", restore);

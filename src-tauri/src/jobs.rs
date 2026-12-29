@@ -1,10 +1,37 @@
-//! Журнал заданий переживает перезапуск: незавершённые операции не превращаются в успех
+//! Журнал заданий переживает перезапуск: незавершённые операции не превращаются в успех.
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
     sync::{Mutex, OnceLock},
 };
 use tauri::{AppHandle, Manager};
+
+/// Статусы задания; строковые значения совпадают с форматом для фронтенда.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JobStatus {
+    Running,
+    Success,
+    Partial,
+    Failed,
+    Cancelled,
+    Paused,
+    Interrupted,
+}
+
+impl JobStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Success => "success",
+            Self::Partial => "partial",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Paused => "paused",
+            Self::Interrupted => "interrupted",
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Job {
@@ -92,29 +119,29 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     journal.path = Some(path);
     journal.jobs = jobs;
     for job in &mut journal.jobs {
-        if job.status == "running" {
-            job.status = "interrupted".into();
+        if job.status == JobStatus::Running.as_str() {
+            job.status = JobStatus::Interrupted.as_str().into();
             job.finished_unix = Some(stamp());
         }
     }
     persist(&journal)
 }
-fn outcome(value: &serde_json::Value) -> &'static str {
+fn outcome(value: &serde_json::Value) -> JobStatus {
     if let Some(error) = value.get("Err").and_then(|v| v.as_str()) {
         if error.contains("приостановлена") {
-            return "paused";
+            return JobStatus::Paused;
         }
         if error.contains("отменена") {
-            return "cancelled";
+            return JobStatus::Cancelled;
         }
-        return "failed";
+        return JobStatus::Failed;
     }
     if let Some(value) = value.get("Ok") {
         return outcome(value);
     }
     if let Some(status) = value.get("status").and_then(|v| v.as_str()) {
-        if status == "partial" {
-            return "partial";
+        if status == JobStatus::Partial.as_str() {
+            return JobStatus::Partial;
         }
     }
     if value.get("success").and_then(|v| v.as_bool()) == Some(false) {
@@ -130,11 +157,11 @@ fn outcome(value: &serde_json::Value) -> &'static str {
                 .and_then(|v| v.as_array())
                 .is_some_and(|v| !v.is_empty())
         {
-            return "partial";
+            return JobStatus::Partial;
         }
-        return "failed";
+        return JobStatus::Failed;
     }
-    "success"
+    JobStatus::Success
 }
 pub fn run<T: Serialize>(
     resources: &[PathBuf],
@@ -142,6 +169,8 @@ pub fn run<T: Serialize>(
     action: impl FnOnce() -> T,
 ) -> Result<T, String> {
     let guard = crate::resource_lock::Guard::scope(resources)?;
+    // Межпроцессная блокировка каталогов задания (для вложенных вызовов реентерабельна)
+    let _file_locks = crate::resource_lock::lock_directories(resources)?;
     #[cfg(windows)]
     let _system_guard = crate::system_lock::Guard::for_resources(resources)?;
     {
@@ -150,7 +179,7 @@ pub fn run<T: Serialize>(
             id: guard.id.clone(),
             label: label.into(),
             resources: resources.iter().map(|p| p.display().to_string()).collect(),
-            status: "running".into(),
+            status: JobStatus::Running.as_str().into(),
             started_unix: stamp(),
             finished_unix: None,
         });
@@ -160,7 +189,9 @@ pub fn run<T: Serialize>(
     {
         let mut journal = journal().lock().map_err(|_| "Журнал занят")?;
         if let Some(job) = journal.jobs.iter_mut().find(|j| j.id == guard.id) {
-            job.status = outcome(&serde_json::to_value(&result).map_err(|e| e.to_string())?).into();
+            job.status = outcome(&serde_json::to_value(&result).map_err(|e| e.to_string())?)
+                .as_str()
+                .into();
             job.finished_unix = Some(stamp());
         }
         if journal.jobs.len() > 500 {

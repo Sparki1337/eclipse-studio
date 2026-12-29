@@ -13,7 +13,6 @@
   const nativeText = (value) => window.cgsI18n?.t(String(value ?? "")) || String(value ?? "");
   const storage = window.cgsStorage;
 
-  // ── Выбор языка
   const languageDialog = $("first-language-dialog");
   let finishLanguage;
   window.cgsLanguageReady = new Promise((resolve) => { finishLanguage = resolve; });
@@ -47,7 +46,6 @@
     finishLanguage();
   }
 
-  // ── Подготовка защит Windows после добавления игры
   const dialog = $("hv-protection-dialog");
   if (!dialog) return;
 
@@ -63,7 +61,6 @@
   let details = "";
   let resolveDialog = null;
 
-  // Активные защиты, которые могут помешать Hypervisor
   function activeProtections(value) {
     const active = (value.components || []).filter((item) =>
       item.enabled === true || item.locked === true || ["enabled", "locked", "configured"].includes(item.state));
@@ -216,14 +213,15 @@
     if (details) $("hv-protection-status").textContent = nativeText(details);
   });
 
-  // Вызывается после добавления игры в библиотеку Hypervisor
   window.cgsHvProtectionCheck = async () => {
     if (checking || dialog.open) return;
     checking = true;
     try {
       await window.cgsLanguageReady;
       // Не перекрываем окно обновления, Local Cloud и выбор языка
+      const waitStarted = Date.now();
       while (document.querySelector("dialog[open], .modal-backdrop:not(.hidden)")) {
+        if (Date.now() - waitStarted > 20000) break;
         await new Promise((resolve) => setTimeout(resolve, 150));
       }
       report = null;

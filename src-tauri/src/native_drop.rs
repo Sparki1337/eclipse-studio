@@ -85,7 +85,7 @@ mod windows_drop {
             return Ok(());
         }
         if !GetWindowSubclass(hwnd, Some(drop_proc), SUBCLASS_ID, None).as_bool() {
-            // Фильтр настраиваем один раз: разрешаем только сообщения переноса файлов, сохраняя остальные ограничения UIPI
+            // Фильтр настраивается один раз: разрешаем только WM_DROPFILES, сохраняя ограничения UIPI
             ChangeWindowMessageFilterEx(hwnd, WM_DROPFILES, MSGFLT_ALLOW, None)
                 .map_err(|error| error.to_string())?;
             ChangeWindowMessageFilterEx(hwnd, WM_COPYGLOBALDATA, MSGFLT_ALLOW, None)

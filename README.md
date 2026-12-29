@@ -8,7 +8,7 @@
 
 **All-in-one desktop hub for Steam games, DLCs, online fixes, saves, manifests, OptiScaler, and Windows protection controls**
 
-[![Version](https://img.shields.io/badge/Version-11.1.0-63f5c2?style=for-the-badge&logo=tauri&logoColor=black)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
+[![Version](https://img.shields.io/badge/Version-12.0.0-63f5c2?style=for-the-badge&logo=tauri&logoColor=black)](https://github.com/Sparki1337/eclipse-studio/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows_10_|_11_(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://microsoft.com/windows)
 [![CPU](https://img.shields.io/badge/CPU-AVX2_Required-5c6bc0?style=for-the-badge)](#-about)
 [![Stack](https://img.shields.io/badge/Stack-Rust_+_Tauri_v2-f74c00?style=for-the-badge&logo=rust&logoColor=white)](https://tauri.app/)
@@ -123,7 +123,7 @@ Originally forked from *Crocodile Gena Studio* (by **LeoBanned**), Eclipse Studi
 > [!NOTE]
 > **Requirements**: Windows 10 / 11 (64-bit) and an **AVX2**-capable CPU (Intel 4th gen Haswell+ / AMD Excavator & Ryzen+).
 
-1. Download `Eclipse-Studio-v11.1.0.exe` from the **[Latest Release](https://github.com/Sparki1337/eclipse-studio/releases/latest)**.
+1. Download `Eclipse-Studio-v12.0.0.exe` from the **[Latest Release](https://github.com/Sparki1337/eclipse-studio/releases/latest)**.
 2. Place the `.exe` in any folder (no installation required).
 3. Run it—administrator privileges are recommended for VBS, Test Mode, and Steam registry operations.
 
@@ -199,6 +199,6 @@ This software is provided strictly for educational and research purposes to stud
 
 <div align="center">
 
-**Eclipse Studio v11.1.0** • 2026
+**Eclipse Studio v12.0.0** • 2026
 
 </div>

@@ -50,9 +50,7 @@ pub fn validate_sources(paths: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Каждая различающаяся версия получает собственное имя. Ни первая попытка,
-/// ни повтор частичного отката не перезаписывают прежнюю защитную копию.
-/// Старые `before-undo/<index>` также остаются нетронутыми.
+/// Каждая версия получает своё имя и не перезаписывает прежние защитные копии.
 pub fn capture_before_undo(backup: &Path, index: usize, target: &Path) -> Result<(), String> {
     if !target.try_exists().map_err(|e| e.to_string())? {
         return Ok(());

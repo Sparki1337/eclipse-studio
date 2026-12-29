@@ -136,9 +136,15 @@ async fn pick_game_directory(window: WebviewWindow) -> Result<Option<String>, St
     .map_err(|error| format!("Диалог выбора прерван: {error}"))?
 }
 
-#[tauri::command]
-fn open_path(path: String) -> Result<(), String> {
-    let target = std::path::PathBuf::from(path.trim());
+fn open_path_sync(path: &str) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Укажите путь для открытия".into());
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err("Путь содержит недопустимые символы".into());
+    }
+    let target = std::path::PathBuf::from(trimmed);
     #[cfg(target_os = "windows")]
     {
         if target.is_file() {
@@ -171,41 +177,56 @@ fn open_path(path: String) -> Result<(), String> {
     }
 }
 
-// Замеры производительности: включаются запуском с флагом --perf.
-// Временно включены всегда, чтобы снять цифры с реальной машины.
 #[tauri::command]
-fn perf_mode_enabled() -> bool {
-    !std::env::args().any(|argument| argument == "--no-perf")
+async fn open_path(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_path_sync(&path))
+        .await
+        .map_err(|error| format!("Открытие пути прервано: {error}"))?
 }
 
-// Строки замеров пишутся в файл рядом с данными приложения, чтобы их можно
-// было прочитать после запуска с --perf. Тоже временно.
+// Замеры производительности включаются только флагом --perf.
 #[tauri::command]
-fn perf_log(app: AppHandle, line: String) {
+fn perf_mode_enabled() -> bool {
+    let args = std::env::args().collect::<Vec<_>>();
+    args.iter().any(|argument| argument == "--perf")
+        && !args.iter().any(|argument| argument == "--no-perf")
+}
+
+// Запись строк замеров выполняется в фоне, чтобы не блокировать главный поток.
+#[tauri::command]
+async fn perf_log(app: AppHandle, line: String) {
     if !perf_mode_enabled() {
         return;
     }
-    let Ok(directory) = app.path().app_local_data_dir() else {
-        return;
-    };
-    let _ = std::fs::create_dir_all(&directory);
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs())
-        .unwrap_or_default();
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(directory.join("perf.log"))
-    {
-        use std::io::Write;
-        let _ = writeln!(file, "{stamp} {line}");
-    }
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let Ok(directory) = app.path().app_local_data_dir() else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(&directory);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or_default();
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(directory.join("perf.log"))
+        {
+            use std::io::Write;
+            let _ = writeln!(file, "{stamp} {line}");
+        }
+    })
+    .await;
 }
 
-#[tauri::command]
-fn open_external(url: String) -> Result<(), String> {
+fn open_external_sync(url: &str) -> Result<(), String> {
     let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err("Укажите ссылку для открытия".into());
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err("Ссылка содержит недопустимые символы".into());
+    }
     if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
         #[cfg(target_os = "windows")]
         {
@@ -220,8 +241,15 @@ fn open_external(url: String) -> Result<(), String> {
             Err("Открытие ссылок поддерживается только в Windows".into())
         }
     } else {
-        open_path(trimmed.to_string())
+        open_path_sync(trimmed)
     }
+}
+
+#[tauri::command]
+async fn open_external(url: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_external_sync(&url))
+        .await
+        .map_err(|error| format!("Открытие ссылки прервано: {error}"))?
 }
 
 #[tauri::command]
@@ -597,6 +625,7 @@ pub fn run() {
             local_cloud::local_cloud_update_component,
             local_cloud::local_cloud_pick_folder,
             optiscaler::optiscaler_releases,
+            optiscaler::optiscaler_bridge_releases,
             optiscaler::optiscaler_inspect,
             optiscaler::optiscaler_scene_feed,
             optiscaler::optiscaler_scene_latest,
@@ -700,7 +729,7 @@ pub fn run() {
                 }
             }
 
-            // Фоновая автоматическая очистка старых версий программы, временных файлов и обновление пути контекстного меню
+            // Фоновая очистка старых версий и обновление пути контекстного меню
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(800));
                 let _ = updates::cleanup_old_versions();
@@ -720,7 +749,10 @@ pub fn run() {
             Ok(())
         })
         .run(tauri_context)
-        .expect("error while running Eclipse Studio");
+        .unwrap_or_else(|error| {
+            eprintln!("Не удалось запустить Eclipse Studio: {error}");
+            std::process::exit(1);
+        });
 }
 
 fn extract_embedded(
